@@ -315,7 +315,7 @@ class Message:
     blocks: tuple[Block, ...]
     created_at: float  # unix seconds
     author: Author = Author.USER  # of a USER message; see from_user
-    hidden: bool = False  # one of Kaden's that only tells the model how to behave
+    hidden: bool = False  # one of Kaden's for the model alone (how to behave, why it woke)
     spoken: bool = False  # its reply is read aloud to the user (RuntimeAPI.send)
 
     @property

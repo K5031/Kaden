@@ -1721,7 +1721,10 @@ class Runtime:
                 self._reminded = time.time()
                 notice = duties.reminder(self._conversation.plan, self._reminded)
             if cause != duties.WATCH:  # its firings are the notices
-                await self._notice(notice)
+                # Why a life woke is the runtime's word to it: out of the user's view.
+                # Turning it on stays in view, so the transcript shows when it began.
+                await self._notice(notice, hidden=duty is not None
+                                   and cause != duties.TURNED_ON)
         await self._deliver_fired()  # what its watches saw, whatever started the cycle
         if not duty_started:
             await self._ensure_user_last()

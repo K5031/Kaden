@@ -366,6 +366,10 @@ async def test_a_due_plan_item_wakes_it(make):
     await h.runtime.set_duty(Duty("Run socials", min_interval_s=0.05, max_interval_s=30))
     await idle(h, 3)
     assert "A step in your plan is due." in notices(h.core.requests[2])[-1]
+    # Why a life woke is the runtime's word to it, not the user's: kept out of their view.
+    [due] = [m for m in await h.transcript()
+             if any("plan is due" in getattr(b, "text", "") for b in m.blocks)]
+    assert due.hidden
 
 
 async def test_the_minimum_interval_holds_back_an_item_due_sooner(make):
