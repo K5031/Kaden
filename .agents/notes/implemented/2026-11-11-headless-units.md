@@ -120,7 +120,8 @@ Recorded so the frontend covers it:
 ## Consequences
 
 - A program can run Kaden units without a screen, give them work, watch every
-  step, answer their prompts and questions, and stop them.
+  step, answer their prompts and questions, and stop them (see also [a print
+  mode](../proposed/2026-11-28-a-print-mode.md), for a script or an agent with a shell).
 - **The protocol is a contract.** The KFM depends on it, so renaming an API type or field
   changes the wire format; additions stay compatible.
 - **Prompts may wait forever** if the client does not answer them. Kaden waits as it does

@@ -35,8 +35,9 @@ desktop app creates and offers. It offers:
   work folder, with `prompt` as its first message, titled `description`. The agent calls it when the
   user asked for the work; when it is its own idea it proposes the call
   ([proposals](2026-11-11-proposals.md)), as the Claude app asks before a session the agent
-  proposes. The call waits for the child, or with `run_in_background` runs in the
-  background, and returns the child's last reply, whole, once it is done: its turn has
+  proposes (see also [subagents on the agent's own
+  judgment](../proposed/2026-11-28-subagents-on-their-own.md)). The call waits for the
+  child, or with `run_in_background` runs in the background, and returns the child's last reply, whole, once it is done: its turn has
   ended and no background work of its own still runs. A child that needs something says
   so in that reply ([no duty mode](2026-11-28-no-duty-mode.md)).
   With `isolation: "worktree"` it works in a git worktree of its own

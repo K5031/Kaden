@@ -63,7 +63,8 @@ waits on it.
 ### Sub-sessions
 
 - `Agent` has no mode of its own: when the user asked, the agent calls it; when it
-  is its own idea, it proposes it, and the card shows the task.
+  is its own idea, it proposes it, and the card shows the task (see also [subagents on the
+  agent's own judgment](../proposed/2026-11-28-subagents-on-their-own.md)).
 
 Choices are in `.agents/decisions.md` (Proposals).
 
