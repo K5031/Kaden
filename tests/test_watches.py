@@ -391,3 +391,32 @@ async def test_a_check_asked_for_while_the_conversation_opens_keeps_one_watch(ma
     await eventually(lambda: again_tools.asked == 2)
     await asyncio.sleep(0.1)  # what it asked is acted on
     assert [w.name for w in again.runtime._watch_list()] == ["inbox"]
+
+
+async def firing_message(h: Harness, text: str) -> Any:
+    [message] = [m for m in await h.transcript()
+                 if any(text in getattr(b, "text", "") for b in m.blocks)]
+    return message
+
+
+async def test_a_firing_shows_in_a_chat_and_not_in_a_lifes_view(make):
+    """In a chat it tells the user why the agent went on; in a life it is the runtime's
+    word to it, as why it woke is."""
+    from kaden.api import Duty
+
+    for life in (False, True):
+        source, tools = Source(), FakeTools()
+        watching(tools, source)
+        core = ScriptedCore([Step(calls=[call("news", {"topic": "birds"}, id="w")]),
+                             Step(text="Watching.")], default=Step(text="ok"))
+        h: Harness = await make(core=core, tools=tools, **FAST_WATCH)
+        await h.start()
+        await h.turn("tell me when there is bird news")
+        if life:
+            await h.runtime.set_duty(Duty("You are Mira.", min_interval_s=0.05,
+                                          max_interval_s=3600))
+            await idle(h)
+        await eventually(lambda s=source: s.calls == 1)
+        await source.items.put("Lyrebirds copy chainsaws")
+        await eventually(lambda h=h: seen(h, "Lyrebirds copy chainsaws"))
+        assert (await firing_message(h, "Lyrebirds copy chainsaws")).hidden is life

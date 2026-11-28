@@ -2645,8 +2645,11 @@ class Runtime:
     async def _deliver_fired(self) -> None:
         """The firings of the conversation's own watches, into it; each confirmed."""
         fired, self._fired = self._fired, []
+        # Only a life's own watches fire here (_fire): the runtime's word to it, out of the
+        # user's view. One left over after the life was turned off shows, as in a chat.
+        life = self._duty_running()
         for firing in fired:
-            await self._notice(firing.text)
+            await self._notice(firing.text, hidden=life)
             self._came_in.append(firing.text)
             await self._delivered(firing)
 
