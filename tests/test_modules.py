@@ -551,6 +551,19 @@ def test_the_saved_compact_window_reaches_the_runtime(tmp_path):
     assert launcher.load_config(args(tmp_path)).runtime.compact_window == 150_000
 
 
+@pytest.mark.parametrize("value, tokens", [("0", 0), ("150000", 150_000), (None, 200_000)])
+def test_idle_compaction_is_a_threshold_or_off(tmp_path, value, tokens):
+    settings_file(tmp_path, "" if value is None else f"idle_compaction = {value}\n")
+    assert launcher.load_config(args(tmp_path)).runtime.idle_compaction == tokens
+
+
+@pytest.mark.parametrize("value", ["99999", "-1", '"200k"', "true"])
+def test_an_idle_compaction_below_claude_codes_least_is_refused(tmp_path, value):
+    settings_file(tmp_path, f"idle_compaction = {value}\n")
+    with pytest.raises(SystemExit, match="idle_compaction"):
+        launcher.load_config(args(tmp_path))
+
+
 @pytest.mark.parametrize("value", ["99999", '"150k"', "true"])
 def test_a_compact_window_below_claude_codes_floor_or_not_a_number_is_refused(tmp_path,
                                                                              value):

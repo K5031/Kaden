@@ -174,6 +174,12 @@ _RUNNING = (AgentState.THINKING, AgentState.RUNNING_TOOLS, AgentState.AWAITING_P
             AgentState.FINISHING)
 REVIEW_HISTORY = 200  # newest messages searched for the user's words in a permission review
 USAGE_FILE = "usage.json"
+# Idle compaction (RuntimeConfig.idle_compaction): only for a cache kept this long, and
+# this long before it expires.
+IDLE_MIN_TTL_S = 3600.0
+IDLE_MARGIN_S = 300.0
+IDLE_LEAST_LEFT_S = 60.0  # of the cache, by the clock, for the pass to start
+IDLE_PASS_LIMIT_S = 600.0  # a pass that streams longer has stalled
 EVENT_LOG_FILE = "events.jsonl"
 _NO_MEMORY_EDITING = "this memory module cannot edit memories"
 _NO_DELETION = "this memory module cannot delete conversations"
@@ -322,11 +328,30 @@ class _Stream:
                        output_tokens=max(r.output_tokens, self.output_estimate))
 
 
-class _Completion:
-    """Metered one-shot inference handed to Memory.maintain."""
+@dataclass(frozen=True, slots=True)
+class _Sent:
+    """The open conversation's last turn request, which the provider's cache holds."""
 
-    def __init__(self, runtime: Runtime):
+    at: float
+    request: InferenceRequest
+    tokens: int  # its prompt
+    own_time: bool  # of a cycle a life started by itself
+
+    def continued_by(self, request: InferenceRequest) -> bool:
+        """Whether `request` starts as this one did, so the cache covers that part."""
+        sent = self.request
+        return (request.model, request.system, request.tools) == (
+            sent.model, sent.system, sent.tools) and (
+            request.messages[:len(sent.messages)] == sent.messages)
+
+
+class _Completion:
+    """Metered one-shot inference handed to Memory.maintain. `turn`: in the idle pass, the
+    conversation's next request, which in_conversation calls continue."""
+
+    def __init__(self, runtime: Runtime, turn: InferenceRequest | None = None):
         self._rt = runtime
+        self._turn = turn
         self.started = False
         self.compacting: bool | None = None  # whether the compacting call returned a summary
 
@@ -334,7 +359,8 @@ class _Completion:
         return self._rt._window(self._rt._maintenance_info() if light else self._rt._info())
 
     async def __call__(self, system: str, messages: Sequence[Message], *, max_tokens: int,
-                       light: bool = False, compacting: bool = False) -> str:
+                       light: bool = False, compacting: bool = False,
+                       in_conversation: bool = False) -> str:
         rt = self._rt
         if reason := rt._check_budget("maintenance"):
             raise BudgetExhausted(reason)
@@ -345,19 +371,40 @@ class _Completion:
         if compacting and self.compacting is None:
             self.compacting = False
             rt._emit(CompactionStarted(rt._conversation.id))
-        output = await self._request(system, messages, max_tokens, light)
+        if in_conversation:
+            if self._turn is None or not compacting:
+                raise ValueError("in_conversation is for compacting in the idle pass")
+            turn = self._turn
+            text = "\n\n".join([system, *(b.text for m in messages for b in m.blocks
+                                            if isinstance(b, Text))])
+            ask = Message(_new_id(), Role.USER, (Text(text),), time.time())
+            info = rt._models[turn.model]
+            reserve = max(max_tokens, turn.max_output_tokens)
+            if info.max_output_tokens is not None:
+                reserve = min(reserve, info.max_output_tokens)
+            request = InferenceRequest(turn.model, turn.system, [*turn.messages, ask],
+                                       turn.tools, reserve)
+            completed = await self._send(request, info)
+            # An answer that goes on with the work (a tool call) is no summary.
+            output = "" if completed.stop == StopReason.TOOL_USE else _text(completed)
+        else:
+            output = _text(await self._request(system, messages, max_tokens, light))
         if compacting and output:
             self.compacting = True
         return output
 
     async def _request(self, system: str, messages: Sequence[Message], max_tokens: int,
-                       light: bool) -> str:
+                       light: bool) -> Completed:
         rt = self._rt
         info = rt._maintenance_info() if light else rt._info()
         if info.max_output_tokens is not None:
             max_tokens = min(max_tokens, info.max_output_tokens)
         request = InferenceRequest(info.id, system, list(messages), (), max_tokens,
                                    maintenance=True)
+        return await self._send(request, info)
+
+    async def _send(self, request: InferenceRequest, info: ModelInfo) -> Completed:
+        rt = self._rt
         attempt = 0
         while True:
             attempt += 1
@@ -376,7 +423,11 @@ class _Completion:
                 raise
             except Exception as e:
                 raise CoreError(f"{type(e).__name__}: {e}") from e
-            return "".join(b.text for b in completed.message.blocks if isinstance(b, Text))
+            return completed
+
+
+def _text(completed: Completed) -> str:
+    return "".join(b.text for b in completed.message.blocks if isinstance(b, Text))
 
 
 @dataclass(slots=True)
@@ -438,6 +489,11 @@ class Runtime:
         self._models: dict[str, ModelInfo] = {}
         self._model: str | None = config.model
         self._own_time = False  # the cycle under way was started by a life by itself
+        # Idle compaction: the last turn request, the timer, a pass due and one under way.
+        self._sent: _Sent | None = None
+        self._idle_timer: asyncio.Task[None] | None = None
+        self._idle_due: _Sent | None = None
+        self._idle_pass: asyncio.Task[None] | None = None
         self._calibration: dict[str, float] = {}
 
         self._base = AgentState.NOT_STARTED  # state outside a cycle
@@ -628,6 +684,7 @@ class Runtime:
             self._log.open(data_dir / EVENT_LOG_FILE)
             self._loop_task = asyncio.create_task(self._run_loop())
 
+        await self._end_idle()
         await self._leave()
         try:
             conversation, resumed = await self._open_conversation(options, found)
@@ -636,7 +693,10 @@ class Runtime:
                 with contextlib.suppress(ValueError):
                     await self._use_folder(self._conversation.folder)
                 await self._resume_watches()
+                if self._waiting():
+                    self._schedule_idle()
             raise
+        self._sent = None  # started anew: the next turn says what the provider holds
         if self._conversation is None or conversation.id != self._conversation.id:
             self._grants.clear()
             self._set_plan_mode(False, "conversation")
@@ -774,6 +834,7 @@ class Runtime:
         if state == AgentState.NOT_STARTED:
             return
         self._cancel_duty()  # a life is paused until the user resumes it
+        self._cancel_idle(passing=True)  # its compaction is what Stop stops while idle
         if state in (AgentState.STOPPING, AgentState.STOPPED):
             return
         if state in (AgentState.IDLE, AgentState.FAILED) and not self._ops:
@@ -1068,6 +1129,7 @@ class Runtime:
     async def _shut_down(self) -> None:
         self._cycle_requested = False
         self._cancel_duty()
+        await self._end_idle()
         await self._end_watch_tasks()
         await self.stop()
         if self._stop_task is not None:
@@ -1146,6 +1208,7 @@ class Runtime:
             return
         self._log.decision("cycle_requested", reason=reason)
         self._cancel_duty()
+        self._cancel_idle(passing=True)  # the cycle reads the cache as the pass found it
         self._duty_cause = duty_cause
         self._cycle_requested = True
         self._wake_set, self._immediate_wake = None, False
@@ -1581,6 +1644,8 @@ class Runtime:
                 self._set_base(AgentState.FAILED)
             return
         self._check_wake()
+        if self._waiting():  # it still waits on others: the pass that result ended comes again
+            self._schedule_idle()
 
     # ── Cycle loop ───────────────────────────────────────────────────────
 
@@ -1588,6 +1653,12 @@ class Runtime:
         while True:
             await self._wake.wait()
             self._wake.clear()
+            if (self._idle_due is not None and not self._cycle_requested
+                    and not self._stopping and not self._closed):
+                sent, self._idle_due = self._idle_due, None
+                self._idle_pass = asyncio.create_task(self._compact_idle(sent))
+                await asyncio.wait({self._idle_pass})
+                continue  # a cycle asked for meanwhile has set the wake again
             if not self._cycle_requested or self._stopping or self._closed:
                 continue
             if self._flush_tasks:
@@ -1629,6 +1700,7 @@ class Runtime:
             self._keep_standing_soon()
             if self._waiting():
                 self._schedule_duty()
+                self._schedule_idle()
             self._update_state()
 
     async def _cycle_body(self) -> None:
@@ -1794,6 +1866,85 @@ class Runtime:
                 return
             self._request_cycle(f"duty: {cause}", cause)
 
+    # ── Idle compaction ──────────────────────────────────────────────────
+
+    def _schedule_idle(self) -> None:
+        """While idle after a turn that sent at least idle_compaction tokens, compact
+        shortly before the model's cache of it expires, if it keeps one for an hour."""
+        self._cancel_idle()
+        sent, threshold = self._sent, self._config.idle_compaction
+        if sent is None or not threshold or sent.tokens < threshold:
+            return
+        info = self._models.get(sent.request.model)
+        ttl = info.cache_ttl_s if info is not None else None
+        if ttl is None or ttl < IDLE_MIN_TTL_S:
+            return
+        delay = max(0.0, sent.at + ttl - IDLE_MARGIN_S - time.time())  # late: the pass checks
+        self._idle_timer = asyncio.create_task(self._idle_wait(delay, sent))
+        self._log.decision("idle_compaction_scheduled", in_s=round(delay, 3))
+
+    async def _idle_wait(self, delay: float, sent: _Sent) -> None:
+        await asyncio.sleep(delay)
+        self._idle_timer = None
+        if self._sent is sent and self._waiting():
+            self._idle_due = sent
+            self._wake.set()
+
+    def _cancel_idle(self, *, passing: bool = False) -> None:
+        """No idle pass is due; `passing`: the one under way ends too."""
+        if self._idle_timer is not None:
+            self._idle_timer.cancel()
+            self._idle_timer = None
+        self._idle_due = None
+        if (passing and self._idle_pass is not None and not self._idle_pass.done()
+                and not self._idle_pass.cancelling()):  # once: its grace is not cut short
+            self._idle_pass.cancel()
+
+    async def _end_idle(self) -> None:
+        """Before another conversation opens, or shutdown: no idle pass runs meanwhile."""
+        self._cancel_idle(passing=True)
+        if self._idle_pass is not None:
+            await asyncio.gather(self._idle_pass, return_exceptions=True)
+
+    async def _compact_idle(self, sent: _Sent) -> None:
+        """Memory's compaction alone, continuing the conversation's cached request: no
+        turn, nothing said. Counted as the turn it follows was (a life's own time)."""
+        if self._sent is not sent or not self._waiting():
+            return
+        info = self._models.get(sent.request.model)
+        if info is None or not info.cache_ttl_s:
+            self._log.decision("idle_compaction_skipped", reason="the model keeps no cache")
+            return
+        # The cache's end by the clock: the timer's stops while the computer sleeps.
+        if time.time() >= sent.at + info.cache_ttl_s - IDLE_LEAST_LEFT_S:
+            self._log.decision("idle_compaction_skipped", reason="the cache has expired")
+            return
+        if reason := self._check_budget("maintenance") or (
+                "the day's amount is spent" if sent.own_time and self._day_spent() else None):
+            self._log.decision("idle_compaction_held", reason=reason)
+            return
+        self._own_time = sent.own_time
+        outcome = "ended"  # by a message, a finished operation, Stop or another conversation
+        try:
+            async with asyncio.timeout(IDLE_PASS_LIMIT_S):
+                specs = await self._offered_tools()
+                turn = await self._turn_request(specs, 1.0)
+                if not sent.continued_by(turn):  # nothing of it would be read from the cache
+                    outcome = "skipped: the request changed since it was cached"
+                    return
+                self._log.decision("idle_compaction", tokens=sent.tokens, model=turn.model,
+                                   idle_s=round(time.time() - sent.at))
+                compacted = await self._maintain(self._shown(specs), turn)
+            outcome = "compacted" if compacted else "not compacted"
+        except TimeoutError:
+            outcome = "timed out"
+        except Exception:  # module calls are wrapped; a failed pass leaves all as it was
+            logger.exception("idle compaction failed")
+            outcome = "failed"
+        finally:
+            self._own_time = False
+            self._log.decision("idle_compaction_end", outcome=outcome)
+
     # ── Budgets ──────────────────────────────────────────────────────────
 
     def _check_budget(self, before: str) -> str | None:
@@ -1842,23 +1993,30 @@ class Runtime:
             logger.exception("Memory.notes failed")
             return {}
 
-    async def _maintain(self, tools: Sequence[ToolSpec]) -> bool:
-        """Whether Memory acted."""
+    async def _maintain(self, tools: Sequence[ToolSpec],
+                        turn: InferenceRequest | None = None) -> bool:
+        """Whether Memory acted. `turn`: the idle pass, continuing this request."""
         assert self._conversation is not None
         context, _ = self._context_request(self._info(), tools)
-        complete = _Completion(self)
+        if turn is not None:
+            context = replace(context, idle=True)
+        complete = _Completion(self, turn)
+        conversation_id = self._conversation.id
         async with self._mem_lock:
             task = asyncio.ensure_future(
-                self._memory.maintain(self._conversation.id, complete, context))
-            if await self._race_stop(task):
-                return False
-        if complete.started:
-            self._emit(MaintenanceFinished(self._conversation.id))
+                self._memory.maintain(conversation_id, complete, context))
+            try:
+                stopped = await self._race_stop(task)
+            except asyncio.CancelledError:  # the idle pass, ended: Memory's task too
+                try:
+                    await self._end_task(task, "Memory maintenance")
+                finally:
+                    self._maintenance_ended(conversation_id, complete, task)
+                raise
+        self._maintenance_ended(conversation_id, complete, task)
+        if stopped:
+            return False
         exc = None if task.cancelled() else task.exception()
-        if complete.compacting is not None:
-            compacted = (complete.compacting and not task.cancelled() and exc is None
-                         and bool(task.result()))
-            self._emit(CompactionFinished(self._conversation.id, compacted))
         if task.cancelled():
             return False
         if exc is None and task.result() and self._conversation.title is None:
@@ -1872,6 +2030,18 @@ class Runtime:
             kind = FailureKind.MODEL if isinstance(exc, CoreError) else FailureKind.INTERNAL
             self._failure(kind, f"Memory maintenance failed: {exc}")
         return False
+
+    def _maintenance_ended(self, conversation_id: ConversationId, complete: _Completion,
+                           task: asyncio.Future[bool]) -> None:
+        """What frontends were told started ends, however maintain did."""
+        if complete.started:
+            self._emit(MaintenanceFinished(conversation_id))
+        if complete.compacting is not None:
+            compacted = (complete.compacting and task.done() and not task.cancelled()
+                         and task.exception() is None and bool(task.result()))
+            if compacted:  # the cache holds the conversation as it was before
+                self._sent = None
+            self._emit(CompactionFinished(conversation_id, compacted))
 
     async def _race_stop(self, task: asyncio.Future[Any], *, timeout: float | None = None,
                          what: str = "A module call") -> bool:
@@ -1909,6 +2079,13 @@ class Runtime:
 
     async def _build_request(self, specs: dict[str, ToolSpec], factor: float
                              ) -> InferenceRequest:
+        request = await self._turn_request(specs, factor)
+        self._unseen = self._proposal_done = False
+        return request
+
+    async def _turn_request(self, specs: dict[str, ToolSpec], factor: float
+                            ) -> InferenceRequest:
+        """The request a turn would send now."""
         info = self._info()
         tools = self._shown(specs)
         context, reserve = self._context_request(info, tools, factor)
@@ -1920,7 +2097,6 @@ class Runtime:
             isinstance(b, ToolCall) and b.id == self._plan_call
             for m in assembled.messages for b in m.blocks)
         system = "\n\n".join([system, *self._prompt_sections(in_view=in_view)])
-        self._unseen = self._proposal_done = False
         messages = [_stamped(m) for m in assembled.messages]
         return InferenceRequest(info.id, system, messages, tools, reserve)
 
@@ -1962,9 +2138,13 @@ class Runtime:
             request = await self._build_request(specs, factor)
             await self._calibrate(request)
             attempts += 1
+            sent_at = time.time()  # the provider's cache counts from the request
             try:
-                return await self._attempt(request, self._models[request.model],
-                                           foreground=True)
+                completed = await self._attempt(request, self._models[request.model],
+                                                foreground=True)
+                self._sent = _Sent(sent_at, request, completed.usage.input_tokens,
+                                   self._own_time)
+                return completed
             except _Stopped:
                 return None
             except _BudgetHit as e:
@@ -2754,6 +2934,7 @@ class Runtime:
                 ToolFinished(result, op.duration),
             ))
             if not self._cycle_active and not self._stopping:
+                self._cancel_idle(passing=True)  # its result, and the wake, come first
                 task = asyncio.create_task(self._flush_outside_cycle())
                 self._flush_tasks.add(task)
                 task.add_done_callback(self._flush_tasks.discard)
@@ -2814,9 +2995,9 @@ class Runtime:
         when it cannot answer."""
         if reason := self._check_budget("maintenance"):
             raise BudgetExhausted(reason)
-        return await _Completion(self)._request(
+        return _text(await _Completion(self)._request(
             system, [Message(_new_id(), Role.USER, (Text(request),), time.time())],
-            max_tokens, light=True)
+            max_tokens, light=True))
 
     async def _answer(self, prompt: str, output: ToolOutput) -> ToolOutput:
         """The maintenance model's answer to `prompt` from a tool's output (answers_prompt);

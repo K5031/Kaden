@@ -5,6 +5,7 @@ import sqlite3
 import sys
 import time
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -278,6 +279,59 @@ async def test_compaction_uses_light_model_and_summary_budget(open_store):
     assert "tok0039" not in call["messages"][0].blocks[0].text
 
 
+async def test_the_idle_pass_compacts_below_the_threshold_in_the_conversation(open_store):
+    """The runtime's idle pass (ContextRequest.idle): what the next compaction would cut is
+    compacted now, by a request that continues the conversation's own, so the provider's
+    cache covers it. The model sees the whole conversation and summarizes it whole, as
+    Claude Code's compaction does; the newer part stays word for word all the same.
+    Nothing else of maintain runs (no title for this untitled one)."""
+    memory = open_store()
+    conv = await memory.create_conversation()
+    messages = await fill(memory, conv.id, tokens(0, 40))
+    completion = FakeCompletion(render=tagged)
+    idle = replace(context(conv.id, 10_000_000), idle=True)  # far below the threshold
+    assert await memory.maintain(conv.id, completion, idle)
+    [call] = completion.calls
+    assert (call["in_conversation"], call["compacting"], call["light"]) == (True, True, False)
+    assert len(await active(memory, conv.id)) == len(messages) // 2
+    request = call["system"] + "".join(b.text for m in call["messages"] for b in m.blocks)
+    assert "tok0000" not in request  # no transcript: the model has the conversation
+    [info] = await memory.list_conversations()
+    assert info.title is None
+
+
+async def test_the_idle_pass_compacts_one_long_task(open_store):
+    """A task and its many tool calls, with no later message of the user's: cut between
+    steps, as any compaction is."""
+    memory = open_store()
+    conv = await memory.create_conversation(title="test")
+    messages = [text_message("tok9999"), *(m for t in tokens(0, 30) for m in tool_exchange(t))]
+    await memory.append(conv.id, messages)
+    completion = FakeCompletion(render=tagged)
+    assert await memory.maintain(conv.id, completion, replace(context(conv.id), idle=True))
+    assert len(await active(memory, conv.id)) < len(messages) * 0.6
+
+
+async def test_an_idle_answer_without_its_summary_compacts_nothing(open_store):
+    """The model was mid-task: an answer of its work is no summary."""
+    memory = open_store()
+    conv = await memory.create_conversation(title="test")
+    messages = await fill(memory, conv.id, tokens(0, 40))
+    completion = FakeCompletion(render=lambda kept, text: "Let me check the tests first.")
+    assert not await memory.maintain(conv.id, completion,
+                                     replace(context(conv.id), idle=True))
+    assert len(await active(memory, conv.id)) == len(messages)
+
+
+async def test_without_the_idle_pass_compaction_never_continues_the_conversation(open_store):
+    memory = open_store()
+    conv = await memory.create_conversation(title="test")
+    await fill(memory, conv.id, tokens(0, 40))
+    completion = FakeCompletion(render=tagged)
+    assert await maintain(memory, conv.id, completion)
+    assert [c["in_conversation"] for c in completion.calls] == [False]
+
+
 @pytest.mark.parametrize("output", [
     "", "   \n", "<summary>  </summary>\n<long_term>\n- likes tea\n</long_term>"])
 async def test_an_empty_summary_compacts_nothing(open_store, output: str):
@@ -375,7 +429,7 @@ async def test_a_failed_pass_reads_the_exchange_after_the_next_answer(open_store
 
     class Failing(FakeCompletion):
         async def __call__(self, system, messages, *, max_tokens, light=False,
-                       compacting=False):
+                       compacting=False, in_conversation=False):
             raise CoreError("overloaded")
 
     memory = open_store()
@@ -523,7 +577,7 @@ class Complete:
         return 10**9
 
     async def __call__(self, system, messages, *, max_tokens, light=False,
-                       compacting=False):
+                       compacting=False, in_conversation=False):
         def arm(conn):
             # Die as the compaction transaction starts to commit, after its writes ran.
             conn.set_trace_callback(lambda sql: sql == "COMMIT" and os._exit(17))
@@ -786,7 +840,7 @@ async def test_the_pass_leaves_a_note_changed_while_it_ran(open_store):
 
     class EditsMeanwhile(FakeCompletion):
         async def __call__(self, system, messages, *, max_tokens, light=False,
-                           compacting=False):
+                           compacting=False, in_conversation=False):
             await memory.save_note("Trip", "", "Leaves Saturday, by train.")
             return ('<save title="Trip" description="The trip">Leaves Friday.</save>'
                     '<save title="Tea" description="Drinks">Green tea.</save>')
@@ -804,7 +858,7 @@ async def test_the_pass_does_not_overwrite_a_note_written_while_it_ran(open_stor
 
     class SavesMeanwhile(FakeCompletion):
         async def __call__(self, system, messages, *, max_tokens, light=False,
-                           compacting=False):
+                           compacting=False, in_conversation=False):
             await memory.save_note("Trip", "The Oslo trip", "Leaves Saturday.")
             return '<save title="Trip" description="The trip">Leaves Friday.</save>'
 

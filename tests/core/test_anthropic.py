@@ -353,6 +353,20 @@ async def test_model_configuration() -> None:
     await plain.core.aclose()
 
 
+@pytest.mark.parametrize("options, models, ttl", [
+    ({}, None, 300.0),
+    ({"cache_control": {"type": "ephemeral", "ttl": "1h"}}, None, 3600.0),
+    ({}, {MODEL: {"options": {"cache_control": {"type": "ephemeral", "ttl": "1h"}}}}, 3600.0),
+    ({"cache_control": {"type": "ephemeral", "ttl": "5m"}}, None, 300.0),
+])
+async def test_models_say_how_long_a_turn_stays_cached(options: dict, models: dict | None,
+                                                       ttl: float) -> None:
+    anthropic = AnthropicDriver(options=options, models=models)
+    [info] = await anthropic.core.list_models()
+    assert info.cache_ttl_s == ttl
+    await anthropic.core.aclose()
+
+
 async def test_built_in_prices_merge_with_configured_ones() -> None:
     driver = AnthropicDriver(models={"claude-opus-5-5": {"input_usd_per_mtok": 3.5}})
     driver.stub.routes["/v1/models"] = lambda r: httpx2.Response(200, json={

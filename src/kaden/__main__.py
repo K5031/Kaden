@@ -40,7 +40,7 @@ from kaden.runtime import (
     hooks,
     run_instance,
 )
-from kaden.runtime.config import BASE_PROMPT
+from kaden.runtime.config import BASE_PROMPT, IDLE_COMPACTION
 from kaden.runtime.modules import (
     LABELS,
     MCP_FACTORY,
@@ -70,7 +70,7 @@ DEFAULT_FACTORIES = {
     "frontend": "kaden.frontends.desktop:factory",
 }
 RUNTIME_KEYS = ("model", "maintenance_model", "permissions", "budget", "system_prompt",
-                "system_prompt_file", "base_prompt", "compact_window")
+                "system_prompt_file", "base_prompt", "compact_window", "idle_compaction")
 MIN_COMPACT_WINDOW = 100_000  # Claude Code's floor for its auto-compact window
 SECRET_WORDS = ("key", "token", "secret", "password")
 # The frontend each launcher falls back to: its own kind's built-in one.
@@ -78,7 +78,7 @@ LAUNCHER_FRONTENDS = {WINDOW: "desktop"}
 # Not an installed frontend: a person never chooses it in Settings; --headless runs it.
 HEADLESS_FACTORY = "kaden.frontends.headless:factory"
 SAVED_KEYS = ("modules", "model", "maintenance_model", "permissions",
-              "system_prompt", "base_prompt", "compact_window", "work_folder", "budget", "mcp_servers", "always_allow",
+              "system_prompt", "base_prompt", "compact_window", "idle_compaction", "work_folder", "budget", "mcp_servers", "always_allow",
               "never_allow", "tool_settings")
 
 
@@ -130,7 +130,7 @@ def load_modules(path: Path, data: dict[str, Any]) -> dict[str, ModuleSpec]:
 
 def load_runtime(path: Path, data: dict[str, Any]) -> dict[str, Any]:
     """RuntimeConfig fields from [runtime]: model, maintenance_model, permissions, budget,
-    compact_window, base_prompt (Kaden's part of the system prompt, which Continuous
+    compact_window, idle_compaction, base_prompt (Kaden's part of the system prompt, which Continuous
     replaces), and system_prompt, the user's instructions after it (inline, or
     system_prompt_file relative to the config file)."""
     section = table(path, data, "runtime", RUNTIME_KEYS)
@@ -169,6 +169,12 @@ def load_runtime(path: Path, data: dict[str, Any]) -> dict[str, Any]:
             raise SystemExit(f"{path}: [runtime] compact_window must be a number of tokens, "
                              f"at least {MIN_COMPACT_WINDOW}")
         settings["compact_window"] = window
+    if "idle_compaction" in section:
+        tokens = section["idle_compaction"]
+        if type(tokens) is not int or (tokens != 0 and tokens < MIN_COMPACT_WINDOW):
+            raise SystemExit(f"{path}: [runtime] idle_compaction must be 0 (off) or a number "
+                             f"of tokens, at least {MIN_COMPACT_WINDOW}")
+        settings["idle_compaction"] = tokens
     budget = table(path, section, "runtime.budget", (*BUDGET_INTS, *BUDGET_NUMBERS))
     for key, value in budget.items():
         if (wrong := bad_limit(key, value)) is not None:
@@ -213,6 +219,8 @@ def show_config(config: InstanceConfig, path: Path) -> str:
         section["base_prompt"] = runtime.base_prompt
     if runtime.compact_window is not None:
         section["compact_window"] = runtime.compact_window
+    if runtime.idle_compaction != IDLE_COMPACTION:
+        section["idle_compaction"] = runtime.idle_compaction
     if budget := {k: v for k, v in asdict(runtime.budget).items() if v is not None}:
         section["budget"] = budget
     data["runtime"] = section

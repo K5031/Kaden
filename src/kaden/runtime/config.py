@@ -144,6 +144,9 @@ class Restart:
     conversation_id: str | None  # the conversation to reopen; None = let the frontend ask
 
 
+IDLE_COMPACTION = 200_000  # Claude Code's default (Continuous sets its own, under its window)
+
+
 @dataclass(frozen=True, slots=True)
 class RuntimeConfig:
     """Instance-level settings. The user settings among them change through
@@ -161,6 +164,10 @@ class RuntimeConfig:
     # What is sent (system prompt, tools, context) is sized, and so compacted, to at most
     # this many tokens (Claude Code's autoCompactWindow); None = the model's window.
     compact_window: int | None = None
+    # A conversation idle since a turn whose prompt had at least this many tokens is
+    # compacted shortly before the model's prompt cache expires, when it keeps an hour or
+    # more (Claude Code's idleCompaction); 0 = never.
+    idle_compaction: int = IDLE_COMPACTION
     permission_rules: tuple[PermissionRule, ...] = ()  # what the user answered always or never
     hooks: tuple[Hook, ...] = ()  # the user's commands before and after tool calls
     default_max_output_tokens: int = 4096

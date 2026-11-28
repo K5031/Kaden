@@ -24,7 +24,8 @@ near 900K.
 - The output reserve stays that of the real window: capping the window instead would cut
   the reply limit with it.
 - Continuous writes 150000 into its settings at each start (`life.COMPACT_WINDOW`). About
-  two days of Ahri's life stay word for word; the rest is in the rolling summary, and the
+  half a day of Ahri's life stays word for word (its context grows about 224K tokens a
+  day); the rest is in the rolling summary, and the
   archive and `recall` keep every message. The user's chats keep the model's window.
 
 ## Alternatives considered
@@ -36,9 +37,9 @@ near 900K.
   and compacting at the next cold wake cost the same within a cent or two. It needs a
   timer that runs a model request nobody asked for, and it fires in
   Claude Code only from 200K tokens. The saving comes from the conversation being smaller
-  afterwards, which the window gives without the timer. Proposed again, with the summary
-  request reusing the cache: [Claude Code-style idle
-  compaction](../proposed/2026-11-28-claude-code-style-idle-compaction.md).
+  afterwards, which the window gives without the timer. Built on top of the window, with
+  the summary request reusing the cache: [Claude Code-style idle
+  compaction](2026-11-28-claude-code-style-idle-compaction.md).
 - **Compact at the first request after the cache expired.** Costs nothing extra in cache
   writes, since that request writes all of it anyway, but saves a few cents per compaction
   over compacting whenever the limit is reached; the size limit is what saves.

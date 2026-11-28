@@ -213,12 +213,18 @@ class AnthropicCore(Core):
                     name=m.display_name,
                     context_window=getattr(m, "max_input_tokens", None),
                     max_output_tokens=getattr(m, "max_tokens", None),
+                    cache_ttl_s=self._cache_ttl(m.id),
                 ), self._models.get(m.id))
                 async for m in self._client.models.list()
                 if getattr(m, "lifecycle", None) != "retired"
             ]
         except (anthropic.APIError, httpx2.TransportError) as e:
             raise _map_error(e) from e
+
+    def _cache_ttl(self, model: str) -> float:
+        """How long a turn stays cached: an hour when the options ask for it (_cached)."""
+        control = request_options(self._options, self._models.get(model)).get("cache_control")
+        return 3600.0 if isinstance(control, dict) and control.get("ttl") == "1h" else 300.0
 
     def _body(self, request: InferenceRequest, ours: bool
               ) -> tuple[list[JSON], list[JSON], str]:

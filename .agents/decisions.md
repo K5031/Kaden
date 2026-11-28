@@ -1015,7 +1015,21 @@ The design is in [the note](notes/implemented/2026-11-12-voice-conversation.md);
 | Not cached | The runtime's one-off requests (`InferenceRequest.maintenance`: titles, summaries, the save pass, permission reviews): nothing would read what they wrote, so they would only pay the write premium. A `cache_control` configured in the Core's or the model's options is dropped from them; `maintenance_options` may set one |
 | Configured | A `cache_control` in the Core's or the model's options is sent as it is (`ttl = "1h"`) |
 | Cost | Written tokens count as input at the input price; the premium (25 %, or 100 % for an hour's cache) is added as `Usage.extra_cost_usd`, from the model's input price |
+| How long | `ModelInfo.cache_ttl_s`: 3600 when the options (the Core's, or the model's) carry `ttl = "1h"`, else 300 |
 | Limit | The life and Memory's addendum are in the system prompt, which comes before the messages: when one changes, the next request writes the conversation again instead of reading it. The plan is kept out of it while the conversation shows it, and the files Memory keeps each conversation's index as it started (measured: after a memory write, the next request read its whole prompt from the cache). What remains: a new rolling summary, and the built-in notes Memory, whose index changes with every save |
+
+## Idle compaction
+
+| Choice | Decision |
+|---|---|
+| When | 5 minutes (`IDLE_MARGIN_S`) before the cache expires, counted from when the last turn request was sent; only with a cache of an hour or more (`IDLE_MIN_TTL_S`); skipped when, by the clock, less than a minute of the cache is left (`IDLE_LEAST_LEFT_S`; the timer's clock stops while the computer sleeps) |
+| Threshold | `idle_compaction`, the last turn request's input tokens (cached included): 200K by default (Claude Code's), 100K for Continuous (`life.IDLE_COMPACTION`, under its 150K window; Claude Code's least); 0 = off; otherwise at least 100K, like `compact_window` |
+| Skipped | A compaction since that request (the cache holds what came before it); a request that no longer starts as the cached one (model, system prompt, tools, messages; `idle_compaction_skipped`); a spent budget (`idle_compaction_held`); a cycle asked for meanwhile |
+| Order | Run by the runtime's loop, not beside it: a message, a wake or a background operation's result that comes in during the pass ends it (`_cancel_idle(passing=True)`, once, so its grace is not cut short), and the cycle or result goes on then; a result that wakes nothing (the agent waits on other calls) schedules the pass again, now if it is due; a pass that streams past `IDLE_PASS_LIMIT_S` (10 minutes) has stalled and ends; held on a life's spent day |
+| Request | The turn request built as a turn would (`_turn_request`), Memory's `system` and message texts joined into one user message after it, max tokens at least the turn's reserve, at most the model's limit; an answer that stops for a tool call returns "" |
+| Memory | The SQLite Memory cuts where its next compaction would (`_cuts`) and asks for a summary of the whole conversation, merged with the one in the instructions (`_IDLE_PROMPT`, Claude Code's way); an answer without `<summary>` compacts nothing |
+| Ended | Stop, start() (any conversation, the open one too) or shutting down cancels a pass under way: Memory's task gets the grace period (`_end_task`), and MaintenanceFinished and CompactionFinished follow whatever the outcome (`_maintenance_ended`, for every maintain) |
+| Log | `idle_compaction_scheduled`, `idle_compaction` (tokens, model, idle seconds), and `idle_compaction_end` with its outcome (compacted, not compacted, skipped and why, ended, timed out, failed); before it starts, `idle_compaction_skipped` or `idle_compaction_held` with why |
 
 ## One interface, not chosen in Settings
 

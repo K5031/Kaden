@@ -226,6 +226,32 @@ Previous summary:
 {summary}
 """
 
+# The idle pass's request, which continues the conversation: the model has all of it,
+# and the previous summary in its instructions. It summarizes the conversation whole, as
+# Claude Code's compaction does: no message has to be named where the summary would end.
+_IDLE_PROMPT = """\
+Pause here for upkeep: do not answer, call no tools, and do not continue the work. The
+older part of this conversation is about to leave your context. Write the summary that
+replaces it: of the conversation above as a whole, merged with the summary of the earlier
+conversation in your instructions, if there is one, in at most {summary_tokens} tokens.
+The most recent part stays in your context word for word, so be brief about it. Keep what
+is needed to continue the work: goals, decisions, facts, open tasks and their status.
+Drop details that no longer matter; the original messages stay searchable in an archive.
+
+Then list the topics covered so far, one short line each with its date: every topic from
+the earlier summary's list, then the new ones. Never drop a topic; when the list grows
+long, merge closely related ones into one line. The list tells you what you can search
+the archive for.
+
+Reply exactly in this format:
+<summary>
+updated summary
+</summary>
+<topics>
+- topic (date)
+</topics>
+"""
+
 _SAVE_PROMPT = """\
 You keep the long-term memory of an AI agent that works for a user. Read their latest
 exchange, which follows, and save what will matter in later conversations: who the user
@@ -532,8 +558,10 @@ class SqliteArchive(Memory):
     ) -> bool:
         async with self._locks[conversation_id]:
             state = await self._run(_read_state, conversation_id)
-            acted = False
             seeding = state.info.seed_from is not None and not state.seeded
+            if context.idle:  # compaction alone, once a seeded conversation has its seed
+                return not seeding and await self._compact(state, complete, context)
+            acted = False
             if seeding:
                 seeded = await self._seed(state, complete, context)
                 if seeded:
@@ -593,19 +621,31 @@ class SqliteArchive(Memory):
         sizes = [count([a.message]) for a in state.active]
         total = (sum(sizes) + (count(state.summary) if state.summary else 0)
                  + (count([state.task]) if state.task else 0))
-        if total <= config.trigger_fraction * context.max_tokens:
+        if total <= config.trigger_fraction * context.max_tokens and not context.idle:
             return False
         system, summary_tokens = self._prompt(state, state.summary, context)
         output_tokens = summary_tokens + _SUMMARY_TAG_TOKENS
-        allowance = complete.max_input_tokens(light=True) - output_tokens - count(system)
-        selection = _choose_cut(state.active, sizes, config.remove_fraction, allowance, count)
-        if selection is None:
-            return False
-        cut, transcript = selection
-        output = await complete(
-            system, [_user_message(transcript)], max_tokens=output_tokens, light=True,
-            compacting=True,
-        )
+        if context.idle:  # the model sees the conversation, its summary so far included
+            cuts = _cuts(state.active, sizes, config.remove_fraction)
+            if not cuts:
+                return False
+            cut = cuts[-1]
+            output = await complete(_IDLE_PROMPT.format(summary_tokens=summary_tokens), [],
+                                    max_tokens=output_tokens, compacting=True,
+                                    in_conversation=True)
+            if "<summary>" not in output:  # not a summary: the model went on with its work
+                return False
+        else:
+            allowance = complete.max_input_tokens(light=True) - output_tokens - count(system)
+            selection = _choose_cut(state.active, sizes, config.remove_fraction, allowance,
+                                    count)
+            if selection is None:
+                return False
+            cut, transcript = selection
+            output = await complete(
+                system, [_user_message(transcript)], max_tokens=output_tokens, light=True,
+                compacting=True,
+            )
         summary = _parse_output(output, summary_tokens, count)
         if not summary:  # e.g. reasoning used the whole output limit: keep the context
             logger.warning("compaction of %s returned no summary; nothing compacted",
@@ -1146,11 +1186,9 @@ def _open_starts(messages: Sequence[Message], *, pending_calls_block: bool) -> l
     return starts
 
 
-def _choose_cut(
-    active: Sequence[_Active], sizes: Sequence[int], remove_fraction: float, allowance: int,
-    count: TokenCounter,
-) -> tuple[int, str] | None:
-    """The compaction cut and the transcript to summarize, whose message fits `allowance`."""
+def _cuts(active: Sequence[_Active], sizes: Sequence[int], remove_fraction: float
+          ) -> list[int]:
+    """Where compaction may cut, in order, up to the one that removes `remove_fraction`."""
     messages = [a.message for a in active]
     starts = _open_starts(messages, pending_calls_block=True)
     candidates = [s for s in starts if s >= 1 and messages[s].role is Role.USER]
@@ -1159,10 +1197,21 @@ def _choose_cut(
     if not candidates or cumulative[candidates[-1]] < target:  # a long turn: cut inside it
         candidates = [s for s in starts
                       if s >= 1 and messages[s].role in (Role.USER, Role.ASSISTANT)]
+    if not candidates:
+        return []
+    wanted = next((s for s in candidates if cumulative[s] >= target), candidates[-1])
+    return [s for s in candidates if s <= wanted]
+
+
+def _choose_cut(
+    active: Sequence[_Active], sizes: Sequence[int], remove_fraction: float, allowance: int,
+    count: TokenCounter,
+) -> tuple[int, str] | None:
+    """The compaction cut and the transcript to summarize, whose message fits `allowance`."""
+    messages = [a.message for a in active]
+    candidates = _cuts(active, sizes, remove_fraction)
     if not candidates or allowance <= 0:
         return None
-    wanted = next((s for s in candidates if cumulative[s] >= target), candidates[-1])
-    candidates = [s for s in candidates if s <= wanted]
 
     def transcript(cut: int) -> str:
         return _render_transcript(messages[:cut])

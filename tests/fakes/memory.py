@@ -137,6 +137,7 @@ class InMemoryMemory(Memory):
         self.assemble_budgets: list[int] = []
         self.seq_source: Callable[[], int] | None = None  # runtime seq at append time
         self.maintain_override: Callable[[Completion], Awaitable[bool]] | None = None
+        self.contexts: list[ContextRequest] = []  # what each maintain was given
         self.auto_title = auto_title  # write titles during maintain with a light call
         self.editable = editable  # False: the optional memory methods are unsupported
         self.extract: list[str] = []  # facts the next compaction adds to the profile
@@ -308,6 +309,7 @@ class InMemoryMemory(Memory):
                        context: ContextRequest) -> bool:
         conv = self._conv(conversation_id)
         self.maintain_calls += 1
+        self.contexts.append(context)
         self.trace.append(("maintain_start",))
         self.mutating += 1
         self.max_mutating = max(self.max_mutating, self.mutating)
@@ -318,6 +320,8 @@ class InMemoryMemory(Memory):
                 raise self.maintain_error
             if self.maintain_override is not None:
                 return await self.maintain_override(complete)
+            if context.idle:  # compaction alone
+                return await self._compact(conv, complete, context)
             acted = self._seed(conv)
             acted = await self._compact(conv, complete, context) or acted
             return await self._title(conv, complete) or acted

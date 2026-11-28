@@ -44,9 +44,11 @@ FOLDER = "life"
 RECORD = "life.json"
 HOME = "home"  # its own work folder, in its data folder
 # A life's conversation never ends, and each wake after the prompt cache has expired sends
-# all of it again: what is sent is kept to this many tokens (about two days of it stay
+# all of it again: what is sent is kept to this many tokens (about half a day of it stays
 # word for word).
 COMPACT_WINDOW = 150_000
+# Idle compaction from this size: Claude Code's default, 200K, is over its window.
+IDLE_COMPACTION = 100_000
 NAME = "Kaden"  # until the user names it
 OWN = ("You live on the user's computer: not their assistant, someone with a life of "
        "your own.")
@@ -266,6 +268,7 @@ class Life:
         # The user's instructions, here or in config.toml, are for their chats: none here.
         settings["system_prompt"] = ""
         settings["compact_window"] = COMPACT_WINDOW
+        settings["idle_compaction"] = IDLE_COMPACTION
         child.write_settings(self.folder / "settings.toml", settings)
 
     def _read(self) -> dict[str, Any]:

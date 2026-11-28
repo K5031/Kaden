@@ -86,12 +86,12 @@ class FakeCompletion:
 
     async def __call__(
         self, system: str, messages: Sequence[Message], *, max_tokens: int, light: bool = False,
-        compacting: bool = False,
+        compacting: bool = False, in_conversation: bool = False,
     ) -> str:
         text = system + "\n" + repr(list(messages))
         self.calls.append(
             {"system": system, "messages": messages, "light": light, "max_tokens": max_tokens,
-             "compacting": compacting}
+             "compacting": compacting, "in_conversation": in_conversation}
         )
         seen = list(dict.fromkeys(reversed(TOKEN_RE.findall(text))))
         self.kept = list(reversed(seen[: self.keep]))
@@ -111,12 +111,12 @@ class Hanging:
 
     async def __call__(
         self, system: str, messages: Sequence[Message], *, max_tokens: int, light: bool = False,
-        compacting: bool = False,
+        compacting: bool = False, in_conversation: bool = False,
     ) -> str:
         self.entered.set()
         await self.release.wait()
         return await self.inner(system, messages, max_tokens=max_tokens, light=light,
-                                compacting=compacting)
+                                compacting=compacting, in_conversation=in_conversation)
 
     async def wait_entered(self, task: asyncio.Task) -> None:
         """Fail instead of hanging if maintain() finishes without calling the completion."""
@@ -138,7 +138,7 @@ class Failing:
 
     async def __call__(
         self, system: str, messages: Sequence[Message], *, max_tokens: int, light: bool = False,
-        compacting: bool = False,
+        compacting: bool = False, in_conversation: bool = False,
     ) -> str:
         raise self.error
 

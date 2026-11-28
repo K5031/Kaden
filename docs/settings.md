@@ -206,6 +206,7 @@ permissions = "auto"                # auto | allow_workspace | allow_read_only |
 system_prompt_file = "prompt.md"    # your instructions; or: system_prompt = "..."
 # base_prompt = "..."               # replaces Kaden's built-in guidance (rarely wanted)
 compact_window = 300000             # compact as if the model took at most this many tokens
+idle_compaction = 200000            # compact a conversation left idle from this size; 0 = never
 
 [runtime.budget]                    # each limit optional
 max_cost_usd = 5.0
@@ -224,6 +225,14 @@ conversation is summarized sooner and each step costs less. It is at least 10000
 the model's whole context counts. It can also go in `settings.toml`, which wins over
 `config.toml`; there is no field for it in the settings screen. Continuous sets its own,
 150000.
+
+`idle_compaction` works like Claude Code's idle compaction. With the hour-long cache on
+(`cache_control`, below), a conversation left idle after a step that sent at least this
+many tokens (200000 unless set, as in Claude Code) is summarized five minutes before the
+cache expires, while reading it is still cheap, so coming back later sends a smaller
+conversation. It writes no reply and starts no step, and a message you send meanwhile ends
+it. 0 turns it off; otherwise it is at least 100000. It can also go in `settings.toml`.
+Continuous sets its own, 100000, as its window is 150000.
 
 `[core]`, `[memory]`, `[tools]` and `[frontend]` each take a `factory` and `options`; a
 section left out uses Kaden's default. A module chosen in the settings screen replaces the

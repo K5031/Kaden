@@ -144,6 +144,9 @@ Kaden keeps every message of every conversation until you delete the conversatio
   at most, so its conversation, which never ends, is summarized before each step gets
   expensive (`compact_window` in [Settings](settings.md#configtoml)). Long tool output (command output, web pages) is
   shortened for the summary, so summaries stay cheap. The originals stay saved, in full.
+- With the hour-long cache on, a large conversation left idle for nearly an hour is
+  summarized just before the cache expires, so coming back to it costs less
+  (`idle_compaction` in [Settings](settings.md#configtoml)).
 - The summary ends with a list of the **topics covered so far**, one line each. Details
   fade from the summary as it is rewritten, but the list keeps every topic, so the agent
   knows what it can search for. The chat shows

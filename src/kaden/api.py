@@ -400,6 +400,9 @@ class ModelInfo:
     input_usd_per_mtok: float | None = None
     output_usd_per_mtok: float | None = None
     cached_input_usd_per_mtok: float | None = None
+    # How long the provider keeps a turn's request cached after it was sent, so a request
+    # that repeats it is read at the cached price; None = no prompt cache.
+    cache_ttl_s: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -601,6 +604,10 @@ class ContextRequest:
     # minus base system prompt and tool schemas. Memory compacts within it.
     max_tokens: int
     count_tokens: TokenCounter
+    # The runtime's idle pass, outside any turn, shortly before the provider's cache of the
+    # conversation expires: Memory compacts now what its next compaction would cut, below
+    # its threshold too, with Completion(in_conversation=True), and does nothing else.
+    idle: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -679,6 +686,14 @@ class Completion(Protocol):
     CompactionStarted when it starts, CompactionFinished when maintain returns. The result
     may be empty (a model that spends its whole output limit on reasoning); Memory must then
     change nothing.
+
+    in_conversation=True, only in the idle pass (ContextRequest.idle) and with
+    compacting=True: the request is the conversation's next one as a turn would send it
+    (its system prompt, tools and assembled context, on its model, maintenance=False), with
+    `system` and `messages` as one user message at the end, so the provider's cache covers
+    the conversation. Memory's text then asks about the conversation the model sees; light
+    is ignored, max_tokens is at least a turn's, and an answer that calls a tool comes back
+    empty.
     """
 
     def max_input_tokens(self, *, light: bool = False) -> int:
@@ -693,6 +708,7 @@ class Completion(Protocol):
         max_tokens: int,
         light: bool = False,
         compacting: bool = False,
+        in_conversation: bool = False,
     ) -> str: ...
 
 
@@ -792,8 +808,9 @@ class Memory(abc.ABC):
         fractions of it (the model may change mid-conversation). The call after a cycle's
         last answer is where Memory saves what the exchange taught it.
 
-        Called by the runtime only inside an authorized inference cycle, so it can
-        never restart an agent by itself. Archive writes and compaction-state updates must
+        Called by the runtime only inside an authorized inference cycle, or in its idle
+        pass (ContextRequest.idle), which only compacts, so it can never restart an agent by
+        itself. Archive writes and compaction-state updates must
         be atomic: the only copy of a message is never removed. BudgetExhausted must
         propagate with no state change.
 
