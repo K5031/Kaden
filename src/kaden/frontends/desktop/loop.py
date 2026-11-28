@@ -12,6 +12,7 @@ from collections.abc import Coroutine
 from typing import Any
 
 import qasync
+from PySide6.QtCore import QAbstractEventDispatcher
 
 from kaden.runtime import ModuleLoadError
 
@@ -19,7 +20,7 @@ GC_CHECK_S = 0.1
 
 
 class QtEventLoop(qasync.QEventLoop):
-    """qasync's loop with three fixes.
+    """qasync's loop with four fixes.
 
     Cyclic garbage is collected on the Qt thread only. Python collects in whichever thread
     allocates, such as an asyncio.to_thread worker importing a module, and a QObject destroyed
@@ -33,6 +34,11 @@ class QtEventLoop(qasync.QEventLoop):
 
     _add_reader and _add_writer take the `context` Python 3.15's transports pass, and run the
     callback in it; qasync's take none, so every socket read failed.
+
+    close kills the Qt timers of the callbacks still due (a cancelled asyncio.timeout's), and
+    a closed loop takes no new ones, as asyncio's. qasync's only marks its timer object
+    stopped and kills each timer as it fires, and takes callbacks after close; once the closed
+    loop is collected, as anything may be off the Qt thread, the next to fire crashes.
     """
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
@@ -65,6 +71,10 @@ class QtEventLoop(qasync.QEventLoop):
             raise RuntimeError("Event loop stopped before Future completed.")
         return future.result()
 
+    def _add_callback(self, handle: asyncio.Handle, delay: float = 0) -> asyncio.Handle:
+        self._check_closed()
+        return super()._add_callback(handle, delay)
+
     def _add_reader(self, fd: Any, callback: Any, *args: Any,
                     context: contextvars.Context | None = None) -> None:
         if context is not None:
@@ -79,6 +89,7 @@ class QtEventLoop(qasync.QEventLoop):
 
     def close(self) -> None:
         super().close()
+        QAbstractEventDispatcher.instance().unregisterTimers(self._timer)  # qasync's timers
         if self._gc_check is not None:
             self._gc_check.cancel()
             self._gc_check = None

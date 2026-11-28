@@ -440,7 +440,7 @@ Design: [Agent Note](notes/implemented/2026-11-07-desktop-app.md).
 | Sidebar row | Title (the title, else the first message, else "New chat"), date (time today, "Yesterday", weekday within a week, else "3 Nov", plus the year when not this year), and the first message as a second line when the title is not it |
 | Your messages | At most 75 % of the transcript's width |
 | Message box | Grows with its text to 6 lines |
-| Event loop | `loop.QtEventLoop`, qasync's `QEventLoop` with three fixes (below); `KADEN_TEST_LOOP=qasync` runs the tests on it |
+| Event loop | `loop.QtEventLoop`, qasync's `QEventLoop` with four fixes (below); `KADEN_TEST_LOOP=qasync` runs the tests on it |
 | Garbage collection | Automatic collection is off while a `QtEventLoop` is open; every 100 ms (`GC_CHECK_S`) the loop collects the oldest generation whose count passed its threshold |
 
 **qasync fixes (`QtEventLoop`).** Python's cyclic garbage collector runs in whichever thread
@@ -454,7 +454,13 @@ never resumes, so the next `run_until_complete` waiting on it hangs (fixture tea
 tests, `asyncio.run`'s shutdown in the app). `QtEventLoop.run_until_complete` leaves those
 callbacks for the next run, as asyncio does. On Python 3.15, transports pass `context` to the
 loop's `_add_reader` and `_add_writer`, which qasync's do not take, so every socket read
-failed; `QtEventLoop` takes it and runs the callback in that context.
+failed; `QtEventLoop` takes it and runs the callback in that context. qasync's `close` only
+marks its timer object stopped, killing each Qt timer as it fires; once the closed loop's
+cycle is collected, off the Qt thread when the collection runs there, the next timer still
+due (a cancelled `asyncio.timeout`'s) hits freed memory. `QtEventLoop.close` unregisters
+them all (`QAbstractEventDispatcher.unregisterTimers`), and a closed loop refuses new
+callbacks as asyncio's does (qasync's took them and started timers). It crashed the tests
+about one full run in three.
 
 **PySide6 on Python 3.15.** With PySide6 6.12 loaded, reading a lazily imported module
 attribute (PEP 810) from another module returns the `lazy_import` object instead of

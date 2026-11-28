@@ -92,3 +92,40 @@ def test_streams_work(socket_dir: Any) -> None:
                 return reply
 
     assert asyncio.run(main(), loop_factory=lambda: QtEventLoop(app)) == b"hello\n"
+
+
+def test_a_closed_loop_leaves_no_timer_running() -> None:
+    """A timer of qasync's still due when the loop closed (asyncio.timeout's, cancelled)
+    fired later on the loop's timer object; once that object was collected off the Qt
+    thread, the firing crashed the process."""
+    import time
+
+    app = QApplication.instance() or QApplication([])
+    loop = QtEventLoop(app)
+    fired: list[int] = []
+
+    async def main() -> None:
+        loop.call_later(0.2, lambda: None).cancel()
+
+    loop.run_until_complete(main())
+    loop.close()
+    timer = loop._timer  # qasync's
+    timer.timerEvent = lambda event: fired.append(event.timerId())  # type: ignore[method-assign]
+    end = time.monotonic() + 0.4
+    while time.monotonic() < end:
+        app.processEvents()
+        time.sleep(0.01)
+    assert fired == []
+
+
+def test_a_closed_loop_takes_no_callbacks() -> None:
+    """As asyncio's: one taken would start a timer on the closed loop's timer object."""
+    import pytest
+
+    app = QApplication.instance() or QApplication([])
+    loop = QtEventLoop(app)
+    loop.close()
+    with pytest.raises(RuntimeError, match="closed"):
+        loop.call_soon(lambda: None)
+    with pytest.raises(RuntimeError, match="closed"):
+        loop.call_later(1, lambda: None)
