@@ -2480,6 +2480,7 @@ async def test_its_view_is_on_screen_at_once_while_it_wakes(make, qapp):
     assert window.sidebar.isHidden() and not window.waking.isHidden()  # at once
     assert window.conversation.isHidden() and window.composer.isHidden()
     assert window.life_name.text() == "Kaden" and window.continuous_switch.isChecked()
+    assert window.duty_label.isHidden()  # nothing about it yet, nor the chat's state
     awake.set()
     await eventually(lambda: window.showing_life)
     assert window.waking.isHidden() and not window.conversation.isHidden()
@@ -2518,6 +2519,7 @@ async def test_the_lifes_view_shows_what_it_is_doing_and_opens_its_folder(make, 
     await eventually(lambda: window.showing_life)
     await them.runtime.activate()  # it does something by itself
     await eventually(lambda: window.duty_label.text() == "Reading about fox legends")
+    await eventually(lambda: window.duty_label.text() == "Resting")  # done, and idle
     assert window.files_button.isVisibleTo(window)
     life.home = them.data_dir / "life-home"  # not made yet: opening it makes it
     window.files_button.click()  # its folder, in the user's own file manager
@@ -3195,3 +3197,54 @@ def test_a_long_running_step_counts_its_seconds(qapp):
     card.refresh()
     group.refresh()
     assert not card.ticking.isActive() and not group.ticking.isActive()
+
+
+async def test_the_lifes_view_is_lit_from_above_and_a_chat_is_not(make, qapp):
+    """Its own place: a glow of the theme's accent from the top, fading into the
+    background; a work chat's background is flat."""
+    h: Harness = await make()
+    await h.start()
+    them: Harness = await make()
+    await them.start()
+    controller = Controller(h.runtime, ConversationModel())
+    window = MainWindow(h.runtime, controller, life=FakeLife(them.runtime))
+    asyncio.create_task(controller.run())
+    await eventually(lambda: controller.caught_up(h.runtime.snapshot().seq))
+    window.resize(1000, 700)
+    window.show()
+    bg = QColor(theme.current().bg)
+
+    def top_left() -> QColor:  # beside the column, below the header
+        qapp.processEvents()
+        area = window.main_area
+        return area.grab().toImage().pixelColor(12, area.height() // 6)
+
+    assert top_left() == bg
+    window.continuous_switch.click()
+    await eventually(lambda: window.showing_life)
+    lit = await eventually(lambda: (c := top_left()) != bg and c)
+    accent = QColor(theme.current().accent)
+    assert abs(lit.hue() - accent.hue()) < 20  # a tint of it
+    window.continuous_switch.click()
+    await eventually(lambda: not window.showing_life)
+    assert await eventually(lambda: top_left() == bg)
+    window.close()
+
+
+async def test_a_life_held_by_a_prompt_is_waiting_for_you(make, qapp):
+    h: Harness = await make()
+    await h.start()
+    them: Harness = await make(permissions=PermissionPolicy.ASK)
+    them.tools.instant("post", read_only=False)
+    them.core.add(Step(calls=[call("post", {"step_summary": "Posting a drawing"})]),
+                  Step(text=""))
+    await them.start()
+    controller = Controller(h.runtime, ConversationModel())
+    window = MainWindow(h.runtime, controller, life=FakeLife(them.runtime))
+    asyncio.create_task(controller.run())
+    await eventually(lambda: controller.caught_up(h.runtime.snapshot().seq))
+    window.continuous_switch.click()
+    await eventually(lambda: window.showing_life)
+    await them.runtime.activate()
+    await eventually(lambda: window.duty_label.text() == "Waiting for you")
+    window.close()

@@ -245,15 +245,28 @@ def qt_palette(c: Palette) -> QPalette:
     return palette
 
 
+# Alpha of the accent's glow at the top of Continuous's view, out of 255: faint, so text
+# keeps its contrast.
+LIFE_GLOW_DARK = 56
+LIFE_GLOW_LIGHT = 30
+
+
 def style_sheet(c: Palette, base_pt: float) -> str:
     small, side, title, heading = (f"{base_pt * f:.1f}pt" for f in (0.85, 0.92, 1.15, 1.45))
     body = f"{base_pt:.1f}pt"
     chevron = (ICONS / f"chevron-{'dark' if c.dark else 'light'}.svg").as_posix()
+    glow = QColor(c.accent)  # Continuous's view: light from above, faint, in any theme
+    glow.setAlpha(LIFE_GLOW_DARK if c.dark else LIFE_GLOW_LIGHT)
+    lit = f"rgba({glow.red()}, {glow.green()}, {glow.blue()}, {glow.alpha()})"
     return f"""
 QMainWindow, QDialog {{ background: {c.bg}; }}
 QWidget#sidebar {{ background: {c.side}; }}
 QSplitter::handle {{ background: {c.line}; }}
 QScrollArea, QWidget#transcript {{ background: {c.bg}; border: none; }}
+QWidget#main[life="true"] {{ background: qradialgradient(cx: 0.5, cy: -0.15, radius: 1.1,
+    fx: 0.5, fy: -0.15, stop: 0 {lit}, stop: 1 {c.bg}); }}
+QWidget#main[life="true"] QScrollArea, QWidget#main[life="true"] QWidget#transcript,
+QWidget#main[life="true"] QWidget#qt_scrollarea_viewport {{ background: transparent; }}
 QToolTip {{ background: {c.bg}; color: {c.text}; border: 1px solid {c.line}; padding: 4px; }}
 
 QLabel[tone="muted"], QLabel:disabled {{ color: {c.muted}; }}

@@ -64,6 +64,7 @@ from PySide6.QtWidgets import (
 )
 
 from kaden.api import (
+    AgentState,
     ConversationInfo,
     ModelInfo,
     PermissionPolicy,
@@ -80,6 +81,7 @@ from kaden.frontends.common import (
     delete_details,
     duty_status,
     folder_path,
+    life_status,
     model_label,
     prompt_summary,
     raises_limit,
@@ -381,7 +383,8 @@ class MainWindow(QMainWindow):
         profile_row.addWidget(self.gear_button)
         side.addLayout(profile_row)
 
-        main = QWidget()
+        main = self.main_area = QWidget(objectName="main")  # lit in the life's view
+        main.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)  # paints its backdrop
         column = QVBoxLayout(main)
         column.setContentsMargins(0, 0, 0, 0)
         column.setSpacing(0)
@@ -977,10 +980,13 @@ class MainWindow(QMainWindow):
     def _show_duty(self) -> None:
         """The note beside the title: the next reminder, or what the life does."""
         model = self.model
-        duty = (duty_status(model.conversation.duty, model.duty_wake_at, model.state)
-                if model.conversation is not None else None)
-        if self._life_on and model.busy and (doing := self._doing()):
-            duty = doing  # its life: what it does now, not just that it is busy
+        if self._life_on:  # its life: what it does now, the step under way when it acts
+            acting = model.state == AgentState.RUNNING_TOOLS
+            duty = (None if not self.waking.isHidden()  # the view is not its yet
+                    else (self._doing() if acting else None) or life_status(model.state))
+        else:
+            duty = (duty_status(model.conversation.duty, model.duty_wake_at, model.state)
+                    if model.conversation is not None else None)
         self.duty_label.setText(duty or "")
         self.duty_label.setVisible(duty is not None)
 
@@ -1342,6 +1348,12 @@ class MainWindow(QMainWindow):
         in the title bar), or the chats'. While it wakes, a line
         stands where its conversation will be."""
         self._life_on = on
+        # Its own backdrop (theme.style_sheet): the rules under it are read again, as a
+        # property change restyles only the widget it is set on.
+        self.main_area.setProperty("life", on)
+        for widget in (self.main_area, *self.main_area.findChildren(QWidget)):
+            widget.style().unpolish(widget)
+            widget.style().polish(widget)
         self.conversation.set_per_conversation(not on)
         self.sidebar.setVisible(not on)
         self.title_label.setVisible(not on)

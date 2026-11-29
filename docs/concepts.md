@@ -67,10 +67,11 @@ closed it.
   them just because time passed.
 - **They don't wait long on you.** A permission or a question they put to you closes by
   itself after 3 minutes without an answer, and they go on without it.
-- **You can see what they are up to.** While they do something, the line at the top of
-  their view says what (say, "Search the web for fox legends"), and **Files** next to
-  their name opens their folder: they know you can see it, and what they keep there is up
-  to them.
+- **You can see what they are up to.** The line next to their name says what they are
+  doing: Thinking, the step under way (say, "Search the web for fox legends"), Waiting for
+  you, or Resting. **Files** next to it opens their folder: they know you can see it, and
+  what they keep there is up to them. Their view is lit softly from above in the theme's
+  accent colour, so it looks like their own place rather than one of your chats.
 - **They talk to you when they want to.** What they say stays in their view. While you
   are in your chats, a dot on the **Continuous** switch says they said something, and a
   notification shows it when the window is not in front; opening their view clears it.

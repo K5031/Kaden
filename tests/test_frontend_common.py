@@ -209,7 +209,7 @@ def test_a_tool_result_names_what_it_returned_to_look_at():
     assert result_text(ToolResult("c", ToolStatus.OK, "done")) == "done"
 
 
-def test_duty_status_says_when_a_reminder_is_due_or_that_the_life_is_busy():
+def test_duty_status_says_when_a_reminder_is_due_or_what_the_life_is_doing():
     import time
 
     from kaden.api import AgentState, Duty
@@ -219,10 +219,14 @@ def test_duty_status_says_when_a_reminder_is_due_or_that_the_life_is_busy():
     assert duty_status(None, 4102480800.0, AgentState.IDLE) == "Reminder at 2100-01-01 03:00" \
         or duty_status(None, 4102480800.0, AgentState.IDLE).startswith("Reminder at 2")
     life = Duty("x")  # its own time, not work
-    assert duty_status(life, None, AgentState.THINKING) == "Busy"
+    assert duty_status(life, None, AgentState.THINKING) == "Thinking"
+    assert duty_status(life, None, AgentState.RUNNING_TOOLS) == "Busy"  # the step, in a view
+    assert duty_status(life, None, AgentState.AWAITING_PERMISSION) == "Waiting for you"
     # Not when it wakes next: a schedule on show makes it a timer, not someone alive.
-    assert duty_status(life, time.time() + 60, AgentState.IDLE) is None
-    assert duty_status(life, None, AgentState.IDLE) is None
+    assert duty_status(life, time.time() + 60, AgentState.IDLE) == "Resting"
+    assert duty_status(life, None, AgentState.IDLE) == "Resting"
+    for gone in (AgentState.STOPPED, AgentState.FAILED, AgentState.NOT_STARTED):
+        assert duty_status(life, None, gone) is None
 
 
 def test_delete_details_name_the_sub_sessions():

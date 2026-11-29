@@ -482,12 +482,23 @@ def raises_limit(old: float | None, new: float | None) -> bool:
 
 def duty_status(duty: Duty | None, wake_at: float | None, state: AgentState) -> str | None:
     """For a status line: without a life, when the agent is next woken for a due step,
-    else None. A life shows only that it is busy, never when it wakes next: a schedule on
-    show would make it a timer rather than someone living."""
+    else None. A life's says what it is doing (a view shows the step under way for
+    "Busy"), never when it wakes next: a schedule on show would make it a timer rather than
+    someone living. None while it is not running."""
     if duty is None:
         return f"Reminder at {_when(wake_at)}" if wake_at is not None else None
-    idle = state in (AgentState.IDLE, AgentState.STOPPED, AgentState.FAILED)
-    return None if idle else "Busy"
+    return life_status(state)
+
+
+def life_status(state: AgentState) -> str | None:
+    """What a life is doing, in a word or three; None while it is not running (stopping,
+    stopped, failed, not started)."""
+    return _LIFE_DOING.get(state)
+
+
+_LIFE_DOING = {AgentState.IDLE: "Resting", AgentState.THINKING: "Thinking",
+               AgentState.RUNNING_TOOLS: "Busy", AgentState.FINISHING: "Thinking",
+               AgentState.AWAITING_PERMISSION: "Waiting for you"}
 
 
 def _when(t: float) -> str:
