@@ -2531,6 +2531,67 @@ async def test_switching_between_the_views_is_one_step_each_way(make, qapp):
     window.close()
 
 
+async def test_a_switch_is_laid_out_before_it_is_first_drawn(make, qapp):
+    """Its first paint is how it stays: each message as tall as its width makes it, the
+    scroll bar there and at the end; never laid out half, then text moving aside."""
+    from kaden.api import AgentState
+
+    h: Harness = await make()
+    for i in range(12):
+        h.core.add(Step(text=f"Hi, {i}. " * 40))
+    await h.start()
+    for i in range(12):
+        await h.runtime.send(f"hello {i}")
+        await eventually(lambda: h.runtime.snapshot().state == AgentState.IDLE)
+    them: Harness = await make()
+    for i in range(12):
+        them.core.add(Step(text=f"Oh, hello {i}! " * 30))
+    await them.start()
+    for i in range(12):
+        await them.runtime.send(f"hey {i}")
+        await eventually(lambda: them.runtime.snapshot().state == AgentState.IDLE)
+    life = FakeLife(them.runtime)
+    await life.start()  # up with the app, its view not read yet
+    controller = Controller(h.runtime, ConversationModel())
+    window = MainWindow(h.runtime, controller, life=life)
+    asyncio.create_task(controller.run())
+    window.resize(1300, 800)
+    window.show()
+    bar = window.conversation.verticalScrollBar()
+
+    def drawn() -> tuple[Any, ...]:
+        rows = [w.geometry().getRect() for w in window.conversation._widgets.values()]
+        return bar.maximum(), bar.value(), window.conversation.viewport().width(), rows
+
+    first: list[tuple[Any, ...]] = []
+    enter = window._enter_life
+
+    def entered(view: Any) -> None:
+        enter(view)
+        first.append(drawn())  # before the loop paints
+
+    window._enter_life = entered  # type: ignore[method-assign]
+    window.continuous_switch.click()
+    await eventually(lambda: window.showing_life)
+    for _ in range(10):
+        qapp.processEvents()
+        await asyncio.sleep(0.01)
+    assert bar.maximum() > 0 and first == [drawn()]
+    window.continuous_switch.click()  # the chats, at once
+    chats = drawn()
+    for _ in range(10):
+        qapp.processEvents()
+        await asyncio.sleep(0.01)
+    assert bar.maximum() > 0 and chats == drawn()
+    window.continuous_switch.click()  # its kept view, at once
+    again = drawn()
+    for _ in range(10):
+        qapp.processEvents()
+        await asyncio.sleep(0.01)
+    assert again == drawn()
+    window.close()
+
+
 async def test_switching_while_its_view_first_loads_shows_it_once_read(make, qapp):
     """Back and forth before its conversation is read: one view, shown once it is."""
     h: Harness = await make()

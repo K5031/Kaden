@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from PySide6.QtCore import (
+    QCoreApplication,
     QEvent,
     QFileSystemWatcher,
     QPoint,
@@ -145,6 +146,9 @@ VOICE_DIR = "voice"  # the speech models, in the data folder
 EMPTY_TITLE = "Start a conversation"
 
 
+# Layout passes a switch runs before its first paint, at most; a pass lays out one level
+# more (a message's height for its width, then what holds it): two do, measured.
+SETTLE_PASSES = 4
 RECENT_FOLDERS = 6  # a new chat's folder menu: its own and recent ones
 WINDOW_BUTTON = QSize(38, 28)  # minimize, maximize and close, at the header's top
 
@@ -1392,6 +1396,15 @@ class MainWindow(QMainWindow):
             self._release(previous)
         self._open()
         self._life_frame(True)
+        self._settle()
+
+    @staticmethod
+    def _settle() -> None:
+        """Lay out what changed now, to the end: a message's height follows its width
+        once it has one, and the scroll bar the heights. The first paint then shows the
+        view as it stays, not laid out half (text that then moves aside for the bar)."""
+        for _ in range(SETTLE_PASSES):
+            QCoreApplication.sendPostedEvents(None, QEvent.Type.LayoutRequest)
 
     def _show(self, viewing: Viewing | None) -> None:
         """Put a sub-session on screen, or (None) the window's own conversation."""
@@ -1419,6 +1432,7 @@ class MainWindow(QMainWindow):
             self._leave_session()
             self._open()
             self._life_frame(False)
+            self._settle()
         elif (kept := self._kept_life_view()) is not None:
             self._enter_life(kept)
         else:
