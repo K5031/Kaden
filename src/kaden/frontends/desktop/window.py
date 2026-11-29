@@ -267,6 +267,7 @@ class MainWindow(QMainWindow):
         self._life_on = False  # its view is up, or coming up while it starts
         self._life_was_busy = False  # the view's agent was working at the last status
         self._viewing: Viewing | None = None  # the sub-session on screen instead of it
+        self._life_view: Viewing | None = None  # the life's, kept while the chats show
         self._target = Target()
         # Talking with Kaden; its speech models are kept beside the zoom's file, which
         # the frontend reads before the window opens and writes when it has closed.
@@ -1349,13 +1350,48 @@ class MainWindow(QMainWindow):
         self._show(Viewing(session, remote, controller, asyncio.create_task(controller.run())))
 
     def _leave_session(self) -> None:
-        """Back to this window's own conversation; the sub-session keeps working."""
+        """Back to this window's own conversation; the sub-session keeps working. The
+        life's view is kept, following it, so coming back to it is instant."""
         if (viewing := self._viewing) is not None:
             self._show(None)
+            self._release(viewing)
+
+    def _release(self, viewing: Viewing) -> None:
+        """Give back a sub-session no longer on screen; the life's view is kept."""
+        if viewing.session is not None:
             viewing.pump.cancel()
-            if viewing.session is not None:  # the life goes on as it is
-                assert self.sessions is not None
-                self.sessions.release(viewing.session, viewing.remote)
+            assert self.sessions is not None
+            self.sessions.release(viewing.session, viewing.remote)
+
+    def _drop_life_view(self) -> None:
+        """Its kept view, for one of the runtime it has now (it restarted)."""
+        if (kept := self._life_view) is not None:
+            self._life_view = None
+            if self._viewing is kept:
+                self._show(None)
+            kept.pump.cancel()
+
+    def _live_life_view(self) -> Viewing | None:
+        """The life's view, if it still follows the life's runtime (read or reading)."""
+        kept, life = self._life_view, self.life
+        if (kept is None or life is None or not life.running or kept.remote is not life.runtime
+                or kept.pump.done()):
+            return None
+        return kept
+
+    def _kept_life_view(self) -> Viewing | None:
+        """The life's view, ready to show at once."""
+        kept = self._live_life_view()
+        return kept if kept is not None and kept.controller.is_loaded else None
+
+    def _enter_life(self, view: Viewing) -> None:
+        """Its view on screen in its frame, at once: one repaint, from whatever showed."""
+        previous = self._viewing
+        self._show(view)
+        if previous is not None:
+            self._release(previous)
+        self._open()
+        self._life_frame(True)
 
     def _show(self, viewing: Viewing | None) -> None:
         """Put a sub-session on screen, or (None) the window's own conversation."""
@@ -1378,8 +1414,16 @@ class MainWindow(QMainWindow):
             return
         if on:
             self.continuous_switch.set_unseen(False)  # what it said is in its view
-        self._life_frame(on, waking=on)  # at once, before its process answers
-        self.home.command(self._show_life(on))
+        # All at once, before Qt next paints: never half one view, half the other.
+        if not on:
+            self._leave_session()
+            self._open()
+            self._life_frame(False)
+        elif (kept := self._kept_life_view()) is not None:
+            self._enter_life(kept)
+        else:
+            self._life_frame(True, waking=True)  # at once, before its process answers
+            self.home.command(self._show_life())
 
     def _life_frame(self, on: bool, *, waking: bool = False) -> None:
         """The window around the life's conversation (no sidebar; its ☰ and who it is
@@ -1417,7 +1461,7 @@ class MainWindow(QMainWindow):
             async def apply() -> None:
                 await life.set_identity(dialog.name.text(), dialog.about.toPlainText())
                 self._life_frame(True, waking=True)
-                await self._show_life(True)
+                await self._show_life()
             self.home.command(apply())
 
         dialog.accepted.connect(chosen)
@@ -1425,14 +1469,10 @@ class MainWindow(QMainWindow):
         dialog.rejected.connect(lambda: self.continuous_switch.setChecked(False))
         dialog.open()
 
-    async def _show_life(self, on: bool) -> None:
+    async def _show_life(self) -> None:
+        """Wake it and show its view, read once it is up."""
         life = self.life
         assert life is not None
-        if not on:
-            self._leave_session()
-            self._open()
-            self._life_frame(False)
-            return
         try:
             if not life.running:
                 await life.start()
@@ -1443,12 +1483,20 @@ class MainWindow(QMainWindow):
             return
         if not self._life_on:  # the user went back meanwhile
             return
-        self._leave_session()
-        self._open()
-        controller = Controller(life.runtime, ConversationModel(days=True))  # its days
-        self._show(Viewing(None, life.runtime, controller,
-                           asyncio.create_task(controller.run())))
-        self._life_frame(True)
+        if (view := self._live_life_view()) is None:
+            self._drop_life_view()
+            controller = Controller(life.runtime, ConversationModel(days=True))  # its days
+            view = self._life_view = Viewing(None, life.runtime, controller,
+                                             asyncio.create_task(controller.run()))
+        # Shown with what it said, never empty first; a pump that ends unread ends this.
+        loaded = asyncio.ensure_future(view.controller.loaded())
+        try:
+            await asyncio.wait((loaded, view.pump), return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            loaded.cancel()
+        # The user went back meanwhile, it restarted, or another wake showed it already.
+        if self._life_on and self._life_view is view and self._viewing is not view:
+            self._enter_life(view)
 
     def show_panels(self, on: bool) -> None:
         """Open or close the pane of what the view's Tools modules keep; one pane at a
@@ -1677,13 +1725,15 @@ class MainWindow(QMainWindow):
         assert life is not None
 
         async def restart() -> None:
+            self._drop_life_view()  # its runtime is another one after
             self._life_frame(True, waking=True)
             try:
                 await life.restart()
             except Exception as e:  # noqa: BLE001 - shown, never fatal
+                self.continuous_switch.setChecked(False)  # back to the chats, where it shows
                 self.model.notify(f"{life.name} could not restart: {user_message(e)}")
                 return
-            await self._show_life(True)
+            await self._show_life()
 
         async def saved(identity: tuple[str, str] | None, daily: Any,
                         changes: dict[str, bool | str],

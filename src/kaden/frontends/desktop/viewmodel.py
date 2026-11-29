@@ -1126,6 +1126,7 @@ class Controller:
         self._inbox: asyncio.Queue[EventEnvelope | Callable[[], Awaitable[None]] | None] = (
             asyncio.Queue())
         self._tasks: set[asyncio.Task[Any]] = set()
+        self._loaded = asyncio.Event()  # run's first read of the conversation is done
         self._switching = asyncio.Lock()  # conversation switches, one after another
         self._wanted: StartOptions | None = None  # the newest switch asked for
         self.folder_picked = False  # the open chat is in a folder the user chose for it
@@ -1142,7 +1143,10 @@ class Controller:
         """Until the event stream ends or ShuttingDown arrives."""
         pump = asyncio.create_task(self._pump())
         try:
-            await self.recover()
+            try:
+                await self.recover()
+            finally:
+                self._loaded.set()
             while (item := await self._inbox.get()) is not None:
                 if callable(item):
                     try:
@@ -1165,6 +1169,14 @@ class Controller:
         finally:
             pump.cancel()
             self.model.close("the event stream ended")
+
+    async def loaded(self) -> None:
+        """Once `run` has read the conversation it shows (or failed to)."""
+        await self._loaded.wait()
+
+    @property
+    def is_loaded(self) -> bool:
+        return self._loaded.is_set()
 
     def caught_up(self, seq: int) -> bool:
         """For tests: every event up to `seq` has been applied."""

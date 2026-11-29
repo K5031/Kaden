@@ -2500,6 +2500,98 @@ async def test_its_view_is_on_screen_at_once_while_it_wakes(make, qapp):
 
 
 
+async def test_switching_between_the_views_is_one_step_each_way(make, qapp):
+    """Once it is up, the switch changes the whole window at once, both ways: its view
+    kept while the user is in their chats, so it is never shown waking, empty, or in the
+    chats' frame."""
+    h: Harness = await make()
+    h.core.add(Step(text="Hi there."))
+    await h.start()
+    them: Harness = await make()
+    them.core.add(Step(text="Oh, hello!"))
+    await them.start()
+    life = FakeLife(them.runtime)
+    controller = Controller(h.runtime, ConversationModel())
+    window = MainWindow(h.runtime, controller, life=life)
+    asyncio.create_task(controller.run())
+    window.continuous_switch.click()
+    await eventually(lambda: window.showing_life)
+    window.input.setPlainText("hey")
+    window._send()
+    await eventually(lambda: any(isinstance(m, AssistantItem) for m in window.model.items))
+    theirs = window.controller
+    window.continuous_switch.click()
+    assert not window.showing_life and window.controller is window.home  # at once
+    assert not window.sidebar.isHidden()
+    window.continuous_switch.click()
+    assert window.showing_life and window.controller is theirs  # at once, as it was
+    assert window.waking.isHidden() and not window.conversation.isHidden()
+    assert any(isinstance(m, AssistantItem) for m in window.model.items)
+    assert life.started == 1
+    window.close()
+
+
+async def test_switching_while_its_view_first_loads_shows_it_once_read(make, qapp):
+    """Back and forth before its conversation is read: one view, shown once it is."""
+    h: Harness = await make()
+    await h.start()
+    them: Harness = await make()
+    await them.start()
+    reading = asyncio.Event()
+    history = them.runtime.history
+
+    async def slow_history(*args: Any, **kwargs: Any) -> Any:
+        await reading.wait()
+        return await history(*args, **kwargs)
+
+    them.runtime.history = slow_history  # type: ignore[method-assign]
+    await them.runtime.send("hello")
+    life = FakeLife(them.runtime)
+    controller = Controller(h.runtime, ConversationModel())
+    window = MainWindow(h.runtime, controller, life=life)
+    asyncio.create_task(controller.run())
+    switch = window.continuous_switch
+    switch.click()
+    await asyncio.sleep(0.05)
+    switch.click()
+    switch.click()
+    assert window.controller is window.home and not window.waking.isHidden()  # never empty
+    view = window._life_view
+    reading.set()
+    await eventually(lambda: window.showing_life)
+    assert window._life_view is view and window.waking.isHidden()
+    assert window.model.items  # what it said, at once
+    window.close()
+
+
+async def test_a_failed_restart_goes_back_to_the_chats_and_says_so(make, qapp):
+    h: Harness = await make()
+    await h.start()
+    them: Harness = await make()
+    await them.start()
+    life = FakeLife(them.runtime)
+
+    async def broken() -> None:
+        raise RuntimeError("no such model")
+
+    life.restart = broken  # type: ignore[method-assign]
+    controller = Controller(h.runtime, ConversationModel())
+    window = MainWindow(h.runtime, controller, life=life)
+    asyncio.create_task(controller.run())
+    window.continuous_switch.click()
+    await eventually(lambda: window.showing_life)
+    window.open_settings()
+    dialog = await eventually(lambda: isinstance(window._dialog, LifeSettingsDialog)
+                              and window._dialog.isVisible() and window._dialog)
+    dialog.model.setCurrentIndex(dialog.model.count() - 1)  # a change of model restarts
+    dialog._save()
+    await eventually(lambda: not window.continuous_switch.isChecked())
+    assert not window.showing_life and window.waking.isHidden()
+    await eventually(lambda: any("could not restart" in getattr(i, "text", "")
+                                 for i in window.model.items))
+    window.close()
+
+
 async def test_the_lifes_view_shows_what_it_is_doing_and_opens_its_folder(make, qapp,
                                                                          monkeypatch):
     h: Harness = await make()
