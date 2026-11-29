@@ -9,7 +9,7 @@ needs a display: without one, `kaden` says so and exits.
 | Option | Does |
 |---|---|
 | `--conversation ID` | Open this conversation first |
-| `--data-dir DIR`, `--config FILE` | Use another data folder or config file |
+| `--data-dir DIR`, `--config FILE` | Use another data folder or config file (Continuous and sub-sessions get that config too) |
 | `--show-config` | Print the settings Kaden would use, then exit |
 | `--headless` | Run without a screen, for [another program to drive](headless.md) |
 | `--model ID`, `--maintenance-model ID` | Override the models for this run |

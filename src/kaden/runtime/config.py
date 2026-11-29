@@ -197,3 +197,4 @@ class InstanceConfig:
     # Why the modules cannot be built (a saved module that is not installed); the frontend
     # then opens on a setup runtime that shows it.
     startup_error: str | None = None
+    config_file: Path | None = None  # the file it was read from (InstancePaths.config_file)

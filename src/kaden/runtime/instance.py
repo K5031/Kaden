@@ -87,7 +87,7 @@ async def run_instance(config: InstanceConfig, *, fallback: str | None = None
     from kaden.runtime.orchestrator import Runtime
     from kaden.runtime.setup import SetupRuntime
 
-    paths = InstancePaths(config.runtime.data_dir)
+    paths = InstancePaths(config.runtime.data_dir, config.config_file)
     error = config.startup_error
     runtime_config = config.runtime
     # Off the event loop: factories may block briefly (a Core reading the OS keychain).

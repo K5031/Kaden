@@ -276,8 +276,9 @@ class SubSession:
 class SubSessions(Tools):
     def __init__(self, data_dir: Path,
                  command: Sequence[str] = (sys.executable, "-m", "kaden"), *,
-                 unattended: bool = False) -> None:
+                 unattended: bool = False, config_file: Path | None = None) -> None:
         self.data_dir = data_dir
+        self.config_file = config_file  # the parent's, given to each child
         self.command = list(command)
         self.unattended = unattended
         self.listeners: list[Callable[[], None]] = []  # told of every change
@@ -587,7 +588,7 @@ class SubSessions(Tools):
     def _prepare(self, session: SubSession) -> None:
         """The child's data folder: the parent's configuration, its limit and folder."""
         folder, budget = session.data_dir, session.budget_usd
-        settings = child.settings_of(self.data_dir, folder)
+        settings = child.settings_of(self.data_dir, folder, self.config_file)
         # Only its own limit, if it has one: not the parent's.
         settings["budget"] = {} if budget is None else {"max_cost_usd": budget}
         # Its model: the one its call named, else the conversation's now (the menu's

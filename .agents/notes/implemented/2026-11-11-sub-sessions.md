@@ -48,7 +48,7 @@ desktop app creates and offers. It offers:
 How a child runs:
 
 - `<python> -m kaden --headless --data-dir <data>/sessions/<id>`: its own data folder,
-  with the parent's `config.toml` and `settings.toml` copied in, its spending limit set to
+  with the parent's configuration file (the one it was started with, `InstancePaths.config_file`) and `settings.toml` copied in, its spending limit set to
   `budget_usd` when it has one (none by default, never the parent's) and its work folder
   set to the conversation's. Keys come from the same OS
   keychain. The permission ceiling passes down as for any child process.

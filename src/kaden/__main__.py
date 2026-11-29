@@ -420,6 +420,7 @@ def load_config(args: Launch, *, launcher: str = WINDOW,
         runtime=RuntimeConfig(data_dir=data_dir, modules=state, **runtime),
         startup_error="; ".join(problems) or None,
         extra_tools=extra,
+        config_file=path,
         **modules,
     )
 

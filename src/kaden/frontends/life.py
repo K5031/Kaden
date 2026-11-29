@@ -76,9 +76,11 @@ class Life:
 
     def __init__(self, data_dir: Path, *, daily_usd: float | None = DAILY_USD,
                  pace_s: tuple[float, float] = PACE_S,
-                 command: Sequence[str] = (sys.executable, "-m", "kaden")) -> None:
+                 command: Sequence[str] = (sys.executable, "-m", "kaden"),
+                 config_file: Path | None = None) -> None:
         self.folder = data_dir / FOLDER
         self.parent_dir = data_dir
+        self.config_file = config_file  # the parent's, given to its process
         self.daily_usd, self.pace_s, self.command = daily_usd, pace_s, command
         self.listeners: list[Callable[[], None]] = []
         self.replies: list[str] = []  # what it said answering the user, this session
@@ -254,7 +256,7 @@ class Life:
     def _prepare(self) -> None:
         """Its data folder: the app's configuration, its daily amount, its own home."""
         self.home.mkdir(parents=True, exist_ok=True)
-        settings = child.settings_of(self.parent_dir, self.folder)
+        settings = child.settings_of(self.parent_dir, self.folder, self.config_file)
         # What the user said in its own view is its own (saved in its folder), not the
         # chats': its tool settings, and what it may always or never do.
         mine = child.read_settings(self.folder / "settings.toml")

@@ -22,13 +22,15 @@ STOP_GRACE_S = 10.0  # after stdin closes, before the child is killed
 LINE_LIMIT = 16 * 1024 * 1024  # of one message on its channel
 
 
-def settings_of(parent_dir: Path, folder: Path) -> dict[str, Any]:
-    """Blocking: copy the parent's config.toml into the child's folder, and return the
-    parent's settings for the child's (ValueError when they do not read). A
-    system_prompt_file relative to the parent's config is made whole, as the copy is in
+def settings_of(parent_dir: Path, folder: Path, config: Path | None = None
+                ) -> dict[str, Any]:
+    """Blocking: copy the parent's configuration file (`config`, the one it was started
+    with; by default its data folder's config.toml) into the child's folder as its
+    config.toml, and return the parent's settings for the child's (ValueError when they do
+    not read). A system_prompt_file relative to that file is made whole, as the copy is in
     another folder; otherwise the copy is the file as it is."""
     folder.mkdir(parents=True, exist_ok=True)
-    config = parent_dir / "config.toml"
+    config = config if config is not None else parent_dir / "config.toml"
     if config.exists():
         try:
             data = tomllib.loads(config.read_text(encoding="utf-8"))
@@ -37,7 +39,7 @@ def settings_of(parent_dir: Path, folder: Path) -> dict[str, Any]:
         runtime = data.get("runtime")
         prompt = runtime.get("system_prompt_file") if isinstance(runtime, dict) else None
         if isinstance(prompt, str) and not Path(prompt).expanduser().is_absolute():
-            runtime["system_prompt_file"] = str(parent_dir.resolve() / prompt)
+            runtime["system_prompt_file"] = str(config.parent.resolve() / prompt)
             write_settings(folder / "config.toml", data)
         else:
             shutil.copyfile(config, folder / "config.toml")

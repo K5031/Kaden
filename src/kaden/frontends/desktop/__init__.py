@@ -32,7 +32,7 @@ from kaden.runtime import backup
 
 def factory(options: dict[str, Any], paths: InstancePaths) -> DesktopFrontend:
     """Options: conversation_id (open it first; default: the newest)."""
-    return DesktopFrontend(options.get("conversation_id"), paths.data_dir)
+    return DesktopFrontend(options.get("conversation_id"), paths.data_dir, paths.config_file)
 
 
 ZOOM_FILE = "desktop.json"  # the app's own view preferences, in the data folder
@@ -45,12 +45,14 @@ factory.event_loop = run_on_qt  # type: ignore[attr-defined]
 
 class DesktopFrontend(Frontend):
     def __init__(self, conversation_id: str | None = None,
-                 data_dir: Path | None = None) -> None:
+                 data_dir: Path | None = None, config_file: Path | None = None) -> None:
         self.conversation_id = conversation_id
         self.data_dir = data_dir  # None: no zoom or theme remembered, no single window
         self.zoom_file = data_dir / ZOOM_FILE if data_dir is not None else None
-        self.sessions = SubSessions(data_dir) if data_dir is not None else None
-        self.life = Life(data_dir) if data_dir is not None else None
+        # The children it starts get the configuration it was started with.
+        self.sessions = (SubSessions(data_dir, config_file=config_file)
+                         if data_dir is not None else None)
+        self.life = Life(data_dir, config_file=config_file) if data_dir is not None else None
 
     def tools(self) -> Sequence[Tools]:
         return [self.sessions] if self.sessions is not None else []

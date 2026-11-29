@@ -125,6 +125,9 @@ class InstancePaths:
     """Passed to every module factory: factory(options: dict, paths: InstancePaths)."""
 
     data_dir: Path
+    # The configuration file the instance was started with (`--config`, else the one in
+    # data_dir, which may not exist): what a frontend gives the instances it starts.
+    config_file: Path | None = None
 
 
 # ── Shared types ──────────────────────────────────────────────────────────

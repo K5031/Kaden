@@ -77,7 +77,8 @@ def factory(options: dict[str, Any], paths: InstancePaths | None) -> HeadlessFro
     if options.get("subagents"):
         if paths is None:
             raise ValueError("subagents need the instance's data folder")
-        sessions = SubSessions(paths.data_dir, unattended=True)
+        sessions = SubSessions(paths.data_dir, unattended=True,
+                               config_file=paths.config_file)
     return HeadlessFrontend(start=start, sessions=sessions,
                             unattended=bool(options.get("unattended")))
 

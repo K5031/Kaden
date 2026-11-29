@@ -457,7 +457,9 @@ in section 9.
 - **Status:** **Resolved** (`InstancePaths` in api.py). Runtime changed. The runtime's own copy was removed.
 - **Where:** SPEC 16.1 "The factory receives its configuration and the instance paths".
 - **Assumed:** `factory(options: dict, paths: InstancePaths) -> Module`, with
-  `InstancePaths(data_dir)`. The result is type-checked against the module ABC.
+  `InstancePaths(data_dir, config_file)`; `config_file`, optional, is the configuration file
+  the instance was started with, which a frontend gives the instances it starts. The
+  result is type-checked against the module ABC.
 
 ### 8.2 (S) One module per kind
 - **Status:** **Resolved** (2026-11-07). Stated in SPEC 16.1.
