@@ -9,11 +9,10 @@ import time
 from collections.abc import Callable
 from functools import partial
 
-from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtCore import QCoreApplication, QEvent, QPoint, Qt, QTimer, Signal
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
-    QPushButton,
     QScrollArea,
     QVBoxLayout,
     QWidget,
@@ -58,6 +57,9 @@ from kaden.frontends.desktop.viewmodel import (
 )
 from kaden.frontends.desktop.widgets import COLUMN_WIDTH, Detail, detach, discard, place, text_label
 
+LOAD_EARLIER_PX = 200  # this near the top, scrolling up reads the page before
+PLACE_SETTLE_MS = 300  # how long what was on screen is held in place as a page comes in
+
 
 def is_long(text: str) -> bool:
     return "\n" in text or len(text) > 160
@@ -96,13 +98,15 @@ class ConversationView(QScrollArea):
         centred.addWidget(reading)
         outer = QVBoxLayout(reading)
         outer.setContentsMargins(0, 0, 0, 0)
-        self.load_earlier = QPushButton("Load earlier messages")
-        self.load_earlier.clicked.connect(self._load_earlier)
-        self.load_earlier.hide()
+        # The page before is read as the user scrolls near the top; this says so meanwhile.
+        self.loading_earlier = text_label("Loading earlier messages…", selectable=False,
+                                          tone="muted", role="small")
+        self.loading_earlier.setAlignment(Qt.AlignmentFlag.AlignHCenter)
+        self.loading_earlier.hide()
         self.items_layout = QVBoxLayout()
         self.items_layout.setSpacing(12)
         self.empty_state = empty_state  # what shows where nothing was said yet
-        outer.addWidget(self.load_earlier, 0, Qt.AlignmentFlag.AlignHCenter)
+        outer.addWidget(self.loading_earlier)
         outer.addLayout(self.items_layout)
         self.waiting_line = text_label("Thinking…", selectable=False, tone="muted")
         self.waiting_line.hide()
@@ -113,9 +117,15 @@ class ConversationView(QScrollArea):
         outer.addStretch()
         self.setWidget(content)
         self._at_end = True
+        # While an earlier page comes in above and is laid out: the widget on screen at
+        # its top, and how far below the view's top it was, so it stays there.
+        self._anchor: tuple[QWidget, int] | None = None
+        self._placing = False  # the view, not the user, is moving the scroll bar
+        self._loading = False  # an earlier page is asked for
+        self._last_value = 0  # where the scroll bar was: scrolling up is moving below it
         bar = self.verticalScrollBar()
-        bar.valueChanged.connect(lambda v: setattr(self, "_at_end", v >= bar.maximum() - 4))
-        bar.rangeChanged.connect(lambda _lo, hi: self._at_end and bar.setValue(hi))
+        bar.valueChanged.connect(self._scrolled)
+        bar.rangeChanged.connect(self._range_changed)
         self.prompts = QVBoxLayout()
         self.prompts.setContentsMargins(0, 0, 0, 8)
 
@@ -147,6 +157,8 @@ class ConversationView(QScrollArea):
                         self._arrange_soon()  # ended: maybe one line with the step before
             case Removed(item=item):
                 if (widget := self._widgets.pop(id(item), None)) is not None:
+                    if self._anchor is not None and self._anchor[0] is widget:
+                        self._anchor = None
                     detach(widget)
                     discard(widget)
                 self._arrange_soon()
@@ -163,7 +175,7 @@ class ConversationView(QScrollArea):
         for item in self.model.items:
             self._widgets[id(item)] = self._widget_for(item)
         self._arrange()
-        self._at_end = True
+        self._at_end, self._anchor = True, None
         self._rebuild_prompts()
 
     def to_end(self) -> None:
@@ -178,8 +190,6 @@ class ConversationView(QScrollArea):
         self.waiting_line.setVisible(self.model.waiting)
         self.tick_waiting()
         self._show_empty_state()
-        self.load_earlier.setVisible(self.model.has_earlier)
-        self.load_earlier.setEnabled(True)
 
     def tick_waiting(self) -> None:
         """"Thinking… 4s" while the model is asked and nothing of it shows, counting."""
@@ -256,6 +266,7 @@ class ConversationView(QScrollArea):
                 detach(group)
                 discard(group)
         self._groups = groups
+        QTimer.singleShot(0, self._fill)  # once laid out
 
     @staticmethod
     def _group_of(widget: QWidget) -> QWidget | None:
@@ -299,7 +310,79 @@ class ConversationView(QScrollArea):
         self.empty_state.setVisible(self.model.conversation is not None and not self.model.items
                                     and not self.model.has_earlier)
 
-    def _load_earlier(self) -> None:
-        self.load_earlier.setEnabled(False)
-        self._at_end = False
-        self.controller.load_earlier()
+    def _scrolled(self, value: int) -> None:
+        bar = self.verticalScrollBar()
+        self._at_end = value >= bar.maximum() - 4
+        if not self._placing:
+            # The user moved: where they are now is theirs, and is what a page that is
+            # still on its way keeps in place.
+            self._anchor = self._place() if self._loading else None
+            if value < self._last_value and value <= LOAD_EARLIER_PX:
+                self._load_earlier()  # scrolled up, near the top
+        self._last_value = value
+
+    def _range_changed(self, _low: int, high: int) -> None:
+        bar = self.verticalScrollBar()
+        self._placing = True
+        try:
+            if self._anchor is not None:
+                self._keep_place()
+            elif self._at_end:
+                bar.setValue(high)
+        finally:
+            self._placing = False
+
+    def _keep_place(self) -> None:
+        assert self._anchor is not None
+        widget, offset = self._anchor
+        self.verticalScrollBar().setValue(self._top_of(widget) - offset)
+
+    def _top_of(self, widget: QWidget) -> int:
+        return widget.mapTo(self.widget(), QPoint(0, 0)).y()
+
+    def _place(self) -> tuple[QWidget, int] | None:
+        """The item at the view's top, and how far below it starts. Not a day's line: an
+        earlier page may end on that day, and take its line away."""
+        value = self.verticalScrollBar().value()
+        shown = [w for w in self._widgets.values()
+                 if w.isVisibleTo(self) and not isinstance(w, DayLine)]
+        first = next((w for w in sorted(shown, key=self._top_of)
+                      if self._top_of(w) + w.height() > value), None)
+        return (first, self._top_of(first) - value) if first is not None else None
+
+    def _fill(self) -> None:
+        """Too little to scroll, so no way to scroll up: the page before comes by itself,
+        with the view kept on the newest message rather than in place."""
+        if (self.model.has_earlier and not self._loading
+                and self.verticalScrollBar().maximum() <= LOAD_EARLIER_PX):
+            self._load_earlier(keep_place=False)
+
+    def _load_earlier(self, *, keep_place: bool = True) -> None:
+        if not self.model.has_earlier or self._loading:
+            return
+        self._anchor = self._place() if keep_place else None
+        self._loading = True
+        self.loading_earlier.show()
+        self.controller.load_earlier(done=self._earlier_loaded)
+
+    def _earlier_loaded(self) -> None:
+        """The page is in the model, and its widgets are laid out once _arrange has run:
+        then the place is kept, and let go once it has settled."""
+        self._loading = False
+        self.loading_earlier.hide()
+        asyncio.get_running_loop().call_soon(self._place_once)
+
+    def _place_once(self) -> None:
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.LayoutRequest)
+        placed = self._anchor
+        if placed is not None:
+            self._placing = True
+            try:
+                self._keep_place()
+            finally:
+                self._placing = False
+            QTimer.singleShot(PLACE_SETTLE_MS, lambda: self._let_go(placed))
+
+    def _let_go(self, placed: tuple[QWidget, int]) -> None:
+        if self._anchor is placed:  # not one a later page, or the user, has set since
+            self._anchor = None

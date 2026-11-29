@@ -93,8 +93,8 @@ would start a nested event loop inside the runtime's.
 - **Recovery** runs at startup and on any `seq` gap, in the `RuntimeSnapshot` order:
   subscribe, take `snapshot()` and drop envelopes up to its `seq`, load the newest 100
   messages of `history()` (de-duplicated by `Message.id`), then rebuild running steps,
-  queued messages and open prompts from the snapshot. "Load earlier messages" pages back
-  100 at a time.
+  queued messages and open prompts from the snapshot. Scrolling up near the top pages
+  back 100 at a time, keeping in place what was on screen.
 - **Conversations.** A sidebar lists conversations, newest first, with New chat; a row
   shows the title, else the first message, else "New chat". At launch the app opens
   `--conversation`, else the most recently updated one, or starts one. The model menu

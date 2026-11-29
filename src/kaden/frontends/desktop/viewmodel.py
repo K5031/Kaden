@@ -1231,14 +1231,25 @@ class Controller:
                    if snapshot.conversation else ())
         self.model.load(snapshot, history)
 
-    def load_earlier(self) -> None:
+    def load_earlier(self, done: Callable[[], None] | None = None) -> None:
+        """The page before the oldest message shown, of the conversation shown now: none
+        if another is shown by the time it is read. `done` follows, whatever came of it."""
+        asked = self.model.conversation.id if self.model.conversation else None
+        oldest = self.model.oldest_id
+
         async def load() -> None:
-            conversation, oldest = self.model.conversation, self.model.oldest_id
-            if conversation is None or oldest is None:
-                return
-            page = await self.runtime.history(conversation.id, before=oldest,
-                                              limit=HISTORY_PAGE)
-            self.model.prepend(page)
+            try:
+                conversation = self.model.conversation
+                if (conversation is None or conversation.id != asked or oldest is None
+                        or self.model.oldest_id != oldest):
+                    return
+                page = await self.runtime.history(conversation.id, before=oldest,
+                                                  limit=HISTORY_PAGE)
+                if self.model.conversation is conversation:
+                    self.model.prepend(page)
+            finally:
+                if done is not None:
+                    done()
 
         self._inbox.put_nowait(load)  # in order with events, so nothing is rendered twice
 

@@ -925,6 +925,96 @@ async def test_steps_that_end_while_another_runs_become_one_line(make, qapp):
     window.close()
 
 
+async def test_a_first_page_too_short_to_scroll_brings_the_one_before(make, qapp):
+    """With no room to scroll up, the page before comes by itself, and the view stays
+    with the newest message."""
+    h: Harness = await make()
+    await h.start()
+    for i in range(6):
+        h.core.add(Step(text=f"reply {i}"))
+        await h.turn(f"message {i}")
+    window, controller, _ = await open_window(h)
+    window.resize(900, 900)
+    window.show()
+    controller.model.load(h.runtime.snapshot(), (await h.transcript())[-4:], page=4)
+    window.conversation.rebuild()
+    await eventually(lambda: (qapp.processEvents(), not controller.model.has_earlier)[1])
+    assert [i.text for i in controller.model.items][:1] == ["message 0"]
+    window.close()
+
+
+async def test_a_long_conversation_opens_at_its_end_and_follows_it(make, qapp):
+    """More than a page of history: it opens on the newest messages and stays with them
+    as more come, loading nothing earlier until the user scrolls up."""
+    h: Harness = await make()
+    await h.start()
+    for i in range(51):  # 102 messages: one more page than is read at first
+        h.core.add(Step(text=f"reply {i}"))
+        await h.turn(f"message {i}")
+    window, controller, _ = await open_window(h)
+    window.resize(900, 600)
+    window.show()
+    view = window.conversation
+    bar = view.verticalScrollBar()
+
+    def at_end() -> bool:
+        qapp.processEvents()
+        return bar.maximum() > 0 and bar.value() == bar.maximum()
+
+    await eventually(lambda: controller.model.has_earlier and at_end())
+    await asyncio.sleep(0.1)
+    assert at_end() and controller.model.has_earlier  # nothing loaded, still at the end
+    h.core.add(Step(text="the newest reply"))
+    window.input.setPlainText("one more")
+    window._send()
+    await eventually(lambda: widgets(window, AssistantBubble)[-1].item.text
+                     == "the newest reply" and at_end())
+    window.close()
+
+
+async def test_scrolling_to_the_top_loads_earlier_messages_in_place(make, qapp):
+    """No button: near the top, the page before comes in above, and what was on screen
+    stays where it was."""
+    h: Harness = await make()
+    await h.start()
+    for i in range(12):
+        h.core.add(Step(text=f"reply {i}\n\n" + "A longer line of the reply. " * 12))
+        await h.turn(f"message {i}")
+    window, controller, _ = await open_window(h)
+    window.resize(900, 600)
+    window.show()
+    controller.model.load(h.runtime.snapshot(), (await h.transcript())[-8:], page=8)
+    view = window.conversation
+    view.rebuild()
+    view.refresh()
+    bar = view.verticalScrollBar()
+
+    def settled() -> bool:
+        qapp.processEvents()
+        return bar.maximum() > 0
+
+    await eventually(settled)
+    assert controller.model.has_earlier and view.loading_earlier.isHidden()
+    first = next(w for w in view._widgets.values() if isinstance(w, UserBubble))
+    bar.setValue(150)  # the user scrolls up near the top
+    bar.setValue(120)  # and on, while the page is read
+    qapp.processEvents()
+    on_screen = first.mapTo(view.widget(), QPoint(0, 0)).y() - bar.value()
+    await eventually(lambda: (qapp.processEvents(), not controller.model.has_earlier)[1])
+    await eventually(lambda: (qapp.processEvents(), len(controller.model.items) == 24)[1])
+
+    def where() -> int:
+        qapp.processEvents()
+        return first.mapTo(view.widget(), QPoint(0, 0)).y() - bar.value()
+
+    await eventually(lambda: abs(where() - on_screen) <= 2)
+    assert bar.value() > 0  # the earlier page is above, not jumped to
+    await asyncio.sleep(0.4)  # held, then let go: still in place
+    assert abs(where() - on_screen) <= 2 and view._anchor is None
+    assert view.loading_earlier.isHidden()
+    window.close()
+
+
 async def test_a_running_group_shows_its_current_step(make, qapp):
     h: Harness = await make()
     h.tools.instant("look", "found")
