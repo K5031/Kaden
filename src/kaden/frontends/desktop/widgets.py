@@ -4,11 +4,23 @@ spinner, collapsible detail, and the sidebar list's data roles.
 
 from __future__ import annotations
 
+import os
+from array import array
+from functools import cache
 from pathlib import Path
 from typing import Any
 
 from PySide6.QtCore import QEvent, QMimeData, QPoint, QPointF, QRectF, QSize, Qt, QTimer
-from PySide6.QtGui import QColor, QImage, QLinearGradient, QPainter, QPen, QPixmap
+from PySide6.QtGui import (
+    QBrush,
+    QColor,
+    QImage,
+    QLinearGradient,
+    QPainter,
+    QPen,
+    QPixmap,
+    QTransform,
+)
 from PySide6.QtWidgets import (
     QCheckBox,
     QLabel,
@@ -115,9 +127,9 @@ class Backdrop(QWidget):
         super().__init__(**kwargs)
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)  # the style sheet's
         self.life = False
-        # The picture scaled for the area: by its image, size and pixel ratio, and whether
-        # smoothly (fast while a resize goes on, smooth once it has stopped).
-        self._scaled: tuple[tuple[int, QSize, float], bool, QPixmap] | None = None
+        # The backdrop painted for the area, by its picture, size and pixel ratio: fast
+        # while a resize goes on, smooth once it has stopped.
+        self._scaled: tuple[tuple[Any, ...], QPixmap] | None = None
         self._smooth = QTimer(self, singleShot=True, interval=RESCALE_MS)
         self._smooth.timeout.connect(self._rescale)
 
@@ -140,14 +152,34 @@ class Backdrop(QWidget):
             self.style().drawPrimitive(QStyle.PrimitiveElement.PE_Widget, option, painter,
                                        self)
             return
-        key = self._key(picture.image)
+        key = self._key(picture)
         if self._scaled is None or self._scaled[0] != key:  # a new size: fast, smooth later
-            self._scaled = (key, False, self._scale(picture.image, smooth=False))
+            self._scaled = (key, self._compose(picture, smooth=False))
             self._smooth.start()
-        scaled = self._scaled[2]
+        painter.drawPixmap(0, 0, self._scaled[1])
+
+    def _key(self, picture: theme.LifeBackground) -> tuple[Any, ...]:
+        return (picture.image.cacheKey(), picture.dim, theme.current().bg, self.size(),
+                self.devicePixelRatioF())
+
+    def _compose(self, picture: theme.LifeBackground, *, smooth: bool) -> QPixmap:
+        """The picture covering the area in the screen's own pixels, the theme's background
+        over it. Smooth, it is painted at 16 bits a channel and dithered down to 8: a fade
+        over a dark picture spans few 8-bit steps, and undithered each shows as a stripe."""
+        ratio = self.devicePixelRatioF()
+        canvas = QImage(self.size() * ratio, QImage.Format.Format_RGBX64 if smooth
+                        else QImage.Format.Format_RGB32)
+        canvas.setDevicePixelRatio(ratio)
+        canvas.fill(QColor(theme.current().bg))
+        scaled = picture.image.scaled(
+            canvas.size(), Qt.AspectRatioMode.KeepAspectRatioByExpanding,
+            Qt.TransformationMode.SmoothTransformation if smooth
+            else Qt.TransformationMode.FastTransformation)
+        scaled.setDevicePixelRatio(ratio)
         size = scaled.deviceIndependentSize()
-        painter.drawPixmap(QPointF((self.width() - size.width()) / 2,
-                                   (self.height() - size.height()) / 2), scaled)
+        painter = QPainter(canvas)
+        painter.drawImage(QPointF((self.width() - size.width()) / 2,
+                                  (self.height() - size.height()) / 2), scaled)
         cover = QColor(theme.current().bg)
         cover.setAlphaF(picture.dim)
         painter.fillRect(self.rect(), cover)
@@ -168,27 +200,36 @@ class Backdrop(QWidget):
         top.setColorAt(0.0, shade)
         top.setColorAt(1.0, clear)
         painter.fillRect(QRectF(0, 0, width, SHADE_TOP), top)
-
-    def _key(self, image: QImage) -> tuple[int, QSize, float]:
-        return image.cacheKey(), self.size(), self.devicePixelRatioF()
-
-    def _scale(self, image: QImage, *, smooth: bool) -> QPixmap:
-        """Covering the area, in the screen's own pixels."""
-        ratio = self.devicePixelRatioF()
-        scaled = QPixmap.fromImage(image.scaled(
-            self.size() * ratio, Qt.AspectRatioMode.KeepAspectRatioByExpanding,
-            Qt.TransformationMode.SmoothTransformation if smooth
-            else Qt.TransformationMode.FastTransformation))
-        scaled.setDevicePixelRatio(ratio)
-        return scaled
+        if smooth:
+            grain = QBrush(_noise())  # a texel to each of the screen's own pixels
+            grain.setTransform(QTransform.fromScale(1 / ratio, 1 / ratio))
+            painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_Plus)
+            painter.fillRect(self.rect(), grain)
+        painter.end()
+        return QPixmap.fromImage(canvas.convertToFormat(QImage.Format.Format_RGB32))
 
     def _rescale(self) -> None:
         picture = theme.life_background() if self.life else None
-        if picture is None or self._scaled is None or self._scaled[0] != self._key(
-                picture.image):
+        if picture is None or self._scaled is None or self._scaled[0] != self._key(picture):
             return  # gone, or resized again: its own timer follows
-        self._scaled = (self._scaled[0], True, self._scale(picture.image, smooth=True))
+        self._scaled = (self._scaled[0], self._compose(picture, smooth=True))
         self.update()
+
+
+NOISE_SIZE = 64  # px, the dither's tile
+
+
+@cache
+def _noise() -> QImage:
+    """A tile of up to one 8-bit step of random noise per channel, at 16 bits: added before
+    rounding down to 8 bits, it turns a fade's steps into grain too fine to see (and lifts
+    it half a step, too little to see)."""
+    n = NOISE_SIZE * NOISE_SIZE
+    data = array("H", [0xFFFF]) * (n * 4)  # RGBX64: four 16-bit channels a pixel
+    for channel in range(3):
+        data[channel::4] = array("H", list(os.urandom(n)))  # 0 to 255 of a step's 257
+    return QImage(data.tobytes(), NOISE_SIZE, NOISE_SIZE, NOISE_SIZE * 8,
+                  QImage.Format.Format_RGBX64).copy()
 
 
 class Switch(QCheckBox):

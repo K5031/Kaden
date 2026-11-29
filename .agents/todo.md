@@ -9,6 +9,10 @@ Nothing open.
 
 ## From the user
 
+- **Suggested next messages** (2026-11-29), as Claude Code's prompt suggestions: after a
+  reply, a guess at what the user will type next shows greyed in the message box, taken
+  with Tab. One small call on the maintenance model per turn; off in Ambient, where the
+  user is mostly away.
 - **A visual avatar Kaden controls** (2026-11-28), extending the desktop pet note
   (`notes/proposed/2026-11-21-a-desktop-pet.md`): a character in a scene, wallpaper-level
   quality, that shows Kaden's real state (resting, idle, thinking, talking, reacting) and

@@ -3608,6 +3608,38 @@ def test_the_text_and_the_header_get_more_shade_than_the_picture_around(qapp, tm
         theme.set_theme(qapp, "system")
 
 
+def test_the_shade_fades_without_stripes(qapp, tmp_path, system_theme):
+    """A fade over a dark picture spans few 8-bit steps, each a stripe some px wide: the
+    backdrop is dithered, so down a column the pixels average out between steps and across
+    the fade those averages never stand still for a stripe's width."""
+    from kaden.frontends.desktop.widgets import COLUMN_WIDTH, SHADE_FEATHER, Backdrop
+
+    solid_image(tmp_path / "dusk.png", "#3a3a44", (400, 300))
+    (tmp_path / "dusk.json").write_text(json.dumps({
+        "base": "dark", "life_background": "dusk.png", "life_background_dim": 0.3}))
+    theme.set_custom(theme.read_themes(tmp_path))
+    theme.set_theme(qapp, "custom:dusk")
+    try:
+        backdrop = Backdrop()
+        backdrop.resize(1600, 900)
+        backdrop.set_life(True)
+        backdrop.grab()
+        backdrop._rescale()  # the picture as it settles once a resize stops
+        picture = backdrop.grab().toImage()
+        start = 800 - COLUMN_WIDTH // 2 - 40 - SHADE_FEATHER
+        means = [sum(picture.pixelColor(x, y).red() for y in range(300, 600)) / 300
+                 for x in range(start, start + SHADE_FEATHER)]
+        run = longest = 1
+        for a, b in itertools.pairwise(means):
+            run = run + 1 if abs(a - b) < 0.02 else 1
+            longest = max(longest, run)
+        assert means[0] > means[-1] + 4  # it does fade, over several 8-bit steps
+        assert longest < 6
+    finally:
+        theme.set_custom({})
+        theme.set_theme(qapp, "system")
+
+
 async def test_a_work_chats_steps_are_not_on_a_timeline(make, qapp):
     from kaden.frontends.desktop.messages import RailMark
 
