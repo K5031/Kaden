@@ -143,7 +143,7 @@ async def test_a_model_of_its_own_runs_all_it_does(tmp_path, child_env):
 
 
 async def test_the_user_can_see_its_folder_and_no_file_is_named_for_it(tmp_path, child_env):
-    """Its prompt says the user can see the files in its folder, and names none: what it
+    """Its prompt says the user can see what is in its folder, and names no file: what it
     keeps there, a journal or anything else, is its own choice."""
     data = home(tmp_path, [{"text": ""}])
     life = Life(data, pace_s=(0.05, 30))
@@ -151,7 +151,7 @@ async def test_the_user_can_see_its_folder_and_no_file_is_named_for_it(tmp_path,
         await life.start()
         await eventually(lambda: life.snapshot)
         settings = tomllib.loads((data / "life" / "settings.toml").read_text())
-        assert "The user can see the files in your folder" in settings["base_prompt"]
+        assert "the user can see what is in it" in settings["base_prompt"]
         assert "journal" not in settings["base_prompt"].lower()
         assert life.home == data / "life" / "home" == Path(settings["work_folder"])
     finally:
@@ -341,3 +341,17 @@ async def test_its_settings_are_written_whole(tmp_path, child_env, monkeypatch):
         assert str(data / "life" / "settings.toml") in replaced
     finally:
         await life.aclose()
+
+
+def test_who_it_is_is_facts_and_the_users_words_never_a_role(tmp_path):
+    from kaden.frontends.life import PROMPT, Life
+
+    life = Life(tmp_path)
+    life.name, life.about = "Mira", ""
+    told = (life.who + "\n" + PROMPT).lower()
+    assert "you are mira" in told and "yours to decide" in told
+    for word in ("a life", "living", "companion", "assistant"):
+        assert word not in told
+    life.about = "Loves old maps."
+    assert life.who.endswith("Loves old maps.")
+

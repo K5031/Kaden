@@ -145,7 +145,7 @@ Files:
 - `pyproject.toml`: Pillow as a direct dependency (already installed through
   python-pptx); whichever of this and [desktop control](2026-11-23-desktop-control.md)
   lands first adds it.
-- `docs/concepts.md#continuous` and `docs/settings.md`: the setting and what it sends.
+- `docs/concepts.md#ambient` and `docs/settings.md`: the setting and what it sends.
 
 Tests first:
 - `tests/test_tools_screen.py`: a fake `Capture` returning scripted PNGs: unchanged →

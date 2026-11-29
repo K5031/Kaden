@@ -887,11 +887,11 @@ async def test_a_runtime_notice_is_shown_as_a_notice_not_as_the_users_words(make
     info = await h.start()
     model, _controller, _ = await attach(h)
     await h.runtime.set_duty(Duty("Watch the inbox"))
-    await eventually(lambda: any("Your life: Watch the inbox" in n.text
+    await eventually(lambda: any("Ambient started: Watch the inbox" in n.text
                                  for n in of(model, NoticeItem)))
-    assert not any("Your life" in u.text for u in of(model, UserItem))
-    [notice] = [n for n in of(model, NoticeItem) if "Your life" in n.text]
-    assert notice.text == "Your life: Watch the inbox"
+    assert not any("Ambient started" in u.text for u in of(model, UserItem))
+    [notice] = [n for n in of(model, NoticeItem) if "Ambient started" in n.text]
+    assert notice.text == "Ambient started: Watch the inbox"
     [stored] = await h.runtime.list_conversations()
     assert stored.id == info.id and conversation_label(stored) == "New chat"
 

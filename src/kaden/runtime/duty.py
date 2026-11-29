@@ -69,9 +69,9 @@ def prompt(duty: Duty | None, plan: Sequence[PlanItem], *, in_view: bool = False
     parts = []
     if duty is not None:
         parts.append(
-            f"## Your life\n{duty.instruction}\n\n"
-            "Your time is your own. The user is part of your life: you may reach out to "
-            "them whenever you like, not only when they write. You have your tools, a "
+            f"## Ambient\n{duty.instruction}\n\n"
+            "Your time is your own, and what you do with it is up to you. You may write "
+            "to the user whenever you like, not only when they write. You have your tools, a "
             "folder of your own, the web, and memory to keep what you want to remember. "
             "When you end your turn, you rest until something wakes you: the user writing, "
             "something you watch happening, background work of yours finishing, or a time "
@@ -103,7 +103,7 @@ def notice(cause: str, duty: Duty | None, *, rested_s: float | None = None,
             now = time.time() if now is None else now
             clock = datetime.fromtimestamp(now).astimezone().strftime("%H:%M")
             return f"{span(rested_s)} passed; it is {clock}."
-        return {TURNED_ON: f"Your life: {duty.instruction}", NEW_DAY: "A new day began.",
+        return {TURNED_ON: f"Ambient started: {duty.instruction}", NEW_DAY: "A new day began.",
                 DUE: "A step in your plan is due.", FINISHED: "Background work finished.",
                 }.get(cause, "Time has passed.")
     return "Time has passed."  # without a life only a reminder wakes it, with its own

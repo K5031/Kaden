@@ -106,7 +106,7 @@ async def test_turning_a_life_on_starts_it_and_shows_it(make):
     names = {t.name for t in request.tools}
     assert {"TodoWrite", "Rest"} <= names
     assert names.isdisjoint({"finish_goal", "ask_for_help"})  # no duty mode
-    assert notices(request)[0].endswith("[Runtime notice] Your life: Keep the inbox answered")
+    assert notices(request)[0].endswith("[Runtime notice] Ambient started: Keep the inbox answered")
     [updated] = [e for e in h.rec.of(ConversationUpdated) if e.info.duty is not None]
     assert updated.info.duty == QUIET
     assert h.store.conversations[h.conversation.id].info.duty == QUIET
@@ -474,19 +474,22 @@ async def test_a_life_is_framed_as_its_own_not_as_work(make):
     await h.runtime.set_duty(LIFE)
     await idle(h, 1)
     [request] = h.core.requests
-    assert "## Your life" in request.system and "old maps" in request.system
+    assert "## Ambient" in request.system and "old maps" in request.system
     assert "## Your duty" not in request.system
     # How it comes back is a fact it is told: what wakes it, and the times it chooses.
     assert "you rest until something wakes you" in request.system
     assert "Rest" in request.system
     # The user is part of it, and may be reached; no claim that nothing waits on it.
-    assert "The user is part of your life" in request.system
-    assert "reach out to them whenever you like" in request.system
+    assert "You may write to the user whenever you like" in request.system
+    # Facts only: no role, and no "life" it is told it has.
+    section = request.system.split("## Ambient")[1].split("## Plan")[0].lower()
+    for word in ("your life", "living", "companion", "assistant"):
+        assert word not in section
     assert "no one is waiting" not in request.system
     assert "nothing has to be done" not in request.system
     names = {t.name for t in request.tools}
     assert "TodoWrite" in names and names.isdisjoint({"ask_for_help", "finish_goal"})
-    assert notices(request)[0].endswith(f"[Runtime notice] Your life: {LIFE.instruction}")
+    assert notices(request)[0].endswith(f"[Runtime notice] Ambient started: {LIFE.instruction}")
 
 
 def test_a_life_sleeps_until_something_wakes_it():

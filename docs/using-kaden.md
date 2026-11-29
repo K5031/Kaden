@@ -9,7 +9,7 @@ needs a display: without one, `kaden` says so and exits.
 | Option | Does |
 |---|---|
 | `--conversation ID` | Open this conversation first |
-| `--data-dir DIR`, `--config FILE` | Use another data folder or config file (Continuous and sub-sessions get that config too) |
+| `--data-dir DIR`, `--config FILE` | Use another data folder or config file (Ambient and sub-sessions get that config too) |
 | `--show-config` | Print the settings Kaden would use, then exit |
 | `--headless` | Run without a screen, for [another program to drive](headless.md) |
 | `--model ID`, `--maintenance-model ID` | Override the models for this run |
@@ -117,7 +117,7 @@ doesn't match the input, trust the input.
 | Answer | Effect |
 |---|---|
 | Allow once | Runs this one call |
-| Allow for this conversation | Runs this tool without asking again in this conversation, until you quit (not in Continuous's view, whose conversation never ends) |
+| Allow for this conversation | Runs this tool without asking again in this conversation, until you quit (not in the Ambient view, whose conversation never ends) |
 | Always allow | Never asks about calls like it again; kept in Settings → Permissions |
 | Deny | The agent is told the call was refused; ▾ beside it has **Never allow** |
 
@@ -259,13 +259,13 @@ its top comments, and pictures of it at moments it picks (where ffmpeg is instal
 it a BV id or a link, b23.tv ones too. It finds videos through web search: Bilibili's own
 search turns programs away.
 
-It can also have an account of its own, for example Continuous:
+It can also have an account of its own, for example the Ambient agent:
 
 1. Make the account yourself on Bilibili (it needs a phone number), and switch the
    Bilibili app on your phone to it.
 2. Ask the agent to log in ("log into your Bilibili"). A QR code appears in the step's
    card: scan it with the app and confirm. No password goes through Kaden; the login is
-   kept in your system keychain, for that agent's Kaden only (Continuous's account is not
+   kept in your system keychain, for that agent's Kaden only (the Ambient agent's account is not
    your chats').
 3. Logged in, it can follow and unfollow channels, list what it follows, and read the new
    videos from them, or watch them: from then on, whenever they post, it is told (a burst
@@ -278,12 +278,12 @@ space page, and read the messages people send it. A message it sends is its last
 that turn: it writes nothing after it, so a reply on Bilibili is not repeated in Kaden. Its inbox is watched for it: while a
 conversation is going (a message either way in the last five minutes) it gets a new
 message within about 5 seconds, otherwise within 30. Whose messages wake it is a
-setting, **Woken by Bilibili messages** (Settings → Tools, or for Continuous the gear in
+setting, **Woken by Bilibili messages** (Settings → Tools, or in Ambient the gear in
 their view): from accounts it follows (the default), from anyone, or from no one. The rest
 wait unread until it reads its messages, and it is told how many are waiting. What was
 in the inbox before its first look is not news: the first look shows the latest few, and
 counts the rest as read. A new
-follow counts within ten minutes. To talk with Continuous from the
+follow counts within ten minutes. To talk with the Ambient agent from the
 Bilibili app, tell it your UID (on your profile page) and write to its account; follow it
 from yours, or Bilibili may hold its messages back until you reply. Messages to it count
 as its own time: on a day its own time is spent, they reach it the next day (your
@@ -343,21 +343,21 @@ has a card with **Cancel**.
 
 ## Quitting
 
-Closing the window keeps Kaden running in the system tray, so Continuous, reminders and
+Closing the window keeps Kaden running in the system tray, so Ambient, reminders and
 background work go on; click its icon there to open the window again. **Quit** (in ☰,
 your name's menu or the tray icon's), or Ctrl+Q, quits: tools still running are
 cancelled, and your conversations are saved and can be continued later. On a desktop
 without a system tray, closing the window quits.
 
-When Kaden, or Continuous, waits on your answer (a permission, a question) while the
+When Kaden, or the Ambient agent, waits on your answer (a permission, a question) while the
 window is not in front, a desktop notification says so ("Ahri needs your answer: …");
-clicking it opens the window where the question is. Continuous does not wait long: a
+clicking it opens the window where the question is. The Ambient agent does not wait long: a
 question left unanswered for 3 minutes closes by itself, the action is not taken, and they
 go on, so they can still answer you elsewhere (on Bilibili, say) and ask you there.
 
 ## Backups
 
-While the desktop app runs, it backs up your chats and Continuous once a day, into
+While the desktop app runs, it backs up your chats and Ambient once a day, into
 `~/.kaden/backups/`, one folder per day (`2026-11-25`), laid out like `~/.kaden`. It keeps
 the last 7 days, one backup for each of the 4 weeks and 6 months before that, and deletes
 the rest. The speech models are not backed up; they can be downloaded again. If a backup
@@ -369,12 +369,12 @@ The backups are on the same disk as Kaden. To keep them safe from the disk faili
 To restore from a backup:
 
 1. Quit Kaden (**Quit**, not only closing the window).
-2. Put back what you want from the backup folder: its `life` folder for Continuous, or
+2. Put back what you want from the backup folder: its `life` folder for Ambient, or
    its files for your chats.
 3. Next to each database you put back (`memory-files.db`, `memory.db`), delete its
    `-wal` and `-shm` files if there are any: they belong to the database you replaced.
 
-For example, to put Continuous back as it was on 25 November:
+For example, to put Ambient back as it was on 25 November:
 
 ```bash
 rm -rf ~/.kaden/life

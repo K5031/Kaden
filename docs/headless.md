@@ -37,7 +37,7 @@ drives its sub-sessions this way:
 | `activate`, `stop` | none |
 | `cancel_operation` | `call_id` |
 | `select_model` | `model_id` |
-| `set_duty` | `duty`: `{instruction, kind ("life"), min_interval_s, max_interval_s}` or `null` to end it: the life Continuous gives its conversation ([Continuous](concepts.md#continuous)) |
+| `set_duty` | `duty`: `{instruction, kind ("life"), min_interval_s, max_interval_s}` or `null` to end it: what Ambient gives its conversation ([Ambient](concepts.md#ambient)) |
 | `set_plan` | `plan`: a list of `{text, status, due, note}` |
 | `respond` | `prompt_id`, `reply`: shaped by the prompt's `kind` (below) |
 | `set_plan_mode` | `on` (true or false) |

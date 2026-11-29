@@ -463,7 +463,7 @@ class MainWindow(QMainWindow):
         head.addLayout(titles, 1)
         head.addSpacing(8)
         # The one way between the user's chats and Continuous, in the same place in both.
-        self.continuous_switch = Switch("Continuous")
+        self.continuous_switch = Switch("Ambient")
         self.continuous_switch.setCursor(Qt.CursorShape.PointingHandCursor)
         self.continuous_switch.setVisible(self.life is not None)
         self.continuous_switch.toggled.connect(self.show_life)
@@ -1537,7 +1537,7 @@ class MainWindow(QMainWindow):
         except Exception as e:  # noqa: BLE001 - shown, never fatal
             self._life_frame(False)
             self.continuous_switch.setChecked(False)
-            self.model.notify(f"Continuous could not start: {user_message(e)}")
+            self.model.notify(f"Ambient could not start: {user_message(e)}")
             return
         if not self._life_on:  # the user went back meanwhile
             return

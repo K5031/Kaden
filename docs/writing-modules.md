@@ -65,7 +65,7 @@ schema, asks for permission where the user's settings require it, then calls `ex
 - **Pictures and PDFs**: `ToolOutput(text, attachments=(Image(...),))` shows them to the
   model with the text.
 - **`icon`** on a spec, one of `message`, `video`, `write`, `read`, `web`, `memory`,
-  `command` or `screen`, is drawn beside its calls on Continuous's timeline (the model never
+  `command` or `screen`, is drawn beside its calls on the Ambient view's timeline (the model never
   sees it). Without one, a call gets a plain dot.
 
 Optional, each a method you may leave out:

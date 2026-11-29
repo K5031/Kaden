@@ -20,7 +20,7 @@ have to hold.
 
 ### One app, two views
 
-The **Continuous** switch in the title bar, in the same place in both views, turns the
+The **Ambient** switch in the title bar (the mode's name to the user; Continuous and "life" in the code and these notes), in the same place in both views, turns the
 whole window between the user's chats and the life's view; it is the one way between
 them. It changes what is shown, not what runs: the life goes on while the chats are up,
 and what it says by itself stays in its view: a dot on the switch says there is something
@@ -62,9 +62,11 @@ are in its settings (the gear). While its process starts, the view says so.
   note that the user may be away; the user may be talking to it on Bilibili, where no
   card can be answered.
 - **Who it is** is the user's: a name and, if they like, who they are; left empty, it is
-  theirs to find out. The user can change it at any time.
-- **Its own prompt** (`life.PROMPT`): that it has a life of its own and tools to live it,
-  that the user can see the files in its folder (no file is named: a named journal would
+  its own to decide. The user can change it at any time. Kaden gives it no role: its
+  prompt states facts only (`life.OWN`: it runs continuously on the user's computer),
+  never "a life of its own", "companion" or "not an assistant".
+- **Its own prompt** (`life.PROMPT`): this computer's tools, a folder of its own the user
+  can see (no file is named: a named journal would
   suggest the habit of keeping one), then Kaden's facts about its tools. Not the chats'
   (an assistant's), nor the user's instructions for them.
 - **Its own time costs at most a daily amount** (US$1 until the user sets another in its
@@ -108,6 +110,13 @@ and facts (the user can see its folder), never routines, quotas, schedules or mo
 - **It sees the user's chats.** It could ask how the bug went without being told, but it
   would read everything the user does. Declined: it would feel watched.
 - **Switching views pauses it.** Cheaper, but then it lives only while watched.
+- **"Continuous" as the mode's name, and "a life of its own" in what it is told.** The
+  name read as bland; "life", "living" and "someone with a life" read as wannabe and
+  uncanny to the user, and "companion" or "not their assistant" is a role Kaden would
+  hardcode. "Ambient" says how it runs (in the background, there when looked at); who
+  it is comes from the user or from it. Without "not an assistant" a model may drift
+  toward an assistant's manner; the user's description of it is the place to say
+  otherwise.
 
 ## Consequences
 

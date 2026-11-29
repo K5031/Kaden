@@ -8,7 +8,7 @@ Kaden is a complete, modular AI agent application, not a general-purpose framewo
 It provides persistent conversations the user can start, continue, curate and delete. In every conversation the agent reasons, uses tools, ends its turn, and resumes by itself when background work it started finishes.
 The user controls what the agent sees: fresh starts at any time, continuity when asked for, and long-term memory the user can see and change.
 Users may run multiple independent Kaden instances concurrently as separate operating-system processes, with their own configurations, memory, and budgets.
-A conversation can be given a life (Continuous): the agent's own time, which goes on by itself until a person ends it (4.4).
+A conversation can be given a life (Continuous, which the app calls Ambient): the agent's own time, which goes on by itself until a person ends it (4.4).
 These agents can collaborate using ordinary tools. Kaden does not implement a bespoke multi-agent organization framework: a program that manages many Kaden instances is a separate program, and the headless frontend is what a Kaden instance provides toward it.
 Core principle: The runtime owns orchestration; modules provide capabilities; frontends control presentation.
 Engineering priorities:

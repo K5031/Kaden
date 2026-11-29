@@ -44,22 +44,22 @@ assuming anything.
   conversation can have one (see [The plan](using-kaden.md#the-plan)).
 - **A step that falls due wakes the agent** (see [Reminders](using-kaden.md#reminders)):
   it is how you ask Kaden to do something later.
-- **Standing work of its own** is [Continuous](#continuous): a life that goes on by
+- **Standing work of its own** is [Ambient](#ambient): an agent that goes on by
   itself. Your chats answer you, and act on their own only for a reminder or work they
   started.
 
-## Continuous
+## Ambient
 
-Besides your chats, Kaden can live continuously: someone with a life of their own, not
-an assistant doing your work. The **Continuous** switch at the top right of the window
-turns the whole window into their view, and back to your chats; **☰** in their view is
+Besides your chats, Kaden can run on its own all the time, with a name, folder, memory
+and time of their own; who they are is yours to say, or theirs to decide. The
+**Ambient** switch at the top right of the window turns the whole window into their view, and back to your chats; **☰** in their view is
 the same menu as in your chats. Kaden opens again on whichever you had open when you
 closed it.
 
 - **You say who they are.** The first time, you give them a name and, if you like, who
-  they are: personality, interests, how they talk. Leave that empty and they find out for
+  they are: personality, interests, how they talk. Leave that empty and they decide for
   themselves. Their settings (the gear in their view) change it.
-- **They live on their own.** They do their own things with their tools (reading,
+- **They act on their own.** They do their own things with their tools (reading,
   looking things up, writing, watching Bilibili, projects of their own). After a turn
   they rest until something wakes them: you writing to them, something they watch
   happening (a channel they follow posting, a Bilibili message), their own background
@@ -89,13 +89,13 @@ closed it.
   settings. **Tools** shows what their tools keep, such as the channels their Bilibili
   account follows.
 - **They talk to you when they want to.** What they say stays in their view. While you
-  are in your chats, a dot on the **Continuous** switch says they said something, and a
+  are in your chats, a dot on the **Ambient** switch says they said something, and a
   notification shows it when the window is not in front; opening their view clears it.
 - **They are apart from your chats, both ways.** They never see your conversations or
-  their memory, and your chats never see their life. They know what you tell them, and
+  their memory, and your chats never see their conversation. They know what you tell them, and
   have a folder of their own to work in. What you always or never allow in their view is
   theirs: your chats' saved answers do not apply to them, nor theirs to your chats.
-- **They keep going.** They start living the first time you open their view, and from
+- **They keep going.** They start the first time you open their view, and from
   then on start with Kaden, carrying on after a restart. Switching back to your chats does
   not pause them. Closing the window keeps Kaden running in the tray; only Quit stops
   them.
@@ -158,7 +158,7 @@ the conversation goes on. Several can run at once.
 Kaden keeps every message of every conversation until you delete the conversation.
 
 - When a conversation fills about 90% of the model's context, its older half is
-  **summarized** so the recent part fits. Continuous counts its context as 150K tokens
+  **summarized** so the recent part fits. Ambient counts its context as 150K tokens
   at most, so its conversation, which never ends, is summarized before each step gets
   expensive (`compact_window` in [Settings](settings.md#configtoml)). Long tool output (command output, web pages) is
   shortened for the summary, so summaries stay cheap. The originals stay saved, in full.
@@ -175,7 +175,7 @@ Kaden keeps every message of every conversation until you delete the conversatio
   (who you are, how you like answers) and one note per project, person or topic, each with
   a one-line description. Every conversation sees About you and the list of notes; the
   agent opens a note when it is relevant, so memory stays cheap as it grows.
-- **Recall:** before the agent answers your message (or, in Continuous, something that
+- **Recall:** before the agent answers your message (or, in Ambient, something that
   woke them, such as a Bilibili message), the cheaper upkeep model picks up to five notes
   that look relevant from their titles and descriptions, and the agent gets their full
   text with the message, as Claude Code does. A note is not brought up again while it is

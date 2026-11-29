@@ -186,7 +186,7 @@ IDLE_PASS_LIMIT_S = 600.0  # a pass that streams longer has stalled
 EVENT_LOG_FILE = "events.jsonl"
 _NO_MEMORY_EDITING = "this memory module cannot edit memories"
 _NO_DELETION = "this memory module cannot delete conversations"
-_NO_DUTIES = "this memory module cannot keep a life or a plan"
+_NO_DUTIES = "this memory module cannot keep an Ambient instruction or a plan"
 @dataclass
 class _Open:
     """A prompt before the person, and what its reply settles."""
@@ -3159,7 +3159,7 @@ class Runtime:
             case "Rest":
                 duty = self._conversation.duty
                 if duty is None:
-                    return ToolStatus.ERROR, "Only a life rests."
+                    return ToolStatus.ERROR, "Rest is only for Ambient: end your turn instead."
                 now = time.time()
                 try:
                     self._rest_until = duties.rest_until(args, duty, now)

@@ -50,13 +50,12 @@ COMPACT_WINDOW = 150_000
 # Idle compaction from this size: Claude Code's default, 200K, is over its window.
 IDLE_COMPACTION = 100_000
 NAME = "Kaden"  # until the user names it
-OWN = ("You live on the user's computer: not their assistant, someone with a life of "
-       "your own.")
-UNSAID = "Who you are beyond that is yours to find out."  # when the user says no more
+OWN = "You run continuously on the user's computer."
+UNSAID = "Who you are is yours to decide."  # when the user says no more
 # Its base prompt, in place of the work chats' (an assistant's) and the user's
 # instructions for them: who it is comes from its life (Life.who).
-PROMPT = ("You have a life of your own on this computer, and tools to live it: its shell, "
-          "files, the web. The user can see the files in your folder. Self-contained "
+PROMPT = ("You have this computer's tools: its shell, files, the web. Your folder is your "
+          "own, and the user can see what is in it. Self-contained "
           "side work (a search across many pages, reading something long, independent "
           "parts at once) you can hand to a helper with Agent, on a cheaper model for "
           "searching and reading, and keep only its reply in mind; it is paid from your "
@@ -107,8 +106,8 @@ class Life:
 
     @property
     def who(self) -> str:
-        """Its life's instruction: its name, that its life is its own, and who the user
-        says it is."""
+        """Its instruction: its name, that it runs continuously on the user's computer,
+        and who the user says it is (else that it is its own to decide)."""
         return f"You are {self.name}. {OWN} {self.about or UNSAID}"
 
     @property

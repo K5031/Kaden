@@ -1253,10 +1253,10 @@ async def test_a_long_notice_is_folded(make, qapp):
     h: Harness = await make()
     await h.start()
     window, _controller, _ = await open_window(h)
-    brief = "Your life: You are Mira, who follows Gen.G.\n\nYou like old maps and bad puns."
+    brief = "Ambient started: You are Mira, who follows Gen.G.\n\nYou like old maps and bad puns."
     assert isinstance(window.conversation._widget_for(NoticeItem(brief)), Detail)
     folded = window.conversation._widget_for(NoticeItem(brief))
-    assert folded.label.text() == "Your life: You are Mira, who follows Gen.G.…"
+    assert folded.label.text() == "Ambient started: You are Mira, who follows Gen.G.…"
     assert isinstance(window.conversation._widget_for(NoticeItem("Time has passed.")), NoticeLine)
 
 
@@ -2331,7 +2331,7 @@ async def test_the_life_takes_over_the_window_and_gives_it_back(make, qapp):
     switch = window.continuous_switch
     assert switch.isVisibleTo(window) and not switch.isChecked()
     menu = [a.text() for a in window.menu_button.menu().actions()]
-    assert "&Continuous" not in menu  # the switch is the only way
+    assert "&Ambient" not in menu  # the switch is the only way
     window.show()
     window.title_label.setText("A long title about the trip to Kyoto and the old maps")
     switch_at = switch.mapTo(window, switch.rect().center())

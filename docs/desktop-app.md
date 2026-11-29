@@ -48,7 +48,7 @@ colour Kaden does not know is skipped, and the theme's menu item says which.
 | `error_bg`, `error_text` | An error banner and its text |
 | `code.keyword`, `code.string`, `code.comment`, `code.number`, `code.name`, `code.builtin` | Kinds of words in code in replies |
 
-A theme can also put a picture behind Continuous's view:
+A theme can also put a picture behind the Ambient view:
 
 ```json
 {
@@ -139,7 +139,7 @@ another reason, the Settings window opens with the message.
 | Talk instead of typing, or hear the replies | Click the microphone button in the message box to talk: Kaden sends what you said when you stop talking. Click the speaker button to hear each reply read aloud. Use either or both; the message box shows whether it is listening, thinking or speaking. **Esc** stops the reading. Click a button again to turn it off. See [Talking with Kaden](using-kaden.md#talking-with-kaden). |
 | Run a skill | Send its name as a message: `/consolidate-memory`. See [Skills](concepts.md#skills). |
 | Stop Kaden | Press the round button in the message box (it shows a square while Kaden works) or **Esc**. |
-| Answer a permission request | Choose **Allow once**, **Allow for this conversation**, **Always allow** or **Deny** on the card above the message box; **Never allow** is under ▾ beside Deny. In Continuous's view there is no "for this conversation". |
+| Answer a permission request | Choose **Allow once**, **Allow for this conversation**, **Always allow** or **Deny** on the card above the message box; **Never allow** is under ▾ beside Deny. In the Ambient view there is no "for this conversation". |
 | Answer with a click | When Kaden needs a decision, a card above the message box asks the question and offers buttons, Kaden's pick first. A click sends that answer, or does what it says. ✕ closes the card. See [The wrap-up card](using-kaden.md#the-wrap-up-card). |
 | Answer a proposal | When Kaden proposes something of its own, a card above the message box says what and why: **Approve** runs it, **Dismiss** declines. See [Proposals](using-kaden.md#proposals). |
 | Cancel one task | Press **Cancel** on its card. |
@@ -156,7 +156,7 @@ another reason, the Settings window opens with the message.
 | Give Kaden more tools | **Settings → Tool servers**: add GitHub, a database and the like. See [More tools](using-kaden.md#more-tools-mcp). |
 | Open work Kaden handed off | Its sub-sessions are listed under the conversation, with a dot while they work: click one to open it there, talk to it, approve its steps or stop it. Click the conversation to go back. Right-click one to resume, change its spending limit, rename, archive or delete it; the limit for new ones is in **Settings**. See [Sub-sessions](concepts.md#sub-sessions). |
 | Fold a project | Conversations are grouped by their folder; click a folder's name to fold or unfold it. |
-| Switch to Continuous | The **Continuous** switch at the top right: the first time, name them and say who they are; then the window becomes their view, without the chat list. Switch it off to go back to your chats: they live on either way. **☰** at its top left is the usual menu, and the gear at the bottom left opens their own settings, in pages: their name and who they are, their daily amount, their model, what you said always or never to in their view, their tools' settings (a change to the model or tools restarts them), and their memory: the notes they keep in mind, to add, edit or delete. Their model is your chats' unless you choose one of their own there, which then runs all they do, replies included: a cheaper one keeps their cost down. Their provider follows your Settings. **Files** next to their name opens their folder, with whatever they keep there. See [Continuous](concepts.md#continuous). |
+| Switch to Ambient | The **Ambient** switch at the top right: the first time, name them and say who they are; then the window becomes their view, without the chat list. Switch it off to go back to your chats: they keep going either way. **☰** at its top left is the usual menu, and the gear at the bottom left opens their own settings, in pages: their name and who they are, their daily amount, their model, what you said always or never to in their view, their tools' settings (a change to the model or tools restarts them), and their memory: the notes they keep in mind, to add, edit or delete. Their model is your chats' unless you choose one of their own there, which then runs all they do, replies included: a cheaper one keeps their cost down. Their provider follows your Settings. **Files** next to their name opens their folder, with whatever they keep there. See [Ambient](concepts.md#ambient). |
 | Change the model | Click the model's name under the message box, or **☰ → Model**. |
 | Change what Kaden may do on its own | Click the mode under the message box (Auto, Work folder, Read only, Ask first, No tools). Letting it do more asks you first. See [Permissions](settings.md#permissions). |
 | Change settings | The gear at the bottom left, or **Ctrl+,**. Settings has sections down the left: General, Spending, Permissions, Instructions, Tools (when the tools have settings), Memory and Tool servers. Tool settings apply after a restart. |

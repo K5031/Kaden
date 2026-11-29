@@ -33,8 +33,8 @@ with what cannot be undone, staying inside what was asked, how to write the answ
   (`RuntimeConfig.system_prompt`: Settings' Instructions, `[runtime] system_prompt` or
   `system_prompt_file`; "" = none), then the skills' listing and plan mode's section. The
   user's instructions are added after the guidance, never in its place.
-- **Continuous** writes its own `base_prompt` (`life.PROMPT`, a life of its own rather than
-  an assistant's framing) and drops the user's instructions, which are for their chats.
+- **Continuous** writes its own `base_prompt` (`life.PROMPT`: facts only, its tools and its own
+  folder, no assistant's framing and no role) and drops the user's instructions, which are for their chats.
 - About 550 words: every line is paid on every request, so it starts short and grows only
   from what real conversations show it lacks.
 

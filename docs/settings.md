@@ -107,8 +107,8 @@ says why. If the check fails or the spending limit is reached, Kaden asks too.
   `.gitconfig`) never runs unchecked, even in the work folder or after you allowed it:
   the check decides it here, and the other levels ask. Kaden's data folder holds the very
   settings that limit the agent; a startup file or git hook runs commands later.
-  Continuous and sub-sessions also never change the main app's data folder. A work
-  folder inside the data folder, such as Continuous's home, is not counted. Claude Code
+  Ambient and sub-sessions also never change the main app's data folder. A work
+  folder inside the data folder, such as the Ambient agent's home, is not counted. Claude Code
   protects the same kinds of files. Kaden goes by the files an action names: a command
   that changes one without naming it, such as `git config --global`, is not caught.
 - Reading keys and passwords (`.env` files, SSH keys, cloud credentials) has no rule of
@@ -122,7 +122,7 @@ says why. If the check fails or the spending limit is reached, Kaden asks too.
 
 **Saved answers.** When Kaden asks, **Always allow** keeps your answer for every
 conversation: calls like it run without asking from then on. **Never allow**, under ▾
-beside Deny, refuses them without asking. In Continuous's view they are its own answers,
+beside Deny, refuses them without asking. In the Ambient view they are its own answers,
 apart from your chats', listed in its settings (the gear in its view). A command is kept by its program (`ls`), or its program and
 subcommand for programs that have them (`git status` covers `git status -s` too); a
 command that runs what it is given, such as `python fix.py` or `find … -exec`, is kept
@@ -223,7 +223,7 @@ yourself.
 (instructions, tools and the conversation) is sized to at most this many tokens, so a
 conversation is summarized sooner and each step costs less. It is at least 100000; left out,
 the model's whole context counts. It can also go in `settings.toml`, which wins over
-`config.toml`; there is no field for it in the settings screen. Continuous sets its own,
+`config.toml`; there is no field for it in the settings screen. The Ambient agent sets its own,
 150000.
 
 `idle_compaction` works like Claude Code's idle compaction. With the hour-long cache on
@@ -232,7 +232,7 @@ many tokens (200000 unless set, as in Claude Code) is summarized five minutes be
 cache expires, while reading it is still cheap, so coming back later sends a smaller
 conversation. It writes no reply and starts no step, and a message you send meanwhile ends
 it. 0 turns it off; otherwise it is at least 100000. It can also go in `settings.toml`.
-Continuous sets its own, 100000, as its window is 150000.
+The Ambient agent sets its own, 100000, as its window is 150000.
 
 `[core]`, `[memory]`, `[tools]` and `[frontend]` each take a `factory` and `options`; a
 section left out uses Kaden's default. A module chosen in the settings screen replaces the
@@ -286,9 +286,9 @@ the answer), so the setting works whichever model does the upkeep.
 
 With Claude, Kaden asks Anthropic to cache each conversation, so every request after the
 first pays about a tenth or less for what was already sent. The cache lasts five minutes
-after the last request. For work with longer pauses (Continuous, which may rest for half an
+after the last request. For work with longer pauses (Ambient, which may rest for half an
 hour between turns), keep it for an hour instead, at a higher price for writing it; for
-Continuous this cost about a quarter less. Kaden's own one-off requests (titles, summaries)
+Ambient this cost about a quarter less. Kaden's own one-off requests (titles, summaries)
 are never cached:
 
 ```toml

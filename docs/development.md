@@ -66,7 +66,7 @@ src/kaden/tools/                     Tools
 src/kaden/frontends/                 Frontends; common.py is what every frontend shows the same way,
                                       headless.py, remote.py and wire.py the headless channel,
                                       sessions.py the sub-sessions a frontend hosts, worktrees.py
-                                      their git worktrees, life.py Continuous, child.py how
+                                      their git worktrees, life.py Ambient, child.py how
                                       both children are started
   desktop/                            desktop app: viewmodel.py (no Qt); window.py (MainWindow)
                                       and the widgets beside it: widgets.py (shared), sidebar.py,

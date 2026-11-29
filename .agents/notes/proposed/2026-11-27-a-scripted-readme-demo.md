@@ -51,7 +51,7 @@ data, and writes `docs/images/demo-light.gif`, `demo-dark.gif` and `demo.mp4`.
 3. Writing the file opens a permission card; the pointer clicks **Always allow …** (the
    button reads "Always allow" and the rule; the script matches it by that prefix).
 4. The steps fold into one line ("3 steps"); the summary reply streams.
-5. Maybe: the Continuous switch flipped, showing the life's view (open question).
+5. Maybe: the Ambient switch flipped, showing the life's view (open question).
 
 ## Alternatives considered
 
@@ -110,5 +110,5 @@ Steps:
 ### Open questions for the user
 
 - Is the scene right, or should it show something else (Continuous, voice, memory)?
-- Should the Continuous switch be in it (about 8 s more)?
+- Should the Ambient switch be in it (about 8 s more)?
 - GIF in the README with the MP4 linked, or the MP4 embedded with the GIF as fallback?
