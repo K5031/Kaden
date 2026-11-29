@@ -170,3 +170,21 @@ async def test_a_new_skill_shows_up_without_a_restart(make, no_builtin):
     write(h.data_dir / "skills", "greet", GREET)
     await h.turn("again")
     assert "- greet:" in h.core.requests[-1].system
+
+
+async def test_a_skill_written_in_the_work_folder_is_listed_on_the_next_request(
+        make, no_builtin, tmp_path: Path):
+    """As a life writes its own, in <data>/life/home/.claude/skills (its work folder)."""
+    from tests.fakes.tools import FakeTools
+
+    tools = FakeTools()
+    tools.folders = []
+    h = await make(tools=tools, core=ScriptedCore([Step(text="Hi."), Step(text="Hi.")],
+                                     maintenance=Step(text="T")))
+    home = tmp_path / "life" / "home"
+    home.mkdir(parents=True)
+    await h.start(folder=str(home))
+    await h.turn("hello")
+    write(home / ".claude" / "skills", "greet", GREET)
+    await h.turn("again")
+    assert "- greet: Greet someone by name" in h.core.requests[-1].system

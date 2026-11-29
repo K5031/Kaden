@@ -774,6 +774,8 @@ def test_a_tool_call_with_a_description_shows_it_as_its_title():
      "Fetched docs.python.org"),
     ("Agent", {"description": "Tidy notes", "prompt": "…"}, "Start a subagent: Tidy notes",
      "Started a subagent: Tidy notes"),
+    ("Monitor", {"command": "./feed.sh", "description": "new posts"},
+     "Start a watch: new posts", "Started a watch: new posts"),
     ("mcp__github__create_issue", {"title": "Bug"}, "Github: create issue",
      "Github: create issue"),
 ])

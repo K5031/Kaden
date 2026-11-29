@@ -420,3 +420,122 @@ async def test_a_firing_shows_in_a_chat_and_not_in_a_lifes_view(make):
         await source.items.put("Lyrebirds copy chainsaws")
         await eventually(lambda h=h: seen(h, "Lyrebirds copy chainsaws"))
         assert (await firing_message(h, "Lyrebirds copy chainsaws")).hidden is life
+
+
+async def test_a_watch_ended_before_its_firing_is_delivered_releases_it(make):
+    """Held to the next day, the firing waits; the conversation closing ends the watch's
+    task, and the module is told (ToolOutput.release), so a process behind it can end."""
+    source, tools = Source(), FakeTools()
+    watching(tools, source)
+    life = Duty("You are Mira.", DutyKind.LIFE, min_interval_s=30, max_interval_s=60)
+    core = ScriptedCore([Step(calls=[call("news", {}, id="w")]), Step(text="")])
+    h: Harness = await make(core=core, tools=tools, budget=Budget(max_cost_usd_per_day=1e-9),
+                            **FAST_WATCH)
+    await h.start()
+    await h.runtime.set_duty(life)
+    await eventually(lambda: source.calls == 1)
+    await idle(h)  # its day's amount is spent by now
+    released: list[str] = []
+    await source.items.put(ToolOutput("held", confirm=lambda: released.append("confirmed"),
+                                      release=lambda: released.append("released")))
+    await asyncio.sleep(0.1)
+    assert released == []  # waiting for tomorrow
+    await h.close()
+    await eventually(lambda: released == ["released"])
+
+
+async def test_a_conversations_watches_are_listed_once_their_start_is_out_of_view(make):
+    """A watch's id is said when it starts; compaction takes that away. Then it is listed,
+    as the plan is: never while the call that started it is in the messages, so starting
+    or stopping one does not change the system prompt between compactions."""
+    source, tools = Source(), FakeTools()
+    watching(tools, source)
+    tools.add(ToolSpec("Monitor", "Runs a command", {"type": "object", "properties": {
+        "command": {"type": "string"}, "description": {"type": "string"}}}, True, watch=True),
+        Source().run)
+    core = ScriptedCore([
+        Step(calls=[call("news", {"topic": "birds"}, id="a"),
+                    call("Monitor", {"command": "./feed.sh", "description": "new posts"},
+                         id="b")]),
+        Step(text="Watching."), Step(text="Both."), Step(text="Both, still."),
+        Step(calls=[call("TaskStop", {"task_id": "w1"}, id="s")]), Step(text="Stopped."),
+        Step(calls=[call("news", {"topic": "cats"}, id="c")]), Step(text="Cats too."),
+        Step(calls=[call("TaskStop", {"task_id": "w3"}, id="t")]), Step(text="No cats."),
+        Step(text="One left.")])
+    h: Harness = await make(core=core, tools=tools, **FAST_WATCH)
+    info = await h.start()
+
+    def compact() -> None:
+        conversation = h.memory._conv(info.id)
+        conversation.active_from = len(conversation.messages)
+
+    def listed() -> str:
+        system = h.core.requests[-1].system
+        return system.split("## Watches")[1] if "## Watches" in system else ""
+
+    await h.turn("watch birds and my feed")
+    await h.turn("what do you watch?")
+    assert listed() == ""  # the calls that started them are in view
+    compact()
+    await h.turn("and now?")
+    assert '- w1 news {"topic": "birds"}' in listed()
+    assert "- w2 Monitor: new posts" in listed()
+    await h.turn("stop the birds")
+    assert "w1" not in listed() and "w2" in listed()
+    await h.turn("watch cats")
+    await h.turn("no, stop the cats")
+    compact()
+    await h.turn("and now?")
+    assert "w2" in listed() and "w3" not in listed()  # stopped while in view: never listed
+
+
+async def test_a_firing_names_the_watch_by_its_description(make):
+    source, tools = Source(), FakeTools()
+    tools.add(ToolSpec("Monitor", "Runs a command", {"type": "object", "properties": {
+        "command": {"type": "string"}, "description": {"type": "string"}}}, True, watch=True),
+        source.run)
+    core = ScriptedCore([Step(calls=[call("Monitor", {"command": "./feed.sh",
+                                                      "description": "new posts"}, id="w")]),
+                         Step(text="Watching."), Step(text="Oh!")])
+    h: Harness = await make(core=core, tools=tools, **FAST_WATCH)
+    await h.start()
+    await h.turn("tell me of new posts")
+    await eventually(lambda: source.calls == 1)
+    await source.items.put("A post about owls")
+    await eventually(lambda: seen(h, "[Watch w1, Monitor: new posts] A post about owls"))
+
+
+async def test_a_released_firing_never_comes_in(make):
+    """It fired while the life was in a turn, which then stopped the watch: what it gave
+    is released, and does not come in after the turn."""
+    source, tools = Source(), FakeTools()
+    watching(tools, source)
+    going, inside = asyncio.Event(), asyncio.Event()
+
+    async def slow(c: Any, ctx: Any) -> ToolOutput:
+        inside.set()
+        await going.wait()
+        return ToolOutput("done")
+
+    tools.add(ToolSpec("slow", "Takes a while", {"type": "object", "properties": {}}, True),
+              slow)
+    life = Duty("You are Mira.", DutyKind.LIFE, min_interval_s=0.05, max_interval_s=60)
+    core = ScriptedCore([Step(calls=[call("news", {}, id="w")]), Step(text=""),
+                         Step(calls=[call("slow", {}, id="x")]),
+                         Step(calls=[call("TaskStop", {"task_id": "w1"}, id="s")]),
+                         Step(text="Stopped.")], default=Step(text=""))
+    h: Harness = await make(core=core, tools=tools, **FAST_WATCH)
+    await h.start()
+    await h.runtime.set_duty(life)
+    await eventually(lambda: source.calls == 1)
+    await idle(h)
+    await h.runtime.send("stop watching the news")
+    await asyncio.wait_for(inside.wait(), 5)
+    released: list[bool] = []
+    await source.items.put(ToolOutput("stale news", release=lambda: released.append(True)))
+    await eventually(lambda: h.runtime._fired)
+    going.set()
+    await eventually(lambda: released == [True])
+    await idle(h)
+    await asyncio.sleep(0.1)
+    assert not seen(h, "stale news")

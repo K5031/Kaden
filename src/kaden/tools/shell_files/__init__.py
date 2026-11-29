@@ -67,6 +67,7 @@ from kaden.tools.shell_files import (
     attachments,
     bili_account,
     bilibili,
+    monitor,
     office,
     sandbox,
     screen,
@@ -157,6 +158,8 @@ SANDBOX_NOTE = (
     "workspace can be changed. Set `dangerouslyDisableSandbox` to true only when a command needs something outside; "
     "the user is then asked first, so say why."
 )
+MONITOR_SANDBOX_NOTE = (
+    " It runs in the sandbox Bash commands run in, and cannot leave it.")
 # Variables whose names look like secrets (API keys, tokens, passwords) are left out of a
 # sandboxed command's environment: it runs unasked and may use the network.
 SECRET_NAME = re.compile(r"KEY|TOKEN|SECRET|PASSW|CREDENTIAL", re.IGNORECASE)
@@ -371,7 +374,9 @@ class ShellFilesTools(Tools):
             "Glob": self._list_files,
             "Grep": self._search_files,
             "NotebookEdit": self._notebook_edit,
+            monitor.NAME: self._monitor,
         }
+        self._monitors = monitor.Monitors(_terminate_group)
 
     def _set_root(self, root: Path) -> None:
         self.root = root
@@ -379,10 +384,11 @@ class ShellFilesTools(Tools):
         # A workspace that is or holds the home directory (or is /) is no boundary.
         self._bounded = root != home and root not in home.parents
         self._sandbox = self._found if self._bounded else None
-        shell = self._shell_spec
+        shell, watch = self._shell_spec, monitor.SPEC
         if self._sandbox is not None:
             shell = replace(shell, description=shell.description + SANDBOX_NOTE)
-        self._spec_list = (shell, *FILE_SPECS, *web.SPECS, *self._bili.specs,
+            watch = replace(watch, description=watch.description + MONITOR_SANDBOX_NOTE)
+        self._spec_list = (shell, watch, *FILE_SPECS, *web.SPECS, *self._bili.specs,
                            *self._screen.specs)
         self._specs = {spec.name: spec for spec in self._spec_list}
 
@@ -399,6 +405,7 @@ class ShellFilesTools(Tools):
         return await self._account.standing() if self._account is not None else ()
 
     async def aclose(self) -> None:
+        await self._monitors.aclose()
         await self._bili.aclose()
         if self._account is not None:
             await self._account.aclose()
@@ -415,6 +422,8 @@ class ShellFilesTools(Tools):
             return call.name in bili_account.READ_ONLY
         if not self._bounded or call.name not in self._handlers:  # the screen too
             return False
+        if call.name == monitor.NAME:
+            return self._sandbox is not None
         if call.name == SHELL.name:
             return (self._sandbox is not None
                     and call.arguments.get("dangerouslyDisableSandbox") is not True)
@@ -589,6 +598,33 @@ class ShellFilesTools(Tools):
             return await self._command(args, ctx, tmp)
         finally:
             await asyncio.to_thread(shutil.rmtree, tmp, True)
+
+    async def _monitor(self, args: dict[str, Any], ctx: ToolContext) -> ToolOutput:
+        return await self._monitors.next(ctx.conversation_id, args, self._monitor_launch(
+            args["command"]))
+
+    def _monitor_launch(self, command: str) -> Callable[[], Awaitable[monitor.Launch]]:
+        """A watch's command, as Bash runs one: in the work folder, in the sandbox where
+        there is one (Monitor has no way out of it: it runs unattended)."""
+        async def launch() -> monitor.Launch:
+            argv = ["sh", "-c", command]
+            if self._sandbox is None:
+                return monitor.Launch(argv, None, self.root)
+            tmp = Path(await asyncio.to_thread(tempfile.mkdtemp,
+                                               prefix="kaden-sandbox-")).resolve()
+
+            async def cleanup() -> None:
+                await asyncio.to_thread(shutil.rmtree, tmp, True)
+
+            try:
+                wrapped = await asyncio.to_thread(self._sandbox.wrap, argv, root=self.root,
+                                                  tmp=tmp, granted=list(self._attached))
+            except BaseException:
+                await cleanup()
+                raise
+            return monitor.Launch(wrapped, {**sandbox_environment(os.environ),
+                                            "TMPDIR": str(tmp)}, self.root, cleanup)
+        return launch
 
     async def _command(self, args: dict[str, Any], ctx: ToolContext, tmp: Path | None) -> str:
         """The command, in the sandbox with `tmp` as its temporary folder; without one,

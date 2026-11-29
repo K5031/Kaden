@@ -236,3 +236,9 @@ def test_subagents_need_a_data_folder():
 
     with pytest.raises(ValueError):
         factory({"subagents": True}, None)
+
+
+def test_a_life_is_told_it_can_make_its_own_tools():
+    from kaden.frontends.life import PROMPT
+
+    assert "scripts" in PROMPT and ".claude/skills" in PROMPT and "Monitor" in PROMPT

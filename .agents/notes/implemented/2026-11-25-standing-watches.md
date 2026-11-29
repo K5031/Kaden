@@ -32,7 +32,8 @@ for a conversation, with a stable id (`w1`, `w2`, …).
 
 - **A watch tool** (`ToolSpec.watch`) is a call that waits for something outside and
   finishes with what happened (as `BiliFeed` and `BiliMessages` with `wait` do now). It is
-  read-only. Calling one goes through the usual path (validation, hooks, the permission
+  usually read-only; `Monitor`, which runs a command the agent wrote
+  ([watches it writes itself](2026-11-29-watches-it-writes-itself.md)), is not. Calling one goes through the usual path (validation, hooks, the permission
   gate, the tool-call budget), but the runtime does not run it as an operation: it answers
   at once, `Watching (w3): BiliFeed`, and from then on runs the call in the watch's own
   task, again each time it finishes. A second call with the same tool and arguments answers
@@ -50,18 +51,24 @@ for a conversation, with a stable id (`w1`, `w2`, …).
   looking before the mark moved would see the same thing again, and fire it again.
 - **Stopping:** `TaskStop` with the watch id ends it for good. The user's Stop ends the
   turn under way, not watches. Shutdown ends their tasks silently: nothing is written.
+  A watch whose task ends while its outcome waits to be delivered calls the tool's
+  `ToolOutput.release` in place of `confirm`, so a module can end what it keeps running
+  for it.
 - **Failures:** a call that fails is tried again after a wait that doubles from a minute
   to an hour, and the conversation is told once. One that says it cannot pass
   (`ToolOutput(retry=False)`, as when the Bilibili login is gone) ends the watch, and the
   conversation is told why.
 - **After a restart:** each conversation's watches are kept in `<data dir>/watches.json`
   (versioned, written whole through a temporary file; another version is refused): id,
-  tool, arguments, who keeps it. When the conversation is opened again they start again,
-  after the permission check, silently: nothing in the conversation says they stopped.
+  tool, arguments, who keeps it. When the conversation is opened again they start again
+  silently, without a second permission check (the call was judged when the watch
+  started): nothing in the conversation says they stopped.
   The conversation store does not change.
 - **What it knows:** what it started (`Watching (w3)`), what it stopped, and each firing
-  are in its conversation. Nothing is added to the system prompt, which stays the same, so
-  the provider's cache does too.
+  are in its conversation. Once compaction has taken a watch's start away, its system
+  prompt lists it (`## Watches`, by id, tool and description or arguments), as the plan
+  is listed once its `TodoWrite` call is out of view, so the prompt changes only with
+  compaction and the provider's cache stays.
 
 ### Watches a module keeps
 
@@ -87,7 +94,7 @@ for a conversation, with a stable id (`w1`, `w2`, …).
 
 ### The contract
 
-`ToolSpec.watch`, `ToolOutput.confirm` and `retry`, `StandingWatch` and
+`ToolSpec.watch`, `ToolOutput.confirm`, `retry` and `release`, `StandingWatch` and
 `Tools.standing_watches()` are in `api.py`; the watch id answered for a watch call and
 taken by `TaskStop`, and `duties.WATCH`, are the runtime's; Spec section 16.4 states the
 behaviour.

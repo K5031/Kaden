@@ -375,7 +375,8 @@ class ToolSpec:
     #   happened. The runtime answers it at once with a watch id and keeps it: it runs the
     #   call again each time it finishes, delivers each outcome as a notice that wakes the
     #   conversation, starts it again after a restart, and ends it on TaskStop with the
-    #   id. Read-only. (Spec 16: standing watches.)
+    #   id. Usually read-only; one that runs what the agent wrote (Monitor) is not.
+    #   (Spec 16: standing watches.)
     answers_prompt: bool = False  # True: a call with a `prompt` argument (Claude Code's
     #   WebFetch) gets, in place of a successful output, the model's answer to the prompt
     #   from that output, from the maintenance model.
@@ -1222,6 +1223,10 @@ class ToolOutput:
     # A watch's error: False when trying again cannot help (a login that is gone), which
     # ends the watch; True to try again later.
     retry: bool = True
+    # A watch's: called, off the event loop, in place of `confirm` when the watch ends
+    # before the outcome is delivered (stopped, its conversation closed, shutdown), so
+    # the module can end what it keeps running for the watch. Blocking.
+    release: Callable[[], None] | None = None
 
 
 @dataclass(frozen=True, slots=True)

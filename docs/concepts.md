@@ -62,10 +62,16 @@ closed it.
 - **They act on their own.** They do their own things with their tools (reading,
   looking things up, writing, watching Bilibili, projects of their own). After a turn
   they rest until something wakes them: you writing to them, something they watch
-  happening (a channel they follow posting, a Bilibili message), their own background
+  happening (a channel they follow posting, a Bilibili message, a watch of their own),
+  their own background
   work finishing, or a time they chose themselves (up to a day ahead). Kaden never wakes
   them just because time passed. A time in their plan that came while Kaden was closed
   wakes them once when Kaden starts again; a rest they chose ends when Kaden closes.
+- **They make their own tools:** scripts in their folder, skills (in their folder's
+  `.claude/skills/`, see [Skills](#skills)), and watches of their own (see [Watches of
+  its own](using-kaden.md#watches-of-its-own)): a command they write that wakes them only
+  when it prints something, so they decide what is worth waking for. Each wake from one
+  counts toward their daily amount.
 - **They don't wait long on you.** At the Auto level no permission waits: what the
   automatic check does not allow is refused and they go on. At the levels that ask, a
   permission, and at every level a question they put to you, closes by itself after 3 minutes without an answer, and they go
@@ -227,7 +233,8 @@ each), so having many costs little.
   to have the skill everywhere, or in a project's `.claude/skills/` to have it in chats
   that work in that folder. A project's skill replaces yours of the same name, and yours
   replaces Kaden's. The format is Claude Code's, so its skills work as they are. A new or
-  changed skill is picked up with your next message.
+  changed skill is picked up with your next message. The Ambient agent's folder is its
+  project, so the skills it writes there for itself are its own.
 - A project's skills are instructions from that project, so open only folders you trust.
 
 ## Deleting

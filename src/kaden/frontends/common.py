@@ -258,6 +258,8 @@ _PHRASES: dict[str, tuple[str, Callable[[Mapping[str, Any]], str]]] = {
     "WebFetch": ("Fetch a page", lambda a: f"Fetch {_host(a.get('url'))}"),
     "Agent": ("Start a subagent", lambda a: "Start a subagent" + (
         f": {a['description']}" if isinstance(a.get("description"), str) else "")),
+    "Monitor": ("Start a watch", lambda a: "Start a watch" + (
+        f": {a['description']}" if isinstance(a.get("description"), str) else "")),
     "SendMessage": ("Message a subagent", lambda a: "Message a subagent"),
     "TaskOutput": ("Check a background task", lambda a: "Check a background task"),
     "TaskStop": ("Stop a background task", lambda a: "Stop a background task"),

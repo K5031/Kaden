@@ -1334,3 +1334,16 @@ stays stopped rather than failed. Each charge is logged as `call_charged` (usd, 
 A helper's default model is the life's `Duty.model` when it has one (its own time's,
 cheaper), else the conversation's, in the user's turns too. Only the day caps helpers;
 `max_cost_usd` counts them without capping.
+
+
+## Monitor's limits
+
+A firing gathers stdout lines until 200 ms pass without one (Claude Code's batching), up to
+4,000 characters; later lines are cut and counted ("[N more lines cut]"), also while a
+firing waits to be delivered, so a held day keeps at most that much. A line with no end
+past 4,000 characters is given as it is. stderr keeps its last 20 lines, each cut at 500
+characters, for the exit notice. Blank stdout lines are no events. A command that closes
+its stdout and keeps running is waited for until it exits. A watch that would fire a 21st time within an hour
+(sliding) ends. The command always starts in the work folder, not where the
+conversation's shell last ended. A start that fails (the sandbox cannot be made) is an
+error the runtime retries with its back-off, not an end.

@@ -32,8 +32,10 @@ Nothing open.
   routine of two messages a day itself (its memory note "reach out to K5", "about once or
   twice a day") and gives each wake about ten seconds; whether and how to change that
   without overriding its judgment is a question of philosophy, left for later.
-- **Following more kinds of things, the rest** (2026-11-24), for Continuous. Web pages,
-  feeds and repositories have a proposed note; Spectator covers the screen. Plain facts
+- **Following more kinds of things, the rest** (2026-11-24), for Continuous. Built-in
+  watches on web pages, feeds and repositories were declined as too noisy; it writes its
+  own ([watches it writes itself](notes/implemented/2026-11-29-watches-it-writes-itself.md)).
+  Spectator covers the screen. Plain facts
   about the world (time, weather) may come with a wake; what the user is doing does not,
   unless they turn Spectator on. Declined: a quota on its messages to the user, forced
   topic switches, drives and injected random memories (they steer what it thinks). Maybe:

@@ -443,11 +443,39 @@ class _Firing:
 
     text: str
     confirm: Callable[[], None] | None
+    release: Callable[[], None] | None = None
+    released: bool = False
     delivered: asyncio.Event = field(default_factory=asyncio.Event)
 
 
+def _watch_label(watch: watch_files.Watch) -> str:
+    """Its tool, with what the call said it watches (Monitor's description)."""
+    about = watch.arguments.get("description")
+    return f"{watch.name}: {about}" if isinstance(about, str) and about else watch.name
+
+
+def _watches_prompt(watches: Sequence[watch_files.Watch]) -> str:
+    lines = []
+    for w in watches:
+        label = _watch_label(w)
+        line = f"- {w.id} {label}"
+        if label == w.name and w.arguments:
+            line += " " + json.dumps(w.arguments, ensure_ascii=False)
+        lines.append(line + (" (kept by its tools)" if w.kept else ""))
+    return ("## Watches\nEach wakes you when it fires; TaskStop with its id ends one.\n"
+            + "\n".join(lines))
+
+
+def _release(release: Callable[[], None]) -> None:
+    try:
+        release()
+    except Exception:
+        logger.exception("a watch's release failed")
+
+
 class _WatchContext:
-    """ToolContext of a watch's call: confined (a watch is read-only), progress unseen."""
+    """ToolContext of a watch's call, which was cleared when the watch started (so it
+    counts as confined, also after a restart); progress unseen."""
 
     def __init__(self, call_id: str, watch: watch_files.Watch) -> None:
         self.call_id, self.conversation_id, self.confined = call_id, watch.conversation_id, True
@@ -456,7 +484,7 @@ class _WatchContext:
         pass
 
     def charge(self, usd: float) -> None:
-        pass  # a watch's calls are read-only checks that spend nothing of their own
+        pass  # a watch's calls wait or look, and spend nothing of their own
 
 
 class Runtime:
@@ -2178,18 +2206,28 @@ class Runtime:
         in_view = self._plan_call is not None and any(
             isinstance(b, ToolCall) and b.id == self._plan_call
             for m in assembled.messages for b in m.blocks)
-        system = "\n\n".join([system, *self._prompt_sections(in_view=in_view)])
+        calls = [b for m in assembled.messages for b in m.blocks if isinstance(b, ToolCall)]
+        system = "\n\n".join([system, *self._prompt_sections(in_view=in_view, calls=calls)])
         messages = [_stamped(m) for m in assembled.messages]
         return InferenceRequest(info.id, system, messages, tools, reserve)
 
-    def _prompt_sections(self, *, in_view: bool) -> list[str]:
-        """What follows the system prompt and Memory's addendum: the life and plan, and the
-        deferred tools' names."""
+    def _prompt_sections(self, *, in_view: bool,
+                         calls: Sequence[ToolCall] | None = None) -> list[str]:
+        """What follows the system prompt and Memory's addendum: the life and plan, the
+        watches, and the deferred tools' names. A watch whose starting call is among
+        `calls` (the messages sent) is left out, as a plan in view is: the section changes
+        only when compaction does. None: every watch, as for counting."""
         assert self._conversation is not None
         sections = []
         if section := duties.prompt(self._conversation.duty, self._conversation.plan,
                                     in_view=in_view):
             sections.append(section)
+        watches = self._watch_list()
+        if calls is not None:
+            started = [(c.name, self._bare(c).arguments) for c in calls]
+            watches = [w for w in watches if (w.name, w.arguments) not in started]
+        if watches:
+            sections.append(_watches_prompt(watches))
         if self._deferred:
             sections.append("## Deferred tools\nThese tools are available but not loaded: "
                             "call ToolSearch to load one before you use it.\n"
@@ -2682,32 +2720,39 @@ class Runtime:
                 self._watch_tasks.pop(watch.id, None)
                 if watch in (self._watches or []):
                     await self._drop_watch(watch)
-                self._fire(watch, f"[Watch {watch.id}, {watch.name}] ended: {said}", None)
+                self._fire(watch, f"[Watch {watch.id}, {_watch_label(watch)}] ended: {said}",
+                           None)
                 return
             if output.is_error:
                 if not told:
-                    self._fire(watch, f"[Watch {watch.id}, {watch.name}] failed; it is tried "
-                                      f"again later: {said}", None)
+                    self._fire(watch, f"[Watch {watch.id}, {_watch_label(watch)}] failed; it "
+                                      f"is tried again later: {said}", None)
                     told = True
                 delay = min(max(self._config.watch_retry_s, delay * 2),
                             self._config.watch_retry_max_s)
                 await asyncio.sleep(delay)
                 continue
             delay, told = 0.0, False
-            firing = self._fire(watch, f"[Watch {watch.id}, {watch.name}] {said}",
-                                output.confirm)
+            firing = self._fire(watch, f"[Watch {watch.id}, {_watch_label(watch)}] {said}",
+                                output.confirm, output.release)
             # Looked at again only once that is in the conversation and confirmed: until
             # then what it saw is not marked seen, and would be seen again.
-            await firing.delivered.wait()
+            try:
+                await firing.delivered.wait()
+            except asyncio.CancelledError:
+                if not firing.delivered.is_set() and firing.release is not None:
+                    firing.confirm, firing.released = None, True  # released in its place
+                    asyncio.get_running_loop().run_in_executor(None, _release, firing.release)
+                raise
 
-    def _fire(self, watch: watch_files.Watch, text: str,
-              confirm: Callable[[], None] | None) -> _Firing:
+    def _fire(self, watch: watch_files.Watch, text: str, confirm: Callable[[], None] | None,
+              release: Callable[[], None] | None = None) -> _Firing:
         """Deliver a watch's outcome. One kept as the user's (StandingWatch.as_user), or on
         a conversation without a life, comes as the user's message does: queued, and woken
         at once. Any other on a conversation with a life comes as its own time: within its
         day."""
         self._log.decision("watch_fired", watch=watch.id)
-        firing = _Firing(text, confirm)
+        firing = _Firing(text, confirm, release)
         if watch.as_user or self._conversation is None or self._conversation.duty is None:
             queued = MessageQueued(_new_id(), text, author=Author.KADEN)
             self._confirms[queued.message_id] = firing
@@ -2728,12 +2773,15 @@ class Runtime:
         # user's view. One left over after the life was turned off shows, as in a chat.
         life = self._duty_running()
         for firing in fired:
+            if firing.released:  # its watch ended before it came in
+                continue
             await self._notice(firing.text, hidden=life)
             self._came_in.append(firing.text)
             await self._delivered(firing)
 
     async def _delivered(self, firing: _Firing) -> None:
         """A firing is in the conversation: confirmed, and its watch looks again."""
+        firing.release = None  # delivered: not to be released any more
         try:
             if firing.confirm is not None:
                 await asyncio.to_thread(firing.confirm)

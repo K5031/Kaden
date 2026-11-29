@@ -343,6 +343,24 @@ working, and the result arrives in the conversation when it finishes. A shell co
 until it ends (at most 10 minutes) unless the agent starts it in the background. Each running tool
 has a card with **Cancel**.
 
+### Watches of its own
+
+The agent can watch something with a command it writes itself (the `Monitor` tool, as in
+Claude Code): a script in its folder that checks a feed, a page or a price, and prints a
+line only when there is something new. The command keeps running in the background, in
+the work folder and in the same sandbox as its shell commands where there is one, and each line it prints
+wakes the agent with that line. What counts as new is up to the script, so a page that
+changes on every load does not wake it.
+
+- Lines printed close together come as one message, cut at 4,000 characters; lines
+  printed while the agent is busy come with the next.
+- A watch that fires more than 20 times in an hour is stopped, and the agent is told to
+  tighten its filter.
+- The command exiting ends the watch, with its exit code. The agent ends one itself with
+  `TaskStop`; it is reminded which are running once the start of one has been compacted
+  away.
+- Watches start again when Kaden does: the command runs anew.
+
 ## Quitting
 
 Closing the window keeps Kaden running in the system tray, so Ambient, reminders and

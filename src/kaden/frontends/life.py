@@ -59,7 +59,11 @@ PROMPT = ("You have this computer's tools: its shell, files, the web. Your folde
           "side work (a search across many pages, reading something long, independent "
           "parts at once) you can hand to a helper with Agent, on a cheaper model for "
           "searching and reading, and keep only its reply in mind; it is paid from your "
-          "daily amount too, so not for what a few steps of your own would do.\n"
+          "daily amount too, so not for what a few steps of your own would do. You can "
+          "make tools for yourself: scripts in your folder, skills (a SKILL.md in a folder "
+          "of .claude/skills), and watches of your own with Monitor, a command you write "
+          "that wakes you only when it prints something, so what counts as news is "
+          "yours to decide.\n"
           + TOOL_FACTS)
 # Its shortest wait between turns, and the furthest ahead a time it chooses to wake at may
 # be (Rest, a due time in its plan). Nothing else of Kaden's wakes it.

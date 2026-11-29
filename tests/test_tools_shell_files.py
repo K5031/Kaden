@@ -475,6 +475,7 @@ async def test_read_only_flags(tools):
     assert all(flags.pop(name, True) for name in bilibili.NAMES)  # Kaden's own: reading
     assert flags == {
         "Bash": False,
+        "Monitor": False,  # it runs what the agent wrote
         "Read": True,
         "Write": False,
         "Edit": False,
@@ -497,6 +498,7 @@ async def test_the_tools_take_claude_codes_parameters(tools):
         # Claude Code's `description` is Kaden's step sentence (api.DESCRIPTION_ARG).
         "Bash": {"command", "timeout", "run_in_background", "dangerouslyDisableSandbox",
                  "step_summary"},
+        "Monitor": {"command", "description"},
         "Read": {"file_path", "offset", "limit", "pages", "view"},
         "Write": {"file_path", "content"},
         "Edit": {"file_path", "old_string", "new_string", "replace_all"},
