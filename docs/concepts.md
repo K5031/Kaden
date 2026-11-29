@@ -71,7 +71,10 @@ closed it.
   doing: Thinking, the step under way (say, "Search the web for fox legends"), Waiting for
   you, or Resting. **Files** next to it opens their folder: they know you can see it, and
   what they keep there is up to them. Their view is lit softly from above in the theme's
-  accent colour, so it looks like their own place rather than one of your chats.
+  accent colour, so it looks like their own place rather than one of your chats, and it is
+  divided by day ("Today", "Yesterday", the weekday, then the date), with the time beside
+  what they did (a folded line shows the time of the step it names; one that failed says
+  so instead).
 - **They talk to you when they want to.** What they say stays in their view. While you
   are in your chats, a dot on the **Continuous** switch says they said something, and a
   notification shows it when the window is not in front; opening their view clears it.

@@ -23,6 +23,7 @@ from kaden.api import PromptKind
 from kaden.frontends.common import duration
 from kaden.frontends.desktop.messages import (
     AssistantBubble,
+    DayLine,
     NoticeLine,
     PlanCard,
     StepGroup,
@@ -43,6 +44,7 @@ from kaden.frontends.desktop.viewmodel import (
     ChecklistItem,
     Controller,
     ConversationModel,
+    DayItem,
     Inserted,
     Item,
     NoticeItem,
@@ -61,6 +63,8 @@ def is_long(text: str) -> bool:
 
 
 # ── the conversation ──────────────────────────────────────────────────────
+
+STEP_GAP_S = 600  # in a life's view, steps further apart are lines of their own
 
 
 class ConversationView(QScrollArea):
@@ -193,7 +197,9 @@ class ConversationView(QScrollArea):
             case AssistantItem():
                 return AssistantBubble(item)
             case ToolItem():
-                return ToolCard(item, self.controller.cancel)
+                return ToolCard(item, self.controller.cancel, timed=self.controller.model.days)
+            case DayItem():
+                return DayLine(item)
             case ChecklistItem():
                 return PlanCard(item)
             case NoticeItem() if item.link is None and is_long(item.text):
@@ -217,10 +223,12 @@ class ConversationView(QScrollArea):
         is visible."""
         self._arrange_pending = False
         groups: dict[int, StepGroup] = {}
-        for index, segment in enumerate(step_segments(self.model.items)):
+        gap = STEP_GAP_S if self.model.days else None  # a life's wakes: lines of their own
+        for index, segment in enumerate(step_segments(self.model.items, gap_s=gap)):
             if isinstance(segment, list):
                 key = id(next(item for item in segment if isinstance(item, ToolItem)))
-                group = self._groups.get(key) or StepGroup(self.controller.cancel)
+                group = self._groups.get(key) or StepGroup(
+                    self.controller.cancel, timed=self.controller.model.days)
                 groups[key] = group
                 group.set_members([self._widgets[id(item)] for item in segment])
                 place(self.items_layout, index, group)

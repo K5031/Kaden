@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from PySide6.QtCore import QEvent, QMimeData, QPoint, QPointF, QRectF, QSize, Qt, QTimer
-from PySide6.QtGui import QColor, QImage, QPainter, QPen, QPixmap
+from PySide6.QtGui import QColor, QImage, QLinearGradient, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
     QCheckBox,
     QLabel,
@@ -28,6 +28,13 @@ DOCS_URL = "https://github.com/K5031/Kaden/blob/main/docs/desktop-app.md"
 
 COLUMN_WIDTH = 780  # px: the conversation and the message box, centred
 RESCALE_MS = 150  # after a resize stops, the backdrop's picture is scaled smoothly
+# Over a picture behind Continuous's view, the theme's background also lies at SHADE (0 to
+# 1) behind the column, SHADE_MARGIN px wider on each side and fading over SHADE_FEATHER
+# px, and along the top SHADE_TOP px, under the header.
+SHADE = 0.45
+SHADE_MARGIN = 40
+SHADE_FEATHER = 160
+SHADE_TOP = 90
 
 
 # Item data the sidebar and memory rows are drawn from.
@@ -144,6 +151,23 @@ class Backdrop(QWidget):
         cover = QColor(theme.current().bg)
         cover.setAlphaF(picture.dim)
         painter.fillRect(self.rect(), cover)
+        # More of it behind the text, so a bright part of the picture never fights it: a
+        # band under the conversation's column and a shade along the top, under the header,
+        # each fading out.
+        shade, clear = QColor(cover), QColor(cover)
+        shade.setAlphaF(SHADE)
+        clear.setAlphaF(0.0)
+        half, width = COLUMN_WIDTH / 2 + SHADE_MARGIN, self.width()
+        left, right = width / 2 - half - SHADE_FEATHER, width / 2 + half + SHADE_FEATHER
+        band = QLinearGradient(left, 0, right, 0)
+        edge = SHADE_FEATHER / (right - left)
+        for at, colour in ((0.0, clear), (edge, shade), (1 - edge, shade), (1.0, clear)):
+            band.setColorAt(at, colour)
+        painter.fillRect(QRectF(left, 0, right - left, self.height()), band)
+        top = QLinearGradient(0, 0, 0, SHADE_TOP)
+        top.setColorAt(0.0, shade)
+        top.setColorAt(1.0, clear)
+        painter.fillRect(QRectF(0, 0, width, SHADE_TOP), top)
 
     def _key(self, image: QImage) -> tuple[int, QSize, float]:
         return image.cacheKey(), self.size(), self.devicePixelRatioF()

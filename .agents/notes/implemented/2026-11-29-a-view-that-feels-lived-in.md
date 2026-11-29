@@ -10,8 +10,8 @@ Nothing on it said that someone lives there: the status line beside the name sho
 step under way or "Busy" while the life worked, and nothing at all while it rested, which
 is most of the time; and it looked exactly like a work chat.
 
-The bigger answers are on the todo list (a visual avatar, its world in a side panel, its
-day as a timeline). This is the first, small step: what is already known, said, and a look
+The bigger answers are on the todo list (a visual avatar, its world in a side panel); its
+day as a timeline came after ([Continuous as a day](2026-11-29-continuous-as-a-day.md)). This is the first, small step: what is already known, said, and a look
 of its own.
 
 ## Decision

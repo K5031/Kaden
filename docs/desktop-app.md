@@ -62,8 +62,10 @@ A theme can also put a picture behind Continuous's view:
 `life_background` is an image file, next to the theme's file or a full path (`~` for your
 home folder works). It covers the view without being stretched (its edges may be cut),
 and `life_background_dim`, from 0 (the picture as it is) to 1 (none of it), is how much
-of the theme's background lies over it so text stays readable (0.65 when left out). Your chats keep their plain background. A picture that cannot be read is
-skipped and the theme's menu item says so.
+of the theme's background lies over it so text stays readable (0.65 when left out).
+Behind the conversation and along the top, a little more of the background lies over it,
+so text stays readable over a bright part of the picture. Your chats keep their plain
+background. A picture that cannot be read is skipped and the theme's menu item says so.
 
 ## Install
 

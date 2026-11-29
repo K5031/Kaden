@@ -10,6 +10,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import asyncio
 import itertools
 import json
+import re
 import shutil
 import time
 from collections.abc import Callable, Iterator
@@ -2520,6 +2521,19 @@ async def test_the_lifes_view_shows_what_it_is_doing_and_opens_its_folder(make, 
     await them.runtime.activate()  # it does something by itself
     await eventually(lambda: window.duty_label.text() == "Reading about fox legends")
     await eventually(lambda: window.duty_label.text() == "Resting")  # done, and idle
+    # Its day: a divider naming it, and the step saying when it happened.
+    from kaden.frontends.desktop.messages import DayLine
+
+    await eventually(lambda: [d.text() for d in window.conversation.findChildren(DayLine)]
+                     == ["Today"])
+
+    def times() -> list[str]:  # once its step has finished
+        steps = [*window.conversation.findChildren(StepGroup),
+                 *window.conversation.findChildren(ToolCard)]
+        return [w.state.text() for w in steps if w.state.isVisibleTo(window)]
+
+    await eventually(lambda: times() and all(re.fullmatch(r"\d\d:\d\d", t)
+                                             for t in times()))
     assert window.files_button.isVisibleTo(window)
     life.home = them.data_dir / "life-home"  # not made yet: opening it makes it
     window.files_button.click()  # its folder, in the user's own file manager
@@ -3311,8 +3325,9 @@ def test_a_picture_covers_the_view_without_being_stretched(qapp, tmp_path):
         backdrop.resize(1000, 700)
         backdrop.set_life(True)
         picture = backdrop.grab().toImage()
-        assert picture.pixelColor(100, 350).red() > 200  # in the stripe
-        assert picture.pixelColor(200, 350).blue() > 200  # past it: not stretched
+        inside, past = picture.pixelColor(100, 350), picture.pixelColor(200, 350)
+        assert inside.red() > 4 * inside.blue()  # in the stripe (shaded, as the text's band)
+        assert past.blue() > 4 * past.red()  # past it: not stretched
     finally:
         theme.set_custom({})
         theme.set_theme(qapp, "system")
@@ -3333,7 +3348,7 @@ async def test_a_themes_picture_fills_the_lifes_view_and_not_a_chat(make, qapp, 
     window = MainWindow(h.runtime, controller, life=FakeLife(them.runtime))
     asyncio.create_task(controller.run())
     await eventually(lambda: controller.caught_up(h.runtime.snapshot().seq))
-    window.resize(1000, 700)
+    window.resize(1800, 700)  # the corner is clear of the text's band
     window.show()
 
     def corner() -> QColor:  # beside the column, low in the view: no glow there
@@ -3355,3 +3370,33 @@ async def test_a_themes_picture_fills_the_lifes_view_and_not_a_chat(make, qapp, 
     window.close()
     theme.set_custom({})
     theme.set_theme(qapp, "system")
+
+
+def test_the_text_and_the_header_get_more_shade_than_the_picture_around(qapp, tmp_path,
+                                                                        system_theme):
+    """Over a busy picture, text keeps its contrast: the theme's background lies thicker
+    behind the conversation's column and along the top, where the header is, fading out
+    so the sides show the picture as the dim leaves it."""
+    from kaden.frontends.desktop.widgets import COLUMN_WIDTH, Backdrop
+
+    solid_image(tmp_path / "white.png", "#ffffff", (400, 300))
+    (tmp_path / "white.json").write_text(json.dumps({
+        "base": "dark", "life_background": "white.png", "life_background_dim": 0.5}))
+    theme.set_custom(theme.read_themes(tmp_path))
+    theme.set_theme(qapp, "custom:white")
+    try:
+        backdrop = Backdrop()
+        backdrop.resize(1600, 900)
+        backdrop.set_life(True)
+        picture = backdrop.grab().toImage()
+
+        def light(x: int, y: int) -> int:
+            return picture.pixelColor(x, y).lightness()
+
+        side, middle, top = light(30, 600), light(800, 600), light(30, 5)
+        assert middle < side - 30  # behind the text: darker
+        assert top < side - 30  # behind the header: darker
+        assert light(800 - COLUMN_WIDTH // 2 - 200, 600) > middle  # fades out to the sides
+    finally:
+        theme.set_custom({})
+        theme.set_theme(qapp, "system")

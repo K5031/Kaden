@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 import uuid
 from collections import deque
 from collections.abc import AsyncIterator, Callable, Sequence
@@ -175,7 +176,7 @@ class ScriptedCore(Core):
             blocks.append(Text(step.text))
         blocks.extend(step.calls)
         stop = step.stop or (StopReason.TOOL_USE if step.calls else StopReason.END_TURN)
-        message = Message(uuid.uuid4().hex, Role.ASSISTANT, tuple(blocks), 0.0)
+        message = Message(uuid.uuid4().hex, Role.ASSISTANT, tuple(blocks), time.time())
         yield Completed(message, step.usage or Usage(100, 10), stop)
 
 

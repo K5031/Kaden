@@ -1400,7 +1400,7 @@ class MainWindow(QMainWindow):
             return
         self._leave_session()
         self._open()
-        controller = Controller(life.runtime, ConversationModel())
+        controller = Controller(life.runtime, ConversationModel(days=True))  # its days
         self._show(Viewing(None, life.runtime, controller,
                            asyncio.create_task(controller.run())))
         self._life_frame(True)

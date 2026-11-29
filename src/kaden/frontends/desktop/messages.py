@@ -48,6 +48,7 @@ from kaden.frontends.desktop import syntax, theme
 from kaden.frontends.desktop.viewmodel import (
     AssistantItem,
     ChecklistItem,
+    DayItem,
     NoticeItem,
     ToolItem,
     UserItem,
@@ -573,12 +574,19 @@ def _tick_while(timer: QTimer, running: bool) -> None:
         timer.stop()
 
 
-class ToolCard(QFrame):
-    """One row: the tool, what it works on, its state; details unfold below."""
+def clock(timestamp: float) -> str:
+    return time.strftime("%H:%M", time.localtime(timestamp))
 
-    def __init__(self, item: ToolItem, cancel: Callable[[str], None]) -> None:
+
+class ToolCard(QFrame):
+    """One row: the tool, what it works on, its state; details unfold below. `timed`: a
+    step that went well says when it happened, as in a life's view."""
+
+    def __init__(self, item: ToolItem, cancel: Callable[[str], None], *,
+                 timed: bool = False) -> None:
         super().__init__()
         self.item = item
+        self.timed = timed
         self.setObjectName("tool")
         self.ticking = QTimer(self, interval=1000)  # its seconds, while it runs
         self.ticking.timeout.connect(lambda: self.state.setText(self.item.state_label))
@@ -628,10 +636,12 @@ class ToolCard(QFrame):
         self.title.setText(item.summary)
         self.title.setToolTip(f"{item.name}: {item.detail}"
                               + (f" ({item.state_label}{duration})" if item.status else ""))
-        self.state.setText(item.state_label + duration)
-        self.state.setVisible(item.status is not ToolStatus.OK)
-        theme.mark(self.state, "tone", TOOL_TONES.get(item.status, "muted")
-                   if item.status is not None else "muted")
+        when = (clock(item.created_at) if self.timed and item.created_at is not None
+                and item.status is ToolStatus.OK else "")
+        self.state.setText(when or item.state_label + duration)
+        self.state.setVisible(item.status is not ToolStatus.OK or bool(when))
+        theme.mark(self.state, "tone", "muted" if when or item.status is None
+                   else TOOL_TONES.get(item.status, "muted"))
         self.cancel.setVisible(item.cancellable)
         _tick_while(self.ticking, item.running)
         self.progress.setText(item.progress)
@@ -680,9 +690,12 @@ class StepGroup(QFrame):
     """A run of steps, and the thinking between them, folded into one line: the step under
     way while it runs, then how many there were and what went wrong. Opens on a click."""
 
-    def __init__(self, cancel: Callable[[str], None]) -> None:
+    def __init__(self, cancel: Callable[[str], None], *, timed: bool = False) -> None:
+        """`timed`: once nothing runs or went wrong, it says when its last step was, the
+        one its title names."""
         super().__init__()
         self.setObjectName("steps")
+        self.timed = timed
         self.active: ToolItem | None = None
         self.ticking = QTimer(self, interval=1000)  # the running step's seconds
         self.ticking.timeout.connect(self._tick)
@@ -731,12 +744,14 @@ class StepGroup(QFrame):
     def refresh(self) -> None:
         steps = [w.item for w in self.members() if isinstance(w, ToolCard)]
         title, state, self.active = group_heading(steps)
+        when = (clock(steps[-1].created_at) if self.timed and not state and steps
+                and steps[-1].created_at is not None else "")  # the step the title names
         self.title.setText(title)
         self.title.setToolTip("\n".join(step.summary for step in steps))
-        self.state.setText(state)
-        tone = "muted" if self.active is not None else "error" if state else None
+        self.state.setText(state or when)
+        tone = "muted" if self.active is not None or when else "error" if state else None
         theme.mark(self.state, "tone", tone)
-        self.state.setVisible(bool(state))
+        self.state.setVisible(bool(state or when))
         self.cancel.setVisible(self.active is not None and self.active.cancellable)
         _tick_while(self.ticking, self.active is not None and self.active.running)
         pictures = tuple(p for step in steps for p in step.pictures)
@@ -760,6 +775,20 @@ class StepGroup(QFrame):
 
 
 NOTICE_LINKS = {"memory": "Open memory"}
+
+
+class DayLine(QLabel):
+    """Where a day begins in a life's view: its name, centred and quiet."""
+
+    def __init__(self, item: DayItem) -> None:
+        super().__init__(item.label)
+        self.item = item
+        self.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.setProperty("tone", "muted")
+        self.setProperty("role", "small")
+
+    def refresh(self) -> None:
+        self.setText(self.item.label)
 
 
 class NoticeLine(QLabel):

@@ -173,6 +173,7 @@ class ToolItem:
     content: str = ""
     duration_s: float | None = None
     running_since: float | None = None  # time.time() when it started to run
+    created_at: float | None = None  # when its message was committed
     pictures: tuple[Image, ...] = ()  # what the tool returned to be looked at
     # The tools' titles by name (ToolSpec.title): the model's, shared, so titles learned
     # later name the steps already shown.
@@ -235,6 +236,27 @@ class ToolItem:
 
 
 @dataclass(eq=False)
+class DayItem:
+    """Where a day begins in a life's view (ConversationModel(days=True))."""
+
+    day: datetime.date
+    label: str  # "Today", "Yesterday", the weekday within a week, else the date
+
+
+def day_label(day: datetime.date, today: datetime.date | None = None) -> str:
+    """A day as a divider names it."""
+    days = ((today or datetime.date.today()) - day).days
+    if days <= 0:
+        return "Today"
+    if days == 1:
+        return "Yesterday"
+    if days < 7:
+        return day.strftime("%A")
+    date = f"{day.day} {day.strftime('%B')}"
+    return date if day.year == (today or datetime.date.today()).year else f"{date} {day.year}"
+
+
+@dataclass(eq=False)
 class NoticeItem:
     text: str
     severity: str = "info"  # info | warning | error
@@ -249,7 +271,7 @@ class ChecklistItem:
     steps: tuple[PlanItem, ...]
 
 
-type Item = UserItem | AssistantItem | ToolItem | NoticeItem | ChecklistItem
+type Item = UserItem | AssistantItem | ToolItem | NoticeItem | ChecklistItem | DayItem
 type Segment = Item | list[Item]
 
 
@@ -258,12 +280,15 @@ def _in_steps(item: Item) -> bool:
         isinstance(item, AssistantItem) and not item.text and not item.refused)
 
 
-def step_segments(items: Sequence[Item]) -> list[Segment]:
+def step_segments(items: Sequence[Item], *, gap_s: float | None = None) -> list[Segment]:
     """Items as shown: each run of steps, with the thinking before and between them, as one
     group (a list); every other item on its own. Thinking after a run's last step stays out
-    until another step follows it, so a reply's thinking is never folded away."""
+    until another step follows it, so a reply's thinking is never folded away. `gap_s`: a
+    step that came more than that long after the one before begins a run of its own (a
+    life's next wake, which nothing the user sees divides from the last)."""
     segments: list[Segment] = []
     run: list[Item] = []
+    last_at: float | None = None
 
     def flush() -> None:
         last = max((i for i, item in enumerate(run) if isinstance(item, ToolItem)), default=-1)
@@ -274,6 +299,13 @@ def step_segments(items: Sequence[Item]) -> list[Segment]:
 
     for item in items:
         if _in_steps(item):
+            if isinstance(item, ToolItem) and gap_s is not None and item.created_at is not None:
+                steps = [i for i, each in enumerate(run) if isinstance(each, ToolItem)]
+                if steps and last_at is not None and item.created_at - last_at > gap_s:
+                    # The run so far ends at its last step; the thinking since is this one's.
+                    segments.append(run[: steps[-1] + 1])
+                    del run[: steps[-1] + 1]
+                last_at = item.created_at
             run.append(item)
         else:
             flush()
@@ -355,8 +387,17 @@ def _from_its_call(page: Sequence[Message], has_earlier: bool) -> Sequence[Messa
 
 
 class ConversationModel:
-    def __init__(self, on_change: Callable[[Change], None] = lambda change: None) -> None:
+    def __init__(self, on_change: Callable[[Change], None] = lambda change: None, *,
+                 days: bool = False) -> None:
+        """`days`: divided by day (DayItem), as a life's view is."""
         self.on_change = on_change
+        self.days = days
+        self._last_day: datetime.date | None = None  # of the newest divider shown
+        self._page_day: datetime.date | None = None  # within an earlier page being added
+        # The day of the message being rendered, when it is another than the divider's
+        # before it: its divider comes with the first item it shows, so none stands over a
+        # message that shows nothing (a hidden notice).
+        self._due_day: datetime.date | None = None
         self.items: list[Item] = []
         self.prompts: dict[str, Prompt] = {}  # what waits on the person, by id
         self.plan_mode = False  # the agent only looks around until its plan is approved
@@ -438,6 +479,7 @@ class ConversationModel:
         self._stream.clear()
         self._queued.clear()
         self._seen.clear()
+        self._last_day = self._due_day = None
         self.last_seq = snapshot.seq
         self.state = snapshot.state
         # Opened while it thinks: counted from now, since when it began is not known.
@@ -475,12 +517,18 @@ class ConversationModel:
         """Add an earlier history page above what is shown."""
         self.has_earlier = len(page) >= page_size
         page = _from_its_call(page, self.has_earlier)
-        self._insert_at = 0
+        self._insert_at, self._page_day = 0, None
+        due, self._due_day = self._due_day, None  # the shown part's, kept for it
         try:
             for message in page:
                 self._render(message)
+            following = self._insert_at
         finally:
-            self._insert_at = None
+            self._insert_at, self._due_day = None, due
+        if (following < len(self.items) and isinstance(day := self.items[following], DayItem)
+                and day.day == self._page_day):  # the page ends on the shown part's first day
+            del self.items[following]
+            self.on_change(Removed(day))
         if page:
             self._oldest_id = page[0].id
         self.on_change(StatusChanged())
@@ -610,6 +658,13 @@ class ConversationModel:
     # ── internals ─────────────────────────────────────────────────────────
 
     def _add[I: Item](self, item: I) -> I:
+        if self._due_day is not None and not isinstance(item, DayItem):
+            day, self._due_day = self._due_day, None
+            self._add(DayItem(day, day_label(day)))
+            if self._insert_at is None:
+                self._last_day = day
+            else:
+                self._page_day = day
         index = self._next
         if self._insert_at is not None:
             self._insert_at += 1
@@ -779,6 +834,13 @@ class ConversationModel:
         if (queued := self._queued.pop(message.id, None)) is not None:
             self._seen.add(message.id)
             queued.queued = False
+            day = datetime.date.fromtimestamp(message.created_at)
+            if self.days and day != self._last_day:  # shown before it was sent: its divider
+                index = self.items.index(queued)
+                divider = DayItem(day, day_label(day))
+                self.items.insert(index, divider)
+                self.on_change(Inserted(index, divider))
+                self._last_day = day
             self.on_change(Updated(queued))
             return
         if message.role is Role.ASSISTANT:
@@ -792,6 +854,8 @@ class ConversationModel:
     def _render(self, message: Message) -> AssistantItem | None:
         """Add a message's items; returns its last assistant text item, if any."""
         self._seen.add(message.id)
+        if self.days:
+            self._divide(datetime.date.fromtimestamp(message.created_at))
         if message.role is Role.USER:
             text = "".join(b.text for b in message.blocks if isinstance(b, TextBlock))
             attached = tuple(b for b in message.blocks
@@ -830,6 +894,8 @@ class ConversationModel:
                 case ToolCall() as call:
                     if self._shows(call) and call.id not in self._tools:
                         self._add_tool(call)
+                    if (step := self._tools.get(call.id)) is not None:
+                        step.created_at = message.created_at
                     current = None
                 case ToolResult() as result:
                     self._finish(result, None)
@@ -838,9 +904,17 @@ class ConversationModel:
                     call, result = provider_step(use)
                     if call.id not in self._tools:
                         self._add_tool(call)
+                    self._tools[call.id].created_at = message.created_at
                     self._finish(result, None)
                     current = None
         return last
+
+    def _divide(self, day: datetime.date) -> None:
+        """A divider is due before a message on another day than the one before it: the
+        shown part's newest, or within an earlier page being added above it. _add puts it
+        in with the message's first item."""
+        before = self._page_day if self._insert_at is not None else self._last_day
+        self._due_day = day if day != before else None
 
     def _finish(self, result: ToolResult | OperationResult, duration: float | None) -> None:
         if result.call_id in self._cards:

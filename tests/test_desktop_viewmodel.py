@@ -1015,3 +1015,131 @@ def test_a_reply_knows_when_its_thinking_began():
     model.apply(ReasoningDelta("Looking"))
     [item] = [i for i in model.items if isinstance(i, AssistantItem)]
     assert item.thinking_since is not None and before <= item.thinking_since <= time.monotonic()
+
+
+def _day(days_ago: int, hour: int = 9) -> float:
+    import datetime
+
+    when = datetime.datetime.now().replace(hour=hour, minute=31, second=0, microsecond=0)
+    return (when - datetime.timedelta(days=days_ago)).timestamp()
+
+
+def test_a_lifes_view_is_divided_by_day_and_its_steps_say_when():
+    from kaden.frontends.desktop.viewmodel import DayItem, ToolItem
+
+    find = ToolCall("c1", "BiliMessage", {"to": "1", "text": "hi"})
+    history = [
+        Message("u1", Role.USER, (Text("good night"),), _day(2, 23)),
+        Message("a1", Role.ASSISTANT, (find,), _day(1)),
+        Message("t1", Role.TOOL, (ToolResult("c1", ToolStatus.OK, "Sent."),), _day(1)),
+        Message("u2", Role.USER, (Text("morning!"),), _day(0, 8)),
+        Message("a2", Role.ASSISTANT, (Text("Morning."),), _day(0, 8))]
+    model = ConversationModel(days=True)
+    model.load(_snapshot(), history)
+    kinds = [type(i).__name__ for i in model.items]
+    assert kinds == ["DayItem", "UserItem", "DayItem", "ToolItem", "DayItem", "UserItem",
+                     "AssistantItem"]
+    assert [d.label for d in of(model, DayItem)][1:] == ["Yesterday", "Today"]
+    [step] = of(model, ToolItem)
+    assert step.created_at == _day(1)
+    chat = ConversationModel()  # a work chat: one sitting
+    chat.load(_snapshot(), history)
+    assert not of(chat, DayItem)
+
+
+def test_an_earlier_page_of_the_same_day_adds_no_second_divider():
+    from kaden.frontends.desktop.viewmodel import DayItem
+
+    older = [Message("u1", Role.USER, (Text("one"),), _day(1, 9)),
+             Message("a1", Role.ASSISTANT, (Text("two"),), _day(1, 10))]
+    newer = [Message("u2", Role.USER, (Text("three"),), _day(1, 11)),
+             Message("a2", Role.ASSISTANT, (Text("four"),), _day(0, 9))]
+    model = ConversationModel(days=True)
+    model.load(_snapshot(), newer, page=2)
+    model.prepend(older, page_size=2)
+    kinds = [type(i).__name__ for i in model.items]
+    assert kinds == ["DayItem", "UserItem", "AssistantItem", "UserItem", "DayItem",
+                     "AssistantItem"]
+    assert [d.label for d in of(model, DayItem)] == ["Yesterday", "Today"]
+
+
+def test_a_live_message_on_a_new_day_gets_its_divider():
+    from kaden.api import MessageCommitted
+    from kaden.frontends.desktop.viewmodel import DayItem
+
+    model = ConversationModel(days=True)
+    model.load(_snapshot(), [Message("u1", Role.USER, (Text("late"),), _day(1, 23))])
+    model.apply(MessageCommitted(Message("a1", Role.ASSISTANT, (Text("Morning."),),
+                                         _day(0, 7)), None))
+    assert [d.label for d in of(model, DayItem)] == ["Yesterday", "Today"]
+
+
+def test_in_a_lifes_view_steps_hours_apart_are_lines_of_their_own():
+    """Its wakes are not divided by a notice the user sees: a step long after the one before
+    began another turn, and is its own line; steps a turn takes, close together, fold."""
+    from kaden.frontends.desktop.viewmodel import ToolItem, step_segments
+
+    def step(n: int, at: float) -> ToolItem:
+        item = ToolItem(f"c{n}", "BiliMessage", status=ToolStatus.OK)
+        item.created_at = at
+        return item
+
+    morning, evening = step(1, _day(0, 9)), step(2, _day(0, 19))
+    same_turn = step(3, _day(0, 19) + 20)
+    items = [morning, evening, same_turn]
+    assert step_segments(items) == [items]  # a work chat: one run, as before
+    assert step_segments(items, gap_s=600) == [[morning], [evening, same_turn]]
+
+
+def test_a_divider_stands_only_over_something_shown():
+    """A hidden notice (a life's wake, a watch firing) shows nothing: no divider for it."""
+    from kaden.api import Author
+    from kaden.frontends.desktop.viewmodel import DayItem
+
+    hidden = Message("n1", Role.USER, (Text("A step in your plan is due."),), _day(2),
+                     Author.KADEN, hidden=True)
+    model = ConversationModel(days=True)
+    model.load(_snapshot(), [hidden])
+    assert model.items == []  # the view's empty state, not a lone divider
+    model.load(_snapshot(), [hidden, Message("u1", Role.USER, (Text("hi"),), _day(1))])
+    assert [d.label for d in of(model, DayItem)] == ["Yesterday"]
+
+
+def test_a_message_sent_while_it_works_gets_its_days_divider():
+    from kaden.api import MessageCommitted, MessageQueued
+    from kaden.frontends.desktop.viewmodel import DayItem
+
+    model = ConversationModel(days=True)
+    model.load(_snapshot(), [Message("u1", Role.USER, (Text("late"),), _day(1, 23))])
+    model.apply(MessageQueued("q1", "morning!"))
+    model.apply(MessageCommitted(Message("q1", Role.USER, (Text("morning!"),), _day(0, 7))))
+    kinds = [type(i).__name__ for i in model.items]
+    assert kinds == ["DayItem", "UserItem", "DayItem", "UserItem"]
+    assert [d.label for d in of(model, DayItem)] == ["Yesterday", "Today"]
+
+
+def test_a_step_the_provider_ran_has_its_time_too():
+    from kaden.api import ServerToolUse
+    from kaden.frontends.desktop.viewmodel import ToolItem
+
+    use = ServerToolUse("s1", "web_search", {"query": "foxes"}, "Searched the web for foxes")
+    model = ConversationModel(days=True)
+    model.load(_snapshot(), [Message("a1", Role.ASSISTANT, (use,), _day(0, 8))])
+    [step] = of(model, ToolItem)
+    assert step.created_at == _day(0, 8)
+
+
+def test_a_later_wakes_thinking_stays_with_its_step():
+    from kaden.frontends.desktop.viewmodel import AssistantItem, ToolItem, step_segments
+
+    def step(n: int, at: float) -> ToolItem:
+        item = ToolItem(f"c{n}", "BiliMessage", status=ToolStatus.OK)
+        item.created_at = at
+        return item
+
+    think1, think2 = AssistantItem(reasoning="a"), AssistantItem(reasoning="b")
+    first, second = step(1, _day(0, 9)), step(2, _day(0, 19))
+    assert step_segments([think1, first, think2, second], gap_s=600) == [
+        [think1, first], [think2, second]]
+    said = UserItem("hello")  # a message between: the run begins again, nothing to split
+    assert step_segments([first, said, second], gap_s=600) == [[first], said, [second]]
