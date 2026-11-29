@@ -515,6 +515,27 @@ async def test_maintenance_options_apply_only_to_maintenance(
     assert anthropic.stub.bodies[-1].get("thinking") == sent
 
 
+@pytest.mark.parametrize("model, sent", [
+    ("claude-haiku-5-5", {"type": "disabled"}),  # takes it as it is
+    ("claude-sonnet-5-5", {"type": "between_tools"}),  # turns thinking off this way only
+    ("claude-opus-5-5", {"type": "between_tools"}),
+    ("claude-fable-5-2", {"type": "between_tools"}),
+    ("claude-mythos-1", {"type": "between_tools"}),
+    ("claude-sonnet-5-5-20261001", {"type": "between_tools"}),  # a dated id
+    ("claude-sonnet-5", {"type": "disabled"}),  # Sonnet 5 takes "disabled"
+])
+async def test_thinking_off_is_sent_as_each_model_takes_it(model: str, sent: dict) -> None:
+    """The configuration says thinking off for maintenance (as config.toml's default
+    does); a model that refuses "disabled" gets its own way of saying it, so maintenance
+    on it works (Continuous running everything on Sonnet 5.5)."""
+    anthropic = AnthropicDriver(maintenance_options={"thinking": {"type": "disabled"}})
+    anthropic.queue_text()
+    await collect(anthropic.core, InferenceRequest(model, "", [user("hi")], [],
+                                                   max_output_tokens=256, maintenance=True))
+    await anthropic.core.aclose()
+    assert anthropic.stub.bodies[-1].get("thinking") == sent
+
+
 @pytest.mark.parametrize("options, maintenance, sent", [
     # A conversation resends everything said so far with each request: cached, the
     # earlier part is read at a fraction of the price.

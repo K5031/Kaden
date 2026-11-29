@@ -71,6 +71,10 @@ _THINKING = ("thinking", "redacted_thinking")
 # whole thought, then the answer arrives at once. Kaden asks for a summary of both.
 _ALWAYS_THINKS = re.compile(r"claude-(?:(?:opus|sonnet|haiku)-5|fable|mythos)\b")
 SHOWN_THINKING = {"type": "adaptive", "display": "summarized"}
+# Models that refuse {"type": "disabled"} and turn thinking off with "between_tools" (no
+# thinking before the answer; updates between tool calls come back as thinking blocks).
+_THINKING_OFF_BETWEEN_TOOLS = re.compile(r"claude-(?:opus-5-5|sonnet-5-5|fable|mythos)\b")
+_THINKING_OFF = {"type": "disabled"}
 _INVALID_ID_CHARS = re.compile(r"[^a-zA-Z0-9_-]")  # ids from other providers may break the API
 _TRANSIENT_ERROR_TYPES = {"rate_limit_error", "overloaded_error", "api_error", "timeout_error"}
 _STOP_REASONS = {
@@ -130,6 +134,14 @@ _PRICES = {
         ("claude-haiku-4-5-20251001", 1.0, 5.0, None),
     )
 }
+
+
+def _thinking_as_taken(model: str, body: dict[str, Any]) -> dict[str, Any]:
+    """The options with thinking off said as `model` takes it, in any request: upkeep's
+    (maintenance_options), or a turn's if the user's options say so."""
+    if body.get("thinking") == _THINKING_OFF and _THINKING_OFF_BETWEEN_TOOLS.match(model):
+        return {**body, "thinking": {"type": "between_tools"}}
+    return body
 
 
 def _thinking_shown(model: str, body: dict[str, Any]) -> dict[str, Any]:
@@ -254,7 +266,9 @@ class AnthropicCore(Core):
         if request.maintenance:  # the conversations' cache setting is not for one-off requests
             options = ({k: v for k, v in options.items() if k != "cache_control"}
                        | self._maintenance_options)
-        extra_body = _cached(_thinking_shown(request.model, options), request)
+        extra_body = _cached(_thinking_shown(request.model,
+                                             _thinking_as_taken(request.model, options)),
+                             request)
         paused: list[JSON] = []  # what the turn had when the API paused it, sent back
 
         def params() -> tuple[dict[str, Any], list[JSON], str]:

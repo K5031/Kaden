@@ -280,8 +280,9 @@ To switch it off for those only, leaving the same model thinking when it works:
 maintenance_options = { thinking = { type = "disabled" } }
 ```
 
-Haiku 5.5, Sonnet 5 and Opus 5 accept this. Opus 5.5, Sonnet 5.5 and Fable cannot switch
-thinking off and refuse the request, so use it only with a maintenance model that can.
+Haiku 5.5, Sonnet 5 and Opus 5 take it as it is. Opus 5.5, Sonnet 5.5, Fable and Mythos turn
+thinking off another way, which Kaden sends for them (`between_tools`: no thinking before
+the answer), so the setting works whichever model does the upkeep.
 
 With Claude, Kaden asks Anthropic to cache each conversation, so every request after the
 first pays about a tenth or less for what was already sent. The cache lasts five minutes
