@@ -48,10 +48,10 @@ its own time).
 ## Alternatives considered
 
 - **Watches as a panel the runtime declares.** No new contract, but panels are the Tools
-  modules' (read-only, by module), and a stop button would wait on the
-  [panel buttons](../proposed/2026-11-29-panel-buttons.md) design, which exists for module
-  tools whose effects need the permission system. Stopping a watch needs none: it only
-  takes something away.
+  modules' (read-only, by module), and buttons on them were declined
+  ([panel buttons](../rejected/2026-11-29-panel-buttons.md)): they would change the
+  agent's tools behind its back. Stopping a watch tells the agent, and needs no
+  permission, since it only takes something away.
 - **Back to the plan.** Ask the agent to keep a due step for each watch, so the plan
   shows its routine. It overrides how the agent chose to wake, and a watch on a feed has
   no time to show.

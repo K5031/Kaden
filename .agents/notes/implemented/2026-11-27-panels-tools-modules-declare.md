@@ -1,6 +1,6 @@
 # Agent Note: Panels a Tools module declares
 
-Status: implemented — a Tools module describes panels as plain data, the runtime carries them as events and in the snapshot, and a frontend draws them; read-only, buttons proposed apart
+Status: implemented — a Tools module describes panels as plain data, the runtime carries them as events and in the snapshot, and a frontend draws them; read-only (buttons declined)
 
 ## Problem
 
@@ -44,8 +44,8 @@ know no tool by name, so a module had no way to show anything of its own.
   reading, again after a follow, a login, a log out or a login Bilibili stopped taking,
   and every ten minutes (`FOLLOWS_S`); none without a login. A read that fails, an answer
   that is not JSON included, leaves the last one shown.
-- Read-only. Buttons that run the module's own tools need the permission design kept in
-  [panel buttons](../proposed/2026-11-29-panel-buttons.md).
+- Read-only. Buttons that run the module's own tools were declined: they would act on
+  the agent's tools behind its back ([panel buttons](../rejected/2026-11-29-panel-buttons.md)).
 
 ## Alternatives considered
 
