@@ -3724,6 +3724,71 @@ async def test_its_made_pane_shows_what_it_made(make, qapp, tmp_path, monkeypatc
     window.close()
 
 
+async def test_its_waking_line_waits_then_breathes_in_the_middle_of_the_view(make, qapp,
+                                                                            monkeypatch):
+    """A quick start shows no line at all: it comes after a moment, fading in, then
+    slowly fades out and in again, at the centre of the whole view rather than of the
+    room between the header and the message box's row."""
+    from kaden.frontends.desktop.widgets import Waking
+
+    monkeypatch.setattr(Waking, "DELAY_MS", 100)
+    monkeypatch.setattr(Waking, "BREATH_MS", 300)
+    h: Harness = await make()
+    await h.start()
+    them: Harness = await make()
+    await them.start()
+    life = FakeLife(them.runtime)
+    awake = asyncio.Event()
+
+    async def slow_start() -> None:
+        life.started += 1
+        await awake.wait()
+
+    life.start = slow_start  # type: ignore[method-assign]
+    controller = Controller(h.runtime, ConversationModel())
+    window = MainWindow(h.runtime, controller, life=life)
+    asyncio.create_task(controller.run())
+    window.resize(1200, 800)
+    window.continuous_switch.setChecked(True)
+    window.show()
+    waking = window.waking
+    assert waking.opacity == 0  # not yet
+
+    def opacity() -> float:  # its timers are Qt's
+        qapp.processEvents()
+        return waking.opacity
+
+    await eventually(lambda: opacity() > 0.9)
+    await eventually(lambda: opacity() < 0.6)  # and out again
+    await eventually(lambda: opacity() > 0.9)
+    area = window.main_area
+    assert waking.line.isVisible() and waking.line.geometry() == area.rect()
+    assert waking.line.alignment() & Qt.AlignmentFlag.AlignCenter
+    awake.set()
+    await eventually(lambda: window.showing_life)
+    assert not waking.line.isVisible() and opacity() == 0  # gone from over its view
+    window.close()
+
+
+def test_its_waking_line_rests_at_both_ends_of_a_breath(qapp):
+    """A breath slows into its dimmest point as into its brightest, rather than turning
+    there at speed."""
+    from PySide6.QtWidgets import QWidget
+
+    from kaden.frontends.desktop.widgets import Waking
+
+    waking = Waking("Waking up…", QWidget())
+
+    def at(ms: int) -> float:
+        waking._fade.setCurrentTime(Waking.FADE_IN_MS + ms)
+        return waking._shown.opacity()
+
+    dim, bright = Waking.BREATH_MS // 2, Waking.BREATH_MS
+    assert abs(at(dim) - Waking.LOW) < 0.01 and abs(at(bright - 1) - 1) < 0.01
+    assert abs(at(dim + 60) - at(dim)) < 0.02
+    assert abs(at(dim - 60) - at(dim)) < 0.02
+
+
 async def test_made_while_it_wakes_waits_for_it(make, qapp, tmp_path):
     """Opened before its process is up, the panel shows once it is, read then."""
     h: Harness = await make()

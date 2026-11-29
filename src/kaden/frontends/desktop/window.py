@@ -136,6 +136,7 @@ from kaden.frontends.desktop.widgets import (
     Backdrop,
     ElidedLabel,
     Switch,
+    Waking,
     local_files,
     text_label,
 )
@@ -640,8 +641,7 @@ class MainWindow(QMainWindow):
         beside.addWidget(self.panels_pane)
         column.addLayout(beside, 1)
         # Where the life's conversation comes while its process starts.
-        self.waking = text_label("Waking up…", selectable=False, tone="muted")
-        self.waking.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.waking = Waking("Waking up…", self.main_area)
         self.waking.hide()
         column.addWidget(self.waking, 1)
         column.addLayout(bottom_row)

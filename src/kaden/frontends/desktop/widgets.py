@@ -10,7 +10,19 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import QEvent, QMimeData, QPoint, QPointF, QRectF, QSize, Qt, QTimer
+from PySide6.QtCore import (
+    QEasingCurve,
+    QEvent,
+    QMimeData,
+    QPoint,
+    QPointF,
+    QRectF,
+    QSequentialAnimationGroup,
+    QSize,
+    Qt,
+    QTimer,
+    QVariantAnimation,
+)
 from PySide6.QtGui import (
     QBrush,
     QColor,
@@ -23,6 +35,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import (
     QCheckBox,
+    QGraphicsOpacityEffect,
     QLabel,
     QPushButton,
     QSizePolicy,
@@ -335,6 +348,66 @@ class Detail(QWidget):
 
     def refresh(self) -> None:
         pass  # its text does not change
+
+
+class Waking(QWidget):
+    """Room held while Ambient's process starts. Its text lies over the whole of `view`, at
+    its centre (this room is where the conversation will be, off-centre). The text comes
+    only after DELAY_MS, so a quick start shows none: it fades in, then breathes, slowly
+    fading out and in again."""
+
+    DELAY_MS = 300
+    FADE_IN_MS = 600
+    BREATH_MS = 2400  # once out and back in
+    LOW = 0.35  # of its full opacity, at the end of a breath out
+
+    def __init__(self, text: str, view: QWidget) -> None:
+        super().__init__()
+        self.view = view
+        self.line = QLabel(text, view)
+        self.line.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.line.setProperty("tone", "muted")
+        self.line.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self._shown = QGraphicsOpacityEffect(self.line, opacity=0.0)
+        self.line.setGraphicsEffect(self._shown)
+        self.line.hide()
+        view.installEventFilter(self)
+        self._delay = QTimer(self, singleShot=True, interval=self.DELAY_MS)
+        # Fading in, then breathing out and in for good, each easing at both ends.
+        self._fade = QSequentialAnimationGroup(self)
+        breath = QSequentialAnimationGroup(loopCount=-1)
+        for group, start, end, ms in ((self._fade, 0.0, 1.0, self.FADE_IN_MS),
+                                      (breath, 1.0, self.LOW, self.BREATH_MS // 2),
+                                      (breath, self.LOW, 1.0, self.BREATH_MS // 2)):
+            animation = QVariantAnimation(startValue=start, endValue=end, duration=ms,
+                                          easingCurve=QEasingCurve.Type.InOutSine)
+            animation.valueChanged.connect(self._shown.setOpacity)
+            group.addAnimation(animation)
+        self._fade.addAnimation(breath)
+        self._delay.timeout.connect(self._fade.start)
+
+    @property
+    def opacity(self) -> float:
+        return self._shown.opacity() if self.line.isVisible() else 0.0
+
+    def eventFilter(self, watched: Any, event: QEvent) -> bool:
+        if watched is self.view and event.type() == QEvent.Type.Resize:
+            self.line.setGeometry(self.view.rect())
+        return False
+
+    def showEvent(self, event: Any) -> None:
+        super().showEvent(event)
+        self._shown.setOpacity(0.0)
+        self.line.setGeometry(self.view.rect())
+        self.line.show()
+        self.line.raise_()
+        self._delay.start()
+
+    def hideEvent(self, event: Any) -> None:
+        super().hideEvent(event)
+        self._delay.stop()
+        self._fade.stop()
+        self.line.hide()
 
 
 class Spinner(QWidget):
