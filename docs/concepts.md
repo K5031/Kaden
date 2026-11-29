@@ -64,7 +64,8 @@ closed it.
   they rest until something wakes them: you writing to them, something they watch
   happening (a channel they follow posting, a Bilibili message), their own background
   work finishing, or a time they chose themselves (up to a day ahead). Kaden never wakes
-  them just because time passed.
+  them just because time passed. A time in their plan that came while Kaden was closed
+  wakes them once when Kaden starts again; a rest they chose ends when Kaden closes.
 - **They don't wait long on you.** A permission or a question they put to you closes by
   itself after 3 minutes without an answer, and they go on without it.
 - **They hand work to subagents,** as your chats do (see [Sub-sessions](#sub-sessions)):

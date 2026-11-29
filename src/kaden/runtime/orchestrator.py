@@ -574,6 +574,9 @@ class Runtime:
         self._duty_wake_at: float | None = None
         self._duty_cause: str | None = None  # why the next cycle was requested by itself
         self._rest_until: float | None = None  # a life rests until then (Rest), this turn
+        # A life Kaden started again: when it last answered, until its next turn. A step
+        # due after then fell due while Kaden was closed, and has not woken it.
+        self._closed_since: float | None = None
         # When the last cycle of the open conversation ended: a life rested since. None:
         # not since it was opened.
         self._turn_ended: float | None = None
@@ -728,8 +731,7 @@ class Runtime:
         self._wake_set, self._immediate_wake, self._unseen = None, False, False
         self._rest_until = self._turn_ended = None
         self._cancel_duty()
-        if resumed:
-            await self._repair()
+        self._closed_since = await self._repair() if resumed else None
         self._log.decision("start", conversation=conversation.id, resumed=resumed,
                            seed_from=conversation.seed_from, model=model)
         self._set_base(AgentState.IDLE)
@@ -1548,9 +1550,13 @@ class Runtime:
             taken = True
         return taken
 
-    async def _repair(self) -> None:
+    async def _repair(self) -> float | None:
+        """Answers what the process left in flight when it ended. Returns when the agent
+        last answered (its newest message), not counting these answers."""
         assert self._conversation is not None
         history = await self._memory.history(self._conversation.id)
+        answered_at = max((m.created_at for m in history if m.role is Role.ASSISTANT),
+                          default=None)
         answered, backgrounded, completed = set(), [], set()
         calls: list[ToolCall] = []
         for m in history:
@@ -1579,6 +1585,7 @@ class Runtime:
         if missing or orphans:
             self._log.decision("resume_repair", interrupted_calls=missing,
                                interrupted_operations=orphans)
+        return answered_at
 
     # ── Transcript writes ────────────────────────────────────────────────
 
@@ -1735,6 +1742,7 @@ class Runtime:
         self._set_phase(AgentState.THINKING)
         self._sent_back = False
         self._rest_until = None  # whatever woke it ends the rest
+        self._closed_since = None  # this turn has the plan in view
         await self._append()  # drain any backlog first
         await self._flush_results()
         await self._deliver_inbox()
@@ -1863,7 +1871,8 @@ class Runtime:
             self._log.decision("duty_held", reason="the day's amount is spent")
             self._wake_in(max(0.0, next_day() - time.time()), duties.NEW_DAY)
             return
-        wake = duties.next_wake(duty, self._conversation.plan, rest_until=self._rest_until)
+        wake = duties.next_wake(duty, self._conversation.plan, rest_until=self._rest_until,
+                                closed_since=self._closed_since)
         if wake is None:  # it chose no time: asleep until something wakes it
             self._log.decision("duty_asleep")
             return

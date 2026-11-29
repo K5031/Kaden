@@ -49,7 +49,9 @@ are in its settings (the gear). While its process starts, the view says so.
 - **Asleep until something wakes it.** After a turn it rests until the user writes,
   something it watches happens, its own background work finishes, or a time it chose
   comes: `Rest` until a time or for some minutes, or a step of its plan with a due time,
-  at most a day ahead. Kaden does not wake it because time passed. Its prompt states what
+  at most a day ahead. Kaden does not wake it because time passed. A step that fell due
+  while Kaden was closed wakes it once at start ([wakes Kaden was closed
+  for](2026-11-29-wakes-kaden-was-closed-for.md)). Its prompt states what
   wakes it as a fact. Woken at a time it chose, it is told how long it rested and the time
   ("1 minute passed; it is 22:15.").
 - **The first piece of its work to finish wakes it,** not the whole batch: a watcher is

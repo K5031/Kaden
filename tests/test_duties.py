@@ -21,10 +21,13 @@ from kaden.api import (
     DutyKind,
     DutyScheduled,
     Failure,
+    Message,
     PlanItem,
     PlanStatus,
+    Role,
     RuntimeStateError,
     Text,
+    ToolCall,
     ToolResult,
     ToolStatus,
 )
@@ -525,6 +528,84 @@ async def test_a_restart_keeps_the_time_a_life_chose(make):
     await again.start(conversation)
     wake_at = again.runtime.snapshot().duty_wake_at
     assert wake_at is not None and abs(wake_at - later) < 2
+
+
+def test_a_step_that_fell_due_while_kaden_was_closed_wakes_a_life():
+    """Only steps due after its last message (`closed_since`) and not ahead: one due
+    before then has had its wake. Several give one wake, at its shortest wait."""
+    life = Duty("You are Mira.", DutyKind.LIFE, min_interval_s=60, max_interval_s=86_400)
+    now, last = 1_000_000.0, 1_000_000.0 - 9 * 3600
+    morning = PlanItem("Morning walk", PlanStatus.TODO, now - 2 * 3600)
+    evening = PlanItem("Evening note", PlanStatus.TODO, now + 8 * 3600)
+    assert duties.next_wake(life, [morning, evening], now, closed_since=last) == (
+        60, duties.DUE)
+    assert duties.next_wake(life, [morning, evening], now) == (8 * 3600, duties.DUE)
+    older = PlanItem("Yesterday's walk", PlanStatus.TODO, last - 3600)
+    assert duties.next_wake(life, [older, evening], now, closed_since=last) == (
+        8 * 3600, duties.DUE)
+    done = PlanItem("Morning walk", PlanStatus.DONE, now - 2 * 3600)
+    assert duties.next_wake(life, [done], now, closed_since=last) is None
+    second = PlanItem("Second walk", PlanStatus.TODO, now - 3600)
+    assert duties.next_wake(life, [morning, second], now, closed_since=last) == (
+        60, duties.DUE)
+
+
+async def restarted(make: Any, plan: dict[str, float], *, gap_s: float) -> Harness:
+    """A life given steps due these seconds from when its first turn ended, closed, and
+    started again after `gap_s`."""
+    h = await duty_harness(make, [Step(text="Hello.")])
+    await h.runtime.set_duty(Duty(LIFE.instruction, DutyKind.LIFE, min_interval_s=0.05,
+                                  max_interval_s=3600))
+    await idle(h, 1)
+    now = time.time()
+    await h.runtime.set_plan([PlanItem(text, due=now + s) for text, s in plan.items()])
+    conversation = h.conversation.id
+    await h.close()
+    await asyncio.sleep(gap_s)
+    again: Harness = await make(core=ScriptedCore([Step(text="Good morning!")]),
+                                store=h.store, budget=LIMIT)
+    await again.start(conversation)
+    return again
+
+
+async def test_a_step_due_while_kaden_was_closed_wakes_a_life_at_start(make):
+    again = await restarted(make, {"Morning walk": 0.2, "Second walk": 0.25,
+                                   "Evening note": 1800}, gap_s=0.4)
+    await idle(again, 1)
+    assert wakes(again) == ["duty: a plan item is due"]  # one wake for both
+    assert "A step in your plan is due." in notices(again.core.requests[0])[-1]
+    wake_at = again.runtime.snapshot().duty_wake_at  # then the evening's, as before
+    assert wake_at is not None and wake_at - time.time() > 1700
+
+
+async def test_what_a_start_answers_for_a_crash_does_not_hide_a_missed_step(make):
+    """The answers for calls a crash left in flight are written at start: a step due
+    before them still wakes the life at the next start."""
+    life = Duty(LIFE.instruction, DutyKind.LIFE, min_interval_s=30, max_interval_s=3600)
+    h = await duty_harness(make, [Step(text="")])
+    await h.runtime.set_duty(life)
+    await idle(h, 1)
+    conversation = h.conversation.id
+    await h.close()
+    await h.memory.append(conversation, [Message("m", Role.ASSISTANT, (
+        ToolCall("c1", "Bash", {"command": "sleep 99"}),), time.time())])
+    await h.memory.save_duty(conversation, life, (PlanItem("Morning walk",
+                                                          due=time.time() + 0.1),))
+    await asyncio.sleep(0.2)
+    for _ in range(2):  # the first start answers the call; closed before it wakes
+        again: Harness = await make(core=ScriptedCore([Step(text="")]), store=h.store,
+                                    budget=LIMIT)
+        await again.start(conversation)
+        wake_at = again.runtime.snapshot().duty_wake_at
+        assert wake_at is not None and wake_at - time.time() < 31
+        await again.close()
+
+
+async def test_a_step_due_before_its_last_message_does_not_wake_it_at_start(make):
+    """It had its wake, or was in view in the turn it fell due in."""
+    again = await restarted(make, {"Yesterday's walk": -60}, gap_s=0)
+    await asyncio.sleep(0.3)
+    assert again.core.requests == [] and again.runtime.snapshot().duty_wake_at is None
 
 
 async def test_a_life_stops_at_the_days_amount_and_still_answers_the_user(make):

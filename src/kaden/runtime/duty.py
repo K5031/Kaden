@@ -162,13 +162,18 @@ def parse_plan(items: Sequence[dict[str, Any]], now: float) -> list[PlanItem]:
 
 
 def next_wake(duty: Duty, plan: Sequence[PlanItem], now: float | None = None, *,
-              rest_until: float | None = None) -> tuple[float, str] | None:
+              rest_until: float | None = None,
+              closed_since: float | None = None) -> tuple[float, str] | None:
     """(seconds from now, cause): a life is not woken by time of Kaden's, only at a time
     it chose, a due step or `rest_until` (Rest), whichever comes first, at the earliest
-    after its shortest wait; None when it chose none."""
+    after its shortest wait; None when it chose none. `closed_since`: its last message,
+    when Kaden started it again and it has not turned since."""
     now = time.time() if now is None else now
     due = [i.due for i in plan if i.due is not None and i.status in OPEN]
-    # A step past its time has woken it already: only times still ahead wake it.
+    # A step past its time has woken it already, unless it fell due while Kaden was
+    # closed: after its last message.
+    if closed_since is not None and any(closed_since < d <= now for d in due):
+        return duty.min_interval_s, DUE
     times = [(d, DUE) for d in due if d > now] + (
         [(rest_until, CHECK_IN)] if rest_until is not None else [])
     if not times:

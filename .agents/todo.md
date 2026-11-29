@@ -22,7 +22,12 @@ Nothing open.
   doing things on its own more often, rather than mostly waiting. Mind what was declined
   under "Following more kinds of things" (quotas on its messages, forced topic switches,
   drives and injected memories), and look first at why it stays quiet today (its prompt,
-  its pace, what wakes it, its daily amount).
+  its pace, what wakes it, its daily amount). Diagnosed 2026-11-29: a step that fell due
+  while Kaden was closed was lost (fixed: [wakes Kaden was closed
+  for](notes/implemented/2026-11-29-wakes-kaden-was-closed-for.md)). Open: it chose a
+  routine of two messages a day itself (its memory note "reach out to K5", "about once or
+  twice a day") and gives each wake about ten seconds; whether and how to change that
+  without overriding its judgment is a question of philosophy, left for later.
 - **Following more kinds of things, the rest** (2026-11-24), for Continuous. Web pages,
   feeds and repositories have a proposed note; Spectator covers the screen. Plain facts
   about the world (time, weather) may come with a wake; what the user is doing does not,
