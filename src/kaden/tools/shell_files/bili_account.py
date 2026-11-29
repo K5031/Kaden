@@ -433,7 +433,7 @@ class Account:
         rows = tuple(PanelRow(c.get("uname") or str(c.get("mid")), c.get("sign") or "")
                      for c in channels)
         return Panel("follows", "Bilibili", rows,
-                     note=f"Following {data.get('total', len(rows))}")
+                     note=f"Following {data.get('total', len(rows))}", icon="video")
 
     async def following(self) -> str:
         await self._account()

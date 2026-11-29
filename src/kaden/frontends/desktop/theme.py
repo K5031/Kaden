@@ -316,6 +316,9 @@ QFrame#world {{ background: {c.side}; border: 1px solid {c.line}; border-right: 
     border-top-left-radius: 10px; border-bottom-left-radius: 10px; }}
 QFrame#world QScrollArea, QWidget#worldContent {{ background: transparent; border: none; }}
 QFrame#worldRow {{ border-radius: 8px; }}
+QFrame#panelHeader {{ border-radius: 8px; }}
+QFrame#panelHeader:hover {{ background: {c.card}; }}
+QToolButton#panelToggle {{ color: {c.muted}; padding: 0; background: transparent; }}
 QFrame#worldRow:hover, QFrame#worldRow:focus {{ background: {c.card}; }}
 QLabel#worldThumb {{ background: {c.card}; border-radius: 6px; }}
 QWidget#main[life="true"] {{ background: qradialgradient(cx: 0.5, cy: -0.15, radius: 1.1,

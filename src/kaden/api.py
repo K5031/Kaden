@@ -1219,7 +1219,8 @@ class Panel:
     id: str
     title: str
     rows: Sequence[PanelRow] = ()
-    note: str = ""  # a line under the title ("Following 9")
+    note: str = ""  # a line beside the title ("Following 9")
+    icon: str | None = None  # one of TOOL_ICONS, beside the title
 
 
 async def _no_panels() -> AsyncIterator[Sequence[Panel]]:

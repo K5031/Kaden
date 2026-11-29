@@ -47,6 +47,7 @@ from kaden.frontends.desktop import messages as messages_module
 from kaden.frontends.desktop import window as window_module
 from kaden.frontends.desktop.dialogs import WelcomeDialog
 from kaden.frontends.desktop.messages import AssistantBubble, StepGroup, ToolCard, UserBubble
+from kaden.frontends.desktop.panels import PanelSection
 from kaden.frontends.desktop.prompts import PermissionCard
 from kaden.frontends.desktop.settings import LifeSettingsDialog, SettingsDialog
 from kaden.frontends.desktop.viewmodel import (
@@ -3529,37 +3530,49 @@ async def test_world_while_it_wakes_waits_for_it(make, qapp, tmp_path):
     window.close()
 
 
-async def test_its_world_shows_what_its_modules_keep(make, qapp, tmp_path):
-    """A module's panel of the life's (its Bilibili follows), as it changes."""
+async def test_a_chats_modules_show_their_panels_in_a_pane_of_their_own(make, qapp):
+    """What a Tools module keeps, beside the chat: a Panels button while there is one, a
+    pane with a section per panel that opens and closes on its title."""
     from kaden.api import Panel, PanelRow
 
-    h: Harness = await make()
+    tools = FakeTools()
+    tools.panel_feed = asyncio.Queue()
+    h: Harness = await make(tools=tools)
     await h.start()
-    them: Harness = await make()
-    them.tools.panel_feed = asyncio.Queue()
-    await them.start()
-    life = FakeLife(them.runtime)
-    life.home = tmp_path / "home"
-    controller = Controller(h.runtime, ConversationModel())
-    window = MainWindow(h.runtime, controller, life=life)
-    asyncio.create_task(controller.run())
-    await eventually(lambda: controller.caught_up(h.runtime.snapshot().seq))
-    window.continuous_switch.click()
-    await eventually(lambda: window.showing_life)
-    window.world_button.click()
-    them.tools.panel_feed.put_nowait([Panel("follows", "Bilibili",
-                                            (PanelRow("Nature Notes", "birds"),),
-                                            note="Following 1")])
-    await eventually(lambda: window.world.panel_rows() == {"Bilibili": ["Nature Notes"]})
-    them.tools.panel_feed.put_nowait([Panel("follows", "Bilibili",
-                                            (PanelRow("Nature Notes"), PanelRow("3Blue1Brown")),
-                                            note="Following 2")])
-    await eventually(lambda: window.world.panel_rows()
-                     == {"Bilibili": ["Nature Notes", "3Blue1Brown"]})
+    window, _, _ = await open_window(h)
+    assert not window.panels_button.isVisibleTo(window)  # none yet
+    tools.panel_feed.put_nowait([Panel("follows", "Bilibili", (PanelRow("Nature Notes"),),
+                                       note="Following 1", icon="message")])
+    await eventually(lambda: window.panels_button.isVisibleTo(window))
+    window.panels_button.click()
+    pane = window.panels_pane
+    assert pane.isVisibleTo(window)
+    await eventually(lambda: pane.sections() == {"Bilibili": ["Nature Notes"]})
+    [section] = pane.findChildren(PanelSection)
+    assert section.rows_shown()
+    section.toggle.click()  # folded, and kept so when the panel changes
+    assert not section.rows_shown()
+    tools.panel_feed.put_nowait([Panel("follows", "Bilibili",
+                                       (PanelRow("Nature Notes"), PanelRow("3Blue1Brown")),
+                                       note="Following 2")])
+    await eventually(lambda: pane.sections() == {"Bilibili": ["Nature Notes", "3Blue1Brown"]})
+    [section] = pane.findChildren(PanelSection)
+    assert not section.rows_shown()
+    tools.panel_feed.put_nowait([Panel("a", "Same"), Panel("b", "Same")])  # two of a title
+    await eventually(lambda: len(pane.findChildren(PanelSection)) == 2)
+    tools.panel_feed.put_nowait([Panel("follows", "Bilibili", (PanelRow("Nature Notes"),))])
+    await eventually(lambda: "Bilibili" in pane.sections())  # back: still as it was left
+    [section] = pane.findChildren(PanelSection)
+    assert not section.rows_shown()
+    section.header.mouseReleaseEvent(None)  # anywhere on its header unfolds it
+    assert section.rows_shown()
+    tools.panel_feed.put_nowait([])
+    await eventually(lambda: not window.panels_button.isVisibleTo(window))
+    assert not pane.isVisibleTo(window)
     window.close()
 
 
-async def test_two_panels_of_one_title_stay_two(make, qapp, tmp_path):
+async def test_a_lifes_modules_show_in_the_pane_and_not_in_its_world(make, qapp, tmp_path):
     from kaden.api import Panel, PanelRow
 
     h: Harness = await make()
@@ -3572,10 +3585,14 @@ async def test_two_panels_of_one_title_stay_two(make, qapp, tmp_path):
     window = MainWindow(h.runtime, Controller(h.runtime, ConversationModel()), life=life)
     window.continuous_switch.click()
     await eventually(lambda: window.showing_life)
+    them.tools.panel_feed.put_nowait([Panel("follows", "Bilibili", (PanelRow("Nature Notes"),))])
+    await eventually(lambda: window.panels_button.isVisibleTo(window))
     window.world_button.click()
-    them.tools.panel_feed.put_nowait([Panel("a", "Bilibili", (PanelRow("One"),)),
-                                      Panel("b", "Bilibili", (PanelRow("Two"),))])
-    await eventually(lambda: len(window.world._modules) == 2)
-    assert [[r.title for r in rows] for _, rows in window.world._modules.values()] == [
-        ["One"], ["Two"]]
+    window.panels_button.click()  # one pane at a time
+    assert window.panels_pane.isVisibleTo(window) and not window.world.isVisibleTo(window)
+    assert not window.world_button.isChecked()
+    await eventually(lambda: window.panels_pane.sections() == {"Bilibili": ["Nature Notes"]})
+    window.continuous_switch.click()  # its panes go with its view
+    await eventually(lambda: not window.showing_life)
+    assert not window.panels_button.isChecked()
     window.close()

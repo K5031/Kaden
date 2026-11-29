@@ -97,6 +97,7 @@ from kaden.frontends.desktop.dialogs import (
     confirm,
 )
 from kaden.frontends.desktop.frame import DragArea, RoundedCorners, WindowEdges
+from kaden.frontends.desktop.panels import PanelsPane
 from kaden.frontends.desktop.settings import LifeSettingsDialog, McpDialog, SettingsDialog
 from kaden.frontends.desktop.sidebar import ConversationList, RowDelegate
 from kaden.frontends.desktop.tray import Tray
@@ -265,7 +266,6 @@ class MainWindow(QMainWindow):
         self._quitting = False
         self._life_on = False  # its view is up, or coming up while it starts
         self._life_was_busy = False  # the view's agent was working at the last status
-        self._world_panels: object = None  # the view's modules' panels, when last shown
         self._viewing: Viewing | None = None  # the sub-session on screen instead of it
         self._target = Target()
         # Talking with Kaden; its speech models are kept beside the zoom's file, which
@@ -429,6 +429,12 @@ class MainWindow(QMainWindow):
         self.world_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.world_button.toggled.connect(self.show_world)
         self.world_button.hide()
+        # What the view's Tools modules keep (Tools.panels): shown while there is some.
+        self.panels_button = QToolButton(text="Panels", checkable=True)
+        self.panels_button.setToolTip("What the tools keep")
+        self.panels_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.panels_button.toggled.connect(self.show_panels)
+        self.panels_button.hide()
         titles.addWidget(self.view_menu_button)
         titles.addWidget(self.title_label, 100)  # a chat's title takes the room there is
         # The life's name in its view, as wide as it is, so Files follows it.
@@ -440,6 +446,7 @@ class MainWindow(QMainWindow):
         self.title_label.setMinimumHeight(self.view_menu_button.sizeHint().height())
         titles.addWidget(self.files_button)
         titles.addWidget(self.world_button)
+        titles.addWidget(self.panels_button)
         titles.addStretch(1)
         titles.addWidget(self.duty_label)
         head.addLayout(titles, 1)
@@ -617,6 +624,9 @@ class MainWindow(QMainWindow):
         beside.setSpacing(0)
         beside.addWidget(self.conversation, 1)
         beside.addWidget(self.world)
+        self.panels_pane = PanelsPane()
+        self.panels_pane.hide()
+        beside.addWidget(self.panels_pane)
         column.addLayout(beside, 1)
         # Where the life's conversation comes while its process starts.
         self.waking = text_label("Waking up…", selectable=False, tone="muted")
@@ -988,9 +998,7 @@ class MainWindow(QMainWindow):
             case StatusChanged():
                 self._refresh_status()
                 busy = self.model.busy
-                panels_changed = self.model.panels != self._world_panels
-                self._world_panels = self.model.panels
-                if self._life_on and (self._life_was_busy and not busy or panels_changed):
+                if self._life_on and self._life_was_busy and not busy:
                     self.show_world(self.world_button.isChecked())  # its turn ended: again
                 self._life_was_busy = busy
             case ConversationListChanged() | MemoryListChanged():
@@ -1022,6 +1030,7 @@ class MainWindow(QMainWindow):
     def _refresh_status(self) -> None:
         model = self.model
         self._show_duty()
+        self._show_panels_button()  # the view's modules' panels, whichever view it is
         known = () if self._models is None or isinstance(self._models, str) else self._models
         names = {m.id: m.name for m in known}
         self.model_button.setText(names.get(model.model or "", model.model or ""))
@@ -1380,6 +1389,7 @@ class MainWindow(QMainWindow):
                        self._gear_balance):
             widget.setVisible(on)
         self._life_was_busy = False  # another model's state from here on
+        self.panels_button.setChecked(False)  # the panes go with the view they were for
         if not on:
             self.world_button.setChecked(False)  # its world goes with its view
         self._gear_balance.setFixedWidth(self.view_gear_button.sizeHint().width())
@@ -1434,9 +1444,28 @@ class MainWindow(QMainWindow):
                            asyncio.create_task(controller.run())))
         self._life_frame(True)
 
+    def show_panels(self, on: bool) -> None:
+        """Open or close the pane of what the view's Tools modules keep; one pane at a
+        time, so World closes."""
+        if on:
+            self.world_button.setChecked(False)
+        self.panels_pane.setVisible(on and bool(self.model.panels))
+        if self.panels_pane.isVisibleTo(self):
+            self.panels_pane.show_panels(self.model.panels)
+
+    def _show_panels_button(self) -> None:
+        """The Panels button while the view's runtime has panels; their pane follows them."""
+        has = bool(self.model.panels)
+        self.panels_button.setVisible(has)
+        if not has:
+            self.panels_button.setChecked(False)
+        self.show_panels(self.panels_button.isChecked())
+
     def show_world(self, on: bool) -> None:
         """Open or close the panel of what the life made and keeps in mind, read afresh;
         while it wakes, once it is up (_life_frame)."""
+        if on:
+            self.panels_button.setChecked(False)
         up = self._life_on and self.waking.isHidden() and self.life is not None
         self.world.setVisible(on and up)
         if on and up and self.life is not None and self.life.running:
