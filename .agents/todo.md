@@ -5,9 +5,10 @@ Agent Note (`notes/proposed/`) and leaves this list.
 
 ## Found while working
 
-- **A relative `system_prompt_file` breaks Continuous and sub-sessions** (2026-11-28): the
-  parent's config.toml is copied into the child's folder (`child.settings_of`), so the
-  path resolves next to the copy and the child exits "not found".
+- **A parent started with `--config` gives its children no config** (2026-11-29):
+  `child.settings_of` copies `<data dir>/config.toml`, not the file `--config` named, so
+  Continuous and sub-sessions run without it. Passing the config's path down to the
+  frontends (`InstancePaths`) is a contract change.
 
 ## From the user
 

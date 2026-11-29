@@ -24,11 +24,23 @@ LINE_LIMIT = 16 * 1024 * 1024  # of one message on its channel
 
 def settings_of(parent_dir: Path, folder: Path) -> dict[str, Any]:
     """Blocking: copy the parent's config.toml into the child's folder, and return the
-    parent's settings for the child's (ValueError when they do not read)."""
+    parent's settings for the child's (ValueError when they do not read). A
+    system_prompt_file relative to the parent's config is made whole, as the copy is in
+    another folder; otherwise the copy is the file as it is."""
     folder.mkdir(parents=True, exist_ok=True)
     config = parent_dir / "config.toml"
     if config.exists():
-        shutil.copyfile(config, folder / "config.toml")
+        try:
+            data = tomllib.loads(config.read_text(encoding="utf-8"))
+        except tomllib.TOMLDecodeError as e:  # changed since the parent started
+            raise ValueError(f"{config}: invalid TOML: {e}") from None
+        runtime = data.get("runtime")
+        prompt = runtime.get("system_prompt_file") if isinstance(runtime, dict) else None
+        if isinstance(prompt, str) and not Path(prompt).expanduser().is_absolute():
+            runtime["system_prompt_file"] = str(parent_dir.resolve() / prompt)
+            write_settings(folder / "config.toml", data)
+        else:
+            shutil.copyfile(config, folder / "config.toml")
     return read_settings(parent_dir / "settings.toml")
 
 
