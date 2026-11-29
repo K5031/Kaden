@@ -3527,3 +3527,55 @@ async def test_world_while_it_wakes_waits_for_it(make, qapp, tmp_path):
     await eventually(lambda: window.world.isVisibleTo(window)
                      and window.world.made_titles() == ["Strange true things"])
     window.close()
+
+
+async def test_its_world_shows_what_its_modules_keep(make, qapp, tmp_path):
+    """A module's panel of the life's (its Bilibili follows), as it changes."""
+    from kaden.api import Panel, PanelRow
+
+    h: Harness = await make()
+    await h.start()
+    them: Harness = await make()
+    them.tools.panel_feed = asyncio.Queue()
+    await them.start()
+    life = FakeLife(them.runtime)
+    life.home = tmp_path / "home"
+    controller = Controller(h.runtime, ConversationModel())
+    window = MainWindow(h.runtime, controller, life=life)
+    asyncio.create_task(controller.run())
+    await eventually(lambda: controller.caught_up(h.runtime.snapshot().seq))
+    window.continuous_switch.click()
+    await eventually(lambda: window.showing_life)
+    window.world_button.click()
+    them.tools.panel_feed.put_nowait([Panel("follows", "Bilibili",
+                                            (PanelRow("Nature Notes", "birds"),),
+                                            note="Following 1")])
+    await eventually(lambda: window.world.panel_rows() == {"Bilibili": ["Nature Notes"]})
+    them.tools.panel_feed.put_nowait([Panel("follows", "Bilibili",
+                                            (PanelRow("Nature Notes"), PanelRow("3Blue1Brown")),
+                                            note="Following 2")])
+    await eventually(lambda: window.world.panel_rows()
+                     == {"Bilibili": ["Nature Notes", "3Blue1Brown"]})
+    window.close()
+
+
+async def test_two_panels_of_one_title_stay_two(make, qapp, tmp_path):
+    from kaden.api import Panel, PanelRow
+
+    h: Harness = await make()
+    await h.start()
+    them: Harness = await make()
+    them.tools.panel_feed = asyncio.Queue()
+    await them.start()
+    life = FakeLife(them.runtime)
+    life.home = tmp_path / "home"
+    window = MainWindow(h.runtime, Controller(h.runtime, ConversationModel()), life=life)
+    window.continuous_switch.click()
+    await eventually(lambda: window.showing_life)
+    window.world_button.click()
+    them.tools.panel_feed.put_nowait([Panel("a", "Bilibili", (PanelRow("One"),)),
+                                      Panel("b", "Bilibili", (PanelRow("Two"),))])
+    await eventually(lambda: len(window.world._modules) == 2)
+    assert [[r.title for r in rows] for _, rows in window.world._modules.values()] == [
+        ["One"], ["Two"]]
+    window.close()

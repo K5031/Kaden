@@ -43,6 +43,8 @@ from kaden.api import (
     ModelRetry,
     ModelSelected,
     OperationResult,
+    Panel,
+    PanelsChanged,
     PermissionPolicy,
     PermissionRule,
     PlanItem,
@@ -423,6 +425,7 @@ class ConversationModel:
         self.closed = False
         self.titles: dict[str, str] = {}  # the tools' titles by name (ToolSpec.title)
         self.icons: dict[str, str] = {}  # and their icons (ToolSpec.icon)
+        self.panels: tuple[Panel, ...] = ()  # the Tools modules' (Tools.panels)
         self._tools: dict[str, ToolItem] = {}
         self._cards: set[str] = set()  # calls shown as the card or the checklist, not as steps
         self._stream: list[AssistantItem | ToolItem] = []  # not yet committed
@@ -480,6 +483,7 @@ class ConversationModel:
         self.titles.update(snapshot.tool_titles)
         self.icons.clear()
         self.icons.update(snapshot.tool_icons)
+        self.panels = tuple(snapshot.panels)
         self.prompts = {prompt.id: prompt for prompt in snapshot.prompts}
         self.plan_mode = snapshot.plan_mode
         self.card = None
@@ -592,6 +596,9 @@ class ConversationModel:
                 self._finish(result, duration)
             case ToolTitles(titles=titles, icons=icons):
                 self.learn_titles(titles, icons)
+            case PanelsChanged(panels=panels):
+                self.panels = tuple(panels)
+                self.on_change(StatusChanged())
             case PromptOpened(prompt=prompt):
                 self.prompts[prompt.id] = prompt
                 self.on_change(PromptsChanged())

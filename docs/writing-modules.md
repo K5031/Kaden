@@ -75,6 +75,7 @@ Optional, each a method you may leave out:
 | `use_folder(folder)` | Work in the folder of the open conversation |
 | `confined(call)` | Say that a call cannot touch anything outside that folder, so it runs without asking. `execute` gets your answer as `ctx.confined` |
 | `attach(path)` | Read a file the user dropped into a message |
+| `panels()` | Show what you keep, read-only, beside the conversation: an async generator yielding all your `Panel`s (a title, a `note`, `PanelRow`s of text and detail) again whenever they change. Continuous shows a life's in its World panel |
 | `aclose()` | Release what you hold when Kaden quits |
 
 ## Core

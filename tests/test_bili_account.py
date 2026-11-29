@@ -50,6 +50,7 @@ class Bilibili:
         self.fail_feed = 0  # feed reads to answer with a server error first
         self.messages: list[dict[str, Any]] = []  # the conversation with the user, oldest first
         self.sent: list[dict[str, str]] = []
+        self.garble_follows = False  # the follows answered with a page that is not JSON
 
     def video(self, n: int, author: str = "Nature Notes", mid: int = 77,
               at: int | None = None) -> None:
@@ -102,6 +103,8 @@ class Bilibili:
             more = start + self.page < len(self.feed)
             return httpx2.Response(200, json={"code": 0, "data": {
                 "items": items, "has_more": more, "offset": str(start + self.page)}})
+        if path == "/x/relation/followings" and self.garble_follows:
+            return httpx2.Response(200, text="<html>captcha</html>")
         if path == "/x/relation/followings":
             page, size = int(request.url.params["pn"]), int(request.url.params["ps"])
             follows = list(self.follows.items())[(page - 1) * size:page * size]
@@ -721,4 +724,49 @@ async def test_a_login_that_stopped_working_is_forgotten_and_no_longer_watched(t
     assert names(await acct.specs()) == {"BiliLogin"}
     again = await acct.run("BiliLogin", {})
     assert "stopped working" in again.content and again.attachments
+    await acct.aclose()
+
+
+async def test_its_panel_shows_whom_it_follows_and_changes_with_a_follow(tmp_path):
+    """Read-only (Tools.panels): the channels it follows, as the account has them; again
+    after a follow, without waiting for the next look."""
+    store, site = Store(), Bilibili()
+    site.follows = {77: "Nature Notes"}
+    acct = await logged_in(tmp_path / "life", store, site)
+    panels = acct.panels()
+    [panel] = await asyncio.wait_for(anext(panels), 5)
+    assert (panel.title, panel.note) == ("Bilibili", "Following 1")
+    assert [row.text for row in panel.rows] == ["Nature Notes"]
+    await acct.run("BiliFollow", {"channel": "88"})
+    [panel] = await asyncio.wait_for(anext(panels), 5)
+    assert [row.text for row in panel.rows] == ["Nature Notes", "channel 88"]
+    await panels.aclose()
+    await acct.aclose()
+
+
+async def test_no_panel_without_a_login(tmp_path):
+    acct = account(tmp_path / "life", Store(), Bilibili())
+    panels = acct.panels()
+    assert await asyncio.wait_for(anext(panels), 5) == []
+    await panels.aclose()
+    await acct.aclose()
+
+
+async def test_a_garbled_answer_leaves_the_panel_as_it_was(tmp_path):
+    """A page that is not JSON (a captcha, an error page) is one failed read, not the end."""
+    store, site = Store(), Bilibili()
+    site.follows = {77: "Nature Notes"}
+    acct = await logged_in(tmp_path / "life", store, site)
+    panels = acct.panels()
+    await asyncio.wait_for(anext(panels), 5)  # the first, as it is
+    site.garble_follows = True
+    acct._panel_due.set()
+    waiting = asyncio.ensure_future(anext(panels))
+    await asyncio.sleep(0.2)
+    assert not waiting.done()  # no new panel, and no end: the last one stays
+    site.garble_follows = False
+    acct._panel_due.set()
+    [again] = await asyncio.wait_for(waiting, 5)
+    assert [r.text for r in again.rows] == ["Nature Notes"]
+    await panels.aclose()
     await acct.aclose()

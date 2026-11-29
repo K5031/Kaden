@@ -92,7 +92,7 @@ pixels and the tool maps them back. `screenshot` stays the way to look first.
   portal session is open the desktop shows its own remote-control indicator (where it
   has one), from which the user can end it. No "Kaden is using your computer"
   notification of Kaden's: the frontend would have to know this tool by name; one could
-  come later from [panels a Tools module declares](2026-11-27-panels-tools-modules-declare.md).
+  come later from [panels a Tools module declares](../implemented/2026-11-27-panels-tools-modules-declare.md).
 - **On-screen text is not the user's.** The tool's description says so; the existing
   rule on untrusted tool output applies.
 

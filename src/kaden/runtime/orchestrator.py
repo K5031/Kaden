@@ -71,6 +71,8 @@ from kaden.api import (
     ModelSelected,
     OperationInfo,
     OperationResult,
+    Panel,
+    PanelsChanged,
     PermissionPolicy,
     PermissionRule,
     PlanItem,
@@ -555,6 +557,9 @@ class Runtime:
         self._tool_owner: dict[str, Tools] = {}  # the Tools module that offered each name
         self._titles: dict[str, str] = {}  # the offered tools' titles (ToolSpec.title)
         self._icons: dict[str, str] = {}  # and their icons (ToolSpec.icon)
+        # Each Tools module's panels (Tools.panels), by its place, ids prefixed with it.
+        self._panels: dict[int, tuple[Panel, ...]] = {}
+        self._panel_tasks: list[asyncio.Task[None]] = []
         self._wake_set: set[CallId] | None = None
         self._immediate_wake = False
         self._unseen = False
@@ -605,6 +610,7 @@ class Runtime:
             prompts=tuple(o.prompt for o in self._open.values()),
             tool_titles=dict(self._titles),
             tool_icons=dict(self._icons),
+            panels=self._all_panels(),
         )
 
     async def list_models(self) -> Sequence[ModelInfo]:
@@ -685,6 +691,9 @@ class Runtime:
             await self._budget.flush()
             self._log.open(data_dir / EVENT_LOG_FILE)
             self._loop_task = asyncio.create_task(self._run_loop())
+            if not self._closed:  # closed while it started: nothing more starts
+                self._panel_tasks = [asyncio.create_task(self._follow_panels(index, module))
+                                     for index, module in enumerate(self._tools)]
 
         await self._end_idle()
         await self._leave()
@@ -1132,6 +1141,10 @@ class Runtime:
         self._cycle_requested = False
         self._cancel_duty()
         await self._end_idle()
+        for task in self._panel_tasks:
+            task.cancel()
+        if self._panel_tasks:  # one that will not stop is left behind, as a watch's is
+            await asyncio.wait(self._panel_tasks, timeout=self._config.cancel_grace_s)
         await self._end_watch_tasks()
         await self.stop()
         if self._stop_task is not None:
@@ -1871,6 +1884,28 @@ class Runtime:
                 self._schedule_duty()
                 return
             self._request_cycle(f"duty: {cause}", cause)
+
+    # ── Panels ───────────────────────────────────────────────────────────
+
+    async def _follow_panels(self, index: int, module: Tools) -> None:
+        """A module's panels, as it yields them (Tools.panels), until close; a failure costs
+        its panels only."""
+        try:
+            async for panels in module.panels():
+                shown = tuple(replace(p, id=f"{index}:{p.id}", rows=tuple(p.rows))
+                              for p in panels)
+                if shown != self._panels.get(index, ()):
+                    self._panels[index] = shown
+                    self._emit(PanelsChanged(self._all_panels()))
+        except Exception as e:
+            logger.warning("%s.panels failed", type(module).__name__, exc_info=True)
+            self._log.decision("panels_failed", module=type(module).__name__,
+                               error=f"{type(e).__name__}: {e}")
+            if self._panels.pop(index, None):
+                self._emit(PanelsChanged(self._all_panels()))
+
+    def _all_panels(self) -> tuple[Panel, ...]:
+        return tuple(p for index in sorted(self._panels) for p in self._panels[index])
 
     # ── Idle compaction ──────────────────────────────────────────────────
 

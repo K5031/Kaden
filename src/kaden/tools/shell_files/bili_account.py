@@ -17,6 +17,7 @@ import re
 import time
 import urllib.parse
 import uuid
+from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -30,6 +31,8 @@ from kaden.api import (
     DESCRIPTION_SCHEMA,
     KEYCHAIN_SERVICE,
     Image,
+    Panel,
+    PanelRow,
     StandingWatch,
     ToolOutput,
     ToolSpec,
@@ -201,6 +204,7 @@ class Account:
             raise ValueError(f"bilibili_wake is one of {', '.join(WAKE)}, not {wake!r}")
         self._wake = wake
         self._follows: tuple[float, set[int]] | None = None  # when read, and whom
+        self._panel_due = asyncio.Event()  # a follow, a login, a log out: read it again
         self._data_dir, self._name = data_dir, login_name(data_dir)
         self._names: dict[int, str] = {}  # accounts' names, by UID, as read
         self._message_check_s, self._message_active_s = message_check_s, message_active_s
@@ -332,6 +336,7 @@ class Account:
                 self._outcome = f"The code was scanned, but the login could not be kept: {e}. "
                 return
             self._login, self._loaded = login, True
+        self._panel_due.set()
 
     async def _log_out(self) -> None:
         self._generation += 1
@@ -344,6 +349,7 @@ class Account:
             await asyncio.to_thread(self._drop)
             self._login, self._loaded = None, True
             self._retire()
+        self._panel_due.set()
 
     async def _forget(self, login: dict[str, str] | None) -> None:
         """Bilibili no longer takes `login`: it is dropped, so its tools and the inbox
@@ -358,6 +364,7 @@ class Account:
             self._login = None
             self._retire()
             self._outcome = "The login stopped working. "
+        self._panel_due.set()
 
     async def _logged_in(self) -> bool:
         if not self._loaded:
@@ -398,7 +405,35 @@ class Account:
         await self._call("POST", f"{API}/x/relation/modify", data={
             "fid": mid, "act": 1 if follow else 2, "re_src": 11,
             "csrf": self._login.get("bili_jct", "")})
+        self._panel_due.set()
         return (f"Following channel {mid}." if follow else f"No longer following channel {mid}.")
+
+    async def panels(self) -> AsyncIterator[list[Panel]]:
+        """Its panel (Tools.panels): whom it follows, read now, again after a follow, a
+        login or a log out, else every FOLLOWS_S; none without a login. A read that fails
+        leaves the last one shown."""
+        while True:
+            self._panel_due.clear()
+            try:
+                shown = [await self._follows_panel()] if await self._logged_in() else []
+            except (BiliError, httpx2.HTTPError, ValueError) as e:  # ValueError: not JSON
+                logger.warning("the Bilibili panel could not be read: %s", e)
+                shown = None
+            if shown is not None:
+                yield shown
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(self._panel_due.wait(), FOLLOWS_S)
+
+    async def _follows_panel(self) -> Panel:
+        await self._account()
+        assert self._login is not None
+        data = await self._call("GET", f"{API}/x/relation/followings", params={
+            "vmid": self._login.get("DedeUserID", ""), "pn": 1, "ps": FOLLOWS_PAGE})
+        channels = data.get("list") or []
+        rows = tuple(PanelRow(c.get("uname") or str(c.get("mid")), c.get("sign") or "")
+                     for c in channels)
+        return Panel("follows", "Bilibili", rows,
+                     note=f"Following {data.get('total', len(rows))}")
 
     async def following(self) -> str:
         await self._account()

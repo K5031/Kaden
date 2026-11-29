@@ -63,6 +63,10 @@ under `"type"`, such as `MessageCommitted`, `StateChanged`, `PromptOpened`,
 and `DutyScheduled`. A jump in `seq` means events were dropped: take a
 `snapshot`, ignore events up to its `seq`, and read `history`.
 
+**Panels.** What a Tools module keeps (an account's follows) is in the snapshot's
+`panels`, each with an `id`, a `title`, a `note` and `rows` of `text` and `detail`;
+`PanelsChanged` carries all of them whenever one changes.
+
 **Naming a step.** A tool call with a `step_summary` argument names itself (Bash and the
 Bilibili tools ask for one). For another, the tool's name for people is in the snapshot's
 `tool_titles` (by tool name), and `ToolTitles` carries all of them whenever they change,

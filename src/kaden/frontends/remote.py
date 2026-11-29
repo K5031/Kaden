@@ -23,6 +23,7 @@ from kaden.api import (
     MessageQueued,
     ModelSelected,
     OperationInfo,
+    PanelsChanged,
     PlanModeChanged,
     PromptClosed,
     PromptKind,
@@ -272,6 +273,8 @@ def _applied(snap: RuntimeSnapshot, envelope: EventEnvelope) -> RuntimeSnapshot:
             return replace(snap, plan_mode=on)
         case ToolTitles(titles=titles, icons=icons):
             return replace(snap, tool_titles=titles, tool_icons=icons)
+        case PanelsChanged(panels=panels):
+            return replace(snap, panels=tuple(panels))
         case ToolStarted(call=call):
             # When it reached us: the event carries no time of its own.
             return replace(snap, operations=(*snap.operations, OperationInfo(call, time.time())))

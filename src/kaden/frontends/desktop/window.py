@@ -265,6 +265,7 @@ class MainWindow(QMainWindow):
         self._quitting = False
         self._life_on = False  # its view is up, or coming up while it starts
         self._life_was_busy = False  # the view's agent was working at the last status
+        self._world_panels: object = None  # the view's modules' panels, when last shown
         self._viewing: Viewing | None = None  # the sub-session on screen instead of it
         self._target = Target()
         # Talking with Kaden; its speech models are kept beside the zoom's file, which
@@ -987,7 +988,9 @@ class MainWindow(QMainWindow):
             case StatusChanged():
                 self._refresh_status()
                 busy = self.model.busy
-                if self._life_on and self._life_was_busy and not busy:
+                panels_changed = self.model.panels != self._world_panels
+                self._world_panels = self.model.panels
+                if self._life_on and (self._life_was_busy and not busy or panels_changed):
                     self.show_world(self.world_button.isChecked())  # its turn ended: again
                 self._life_was_busy = busy
             case ConversationListChanged() | MemoryListChanged():

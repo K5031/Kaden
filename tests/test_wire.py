@@ -126,3 +126,11 @@ def test_tool_icons_cross_the_channel():
     assert from_json(json.loads(json.dumps(to_json(said)))) == said
     older = {"type": "ToolTitles", "titles": {"look": "Look around"}}  # a child before icons
     assert from_json(older) == ToolTitles({"look": "Look around"}, {})
+
+
+def test_panels_cross_the_channel():
+    from kaden.api import Panel, PanelRow, PanelsChanged
+
+    said = PanelsChanged((Panel("0:follows", "Bilibili", (PanelRow("Nature Notes", "birds"),),
+                                note="Following 1"),))
+    assert from_json(json.loads(json.dumps(to_json(said)))) == said

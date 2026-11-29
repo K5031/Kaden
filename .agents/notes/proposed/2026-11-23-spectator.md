@@ -77,7 +77,7 @@ Nothing fires because time passed: an unchanged screen costs captures, not reque
 - **Pause**: the setting in the life's settings, which already shows its tools'
   settings and restarts the life on a change (a few seconds). No toggle of its own:
   a frontend that knew this setting by name would know a tool; a one-click switch waits
-  for [panels a Tools module declares](2026-11-27-panels-tools-modules-declare.md).
+  for [panels a Tools module declares](../implemented/2026-11-27-panels-tools-modules-declare.md).
 - No excluded apps: on Wayland the screenshot portal says nothing about which windows are
   on screen, so Kaden cannot leave one out (macOS could, with
   `CGWindowListCopyWindowInfo`; not built until Linux can too).

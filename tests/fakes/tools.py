@@ -46,6 +46,8 @@ class FakeTools(Tools):
         self.attaches = True  # reads attached files (Tools.attach)
         self.folder_error: OSError | None = None
         self.received: list[ToolCall] = []  # calls as execute and confined got them
+        # Tools.panels: what is put here is yielded; an exception put here is raised.
+        self.panel_feed: asyncio.Queue[Any] | None = None
 
     def add(self, spec: ToolSpec, fn: ToolFn) -> ToolSpec:
         self.specs[spec.name] = spec
@@ -139,6 +141,15 @@ class FakeTools(Tools):
 
     async def aclose(self) -> None:
         self.closed = True
+
+    async def panels(self) -> Any:
+        if self.panel_feed is None:
+            return
+        while True:
+            given = await self.panel_feed.get()
+            if isinstance(given, BaseException):
+                raise given
+            yield given
 
     async def list_tools(self) -> Sequence[ToolSpec]:
         if self.list_error is not None:

@@ -112,7 +112,8 @@ class WorldRow(QFrame):
     """One thing of its world: a picture or an icon, its name, and a quieter line under it.
     With `on_open`, a click or Return opens it."""
 
-    def __init__(self, kind: str, title: str, detail: str, *, thumb: QImage | None = None,
+    def __init__(self, kind: str | None, title: str, detail: str, *,
+                 thumb: QImage | None = None,
                  tip: str = "", on_open: Callable[[], None] | None = None) -> None:
         """`tip`: the whole of it, for when its lines are cut short (a file's path)."""
         super().__init__(objectName="worldRow")
@@ -129,8 +130,10 @@ class WorldRow(QFrame):
             pixmap = QPixmap.fromImage(thumb)
             pixmap.setDevicePixelRatio(2)
             picture.setPixmap(pixmap)
-        else:
+        elif kind is not None:
             picture.setPixmap(theme.icon(kind, theme.current().muted, 18).pixmap(18, 18))
+        else:  # a module's row: its name and detail are all there is
+            picture.hide()
         words = QVBoxLayout()
         words.setSpacing(1)
         name = ElidedLabel(title)
@@ -187,6 +190,8 @@ class WorldPanel(QFrame):
         outer.addWidget(scroll)
         self._made: list[Made] = []
         self._rows: dict[str, list[WorldRow]] = {"made": [], "kept": []}
+        # Each module panel's title and rows, by its id.
+        self._modules: dict[str, tuple[str, list[WorldRow]]] = {}
         self._reading: asyncio.Task[None] | None = None
 
     def refresh(self, home: Path, runtime: RuntimeAPI) -> None:
@@ -197,6 +202,7 @@ class WorldPanel(QFrame):
 
     async def _read(self, home: Path, runtime: RuntimeAPI) -> None:
         made = await asyncio.to_thread(read_made, home)
+        modules = tuple(runtime.snapshot().panels)  # what its modules keep (Tools.panels)
         try:
             notes = [n for n in await runtime.notes() if not n.always_shown]
         except Exception:  # noqa: BLE001 - a Memory without notes, or a life restarting
@@ -215,9 +221,13 @@ class WorldPanel(QFrame):
         kept_rows = [WorldRow("memory", note_name(n.title), n.description or "")
                      for n in sorted(notes, key=lambda n: n.updated_at, reverse=True)]
         self._rows = {"made": made_rows, "kept": kept_rows}
+        self._modules = {p.id: (p.title, [WorldRow(None, r.text, r.detail) for r in p.rows])
+                         for p in modules}  # by id: two of one title stay two
         for heading, rows, empty in (
                 ("Made by it", made_rows, "Nothing yet."),
-                ("Keeps in mind", kept_rows, "Nothing yet.")):
+                ("Keeps in mind", kept_rows, "Nothing yet."),
+                *((p.title + (f"  ·  {p.note}" if p.note else ""), self._modules[p.id][1],
+                   "Nothing yet.") for p in modules)):
             label = text_label(heading, role="small", tone="muted")
             label.setContentsMargins(8, 10, 0, 4)
             self._column.addWidget(label)
@@ -237,6 +247,10 @@ class WorldPanel(QFrame):
 
     def made_titles(self) -> list[str]:
         return [m.title for m in self._made]
+
+    def panel_rows(self) -> dict[str, list[str]]:
+        """Each module panel's rows, by its title."""
+        return {title: [row.title for row in rows] for title, rows in self._modules.values()}
 
     def kept_titles(self) -> list[str]:
         return [row.title for row in self._rows["kept"]]

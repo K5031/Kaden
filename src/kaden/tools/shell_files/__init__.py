@@ -34,7 +34,7 @@ import stat
 import tempfile
 import threading
 import time
-from collections.abc import Awaitable, Callable, Iterator, Mapping, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from fnmatch import fnmatch
 from pathlib import Path
@@ -53,6 +53,7 @@ from kaden.api import (
     Document,
     Image,
     InstancePaths,
+    Panel,
     StandingWatch,
     ToolCall,
     ToolContext,
@@ -389,6 +390,10 @@ class ShellFilesTools(Tools):
         if self._account is None:
             return self._spec_list
         return (*self._spec_list, *await self._account.specs())  # with a login, more
+
+    def panels(self) -> AsyncIterator[Sequence[Panel]]:
+        """Its account's panel, when it has one (bili_account.Account.panels)."""
+        return self._account.panels() if self._account is not None else super().panels()
 
     async def standing_watches(self) -> Sequence[StandingWatch]:
         return await self._account.standing() if self._account is not None else ()

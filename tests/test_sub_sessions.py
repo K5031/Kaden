@@ -885,6 +885,10 @@ def test_a_sub_sessions_snapshot_follows_its_tool_titles():
     snap = _applied(taken,
                     EventEnvelope(1, ToolTitles({"mcp__notes__add": "Add numbers"})))
     assert snap.tool_titles == {"mcp__notes__add": "Add numbers"} and snap.seq == 1
+    from kaden.api import Panel, PanelsChanged
+
+    shown = (Panel("0:follows", "Bilibili"),)
+    assert _applied(snap, EventEnvelope(2, PanelsChanged(shown))).panels == shown
 
 
 def test_a_step_started_since_the_snapshot_has_the_time_it_started():

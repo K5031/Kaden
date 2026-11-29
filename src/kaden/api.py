@@ -1205,6 +1205,29 @@ class ToolOutput:
 
 
 @dataclass(frozen=True, slots=True)
+class PanelRow:
+    text: str
+    detail: str = ""  # a quieter line under it
+
+
+@dataclass(frozen=True, slots=True)
+class Panel:
+    """What a Tools module keeps, for frontends to show beside the conversation
+    (Tools.panels): read-only, plain data. Its id is the module's own; the runtime prefixes
+    it with the module's place, so two modules' never clash."""
+
+    id: str
+    title: str
+    rows: Sequence[PanelRow] = ()
+    note: str = ""  # a line under the title ("Following 9")
+
+
+async def _no_panels() -> AsyncIterator[Sequence[Panel]]:
+    return
+    yield  # an async generator that yields nothing
+
+
+@dataclass(frozen=True, slots=True)
 class StandingWatch:
     """A watch a Tools module keeps on a conversation with a life (Tools.standing_watches):
     its tool and arguments. `as_user`: its outcomes are the user's own messages by another
@@ -1249,6 +1272,13 @@ class Tools(abc.ABC):
 
     @abc.abstractmethod
     async def execute(self, call: ToolCall, ctx: ToolContext) -> ToolOutput: ...
+
+    def panels(self) -> AsyncIterator[Sequence[Panel]]:
+        """Optional: the module's panels, all of them, yielded again whenever they change
+        (after a login, a follow, a poll). The runtime reads it from start to close in a
+        task of its own; a failure is logged and costs this module's panels only. None by
+        default."""
+        return _no_panels()
 
     async def standing_watches(self) -> Sequence[StandingWatch]:
         """Optional: watches (of its ToolSpec.watch tools) the module keeps on a
@@ -1812,6 +1842,7 @@ class RuntimeSnapshot:
     # permission or proposal prompt's details carry its tool's as "title".
     tool_titles: Mapping[str, str] = field(default_factory=dict)
     tool_icons: Mapping[str, str] = field(default_factory=dict)  # ToolSpec.icon, likewise
+    panels: Sequence[Panel] = ()  # the Tools modules' (Tools.panels, PanelsChanged)
 
 
 # Runtime events. TextDelta / ReasoningDelta / ToolCallDelta are reused from Core's stream.
@@ -1949,6 +1980,14 @@ class PromptClosed:
 
 
 @dataclass(frozen=True, slots=True)
+class PanelsChanged:
+    """The Tools modules' panels changed (RuntimeSnapshot.panels): all of them, in module
+    order."""
+
+    panels: Sequence[Panel]
+
+
+@dataclass(frozen=True, slots=True)
 class ToolTitles:
     """The offered tools' titles or icons changed (RuntimeSnapshot.tool_titles, tool_icons):
     a listing found a tool server's tools, at a request or soon after a conversation opened
@@ -2036,6 +2075,7 @@ type RuntimeEvent = (
     | ToolBackgrounded
     | ToolFinished
     | ToolTitles
+    | PanelsChanged
     | ModelRetry
     | ModelSelected
     | SettingsChanged
