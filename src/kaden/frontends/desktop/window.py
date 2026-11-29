@@ -21,9 +21,11 @@ from typing import Any
 
 from PySide6.QtCore import (
     QCoreApplication,
+    QEasingCurve,
     QEvent,
     QFileSystemWatcher,
     QPoint,
+    QPropertyAnimation,
     QSize,
     Qt,
     QTimer,
@@ -48,6 +50,7 @@ from PySide6.QtWidgets import (
     QDialog,
     QFileDialog,
     QFrame,
+    QGraphicsOpacityEffect,
     QHBoxLayout,
     QInputDialog,
     QLabel,
@@ -146,6 +149,7 @@ VOICE_DIR = "voice"  # the speech models, in the data folder
 EMPTY_TITLE = "Start a conversation"
 
 
+FADE_MS = 160  # a switch between the views: what showed fades out over the new one
 # Layout passes a switch runs before its first paint, at most; a pass lays out one level
 # more (a message's height for its width, then what holds it): two do, measured.
 SETTLE_PASSES = 4
@@ -272,6 +276,8 @@ class MainWindow(QMainWindow):
         self._life_was_busy = False  # the view's agent was working at the last status
         self._viewing: Viewing | None = None  # the sub-session on screen instead of it
         self._life_view: Viewing | None = None  # the life's, kept while the chats show
+        self._fade: QLabel | None = None  # the view a switch left, fading out over the new
+        self._fading: QPropertyAnimation | None = None  # its fading
         self._target = Target()
         # Talking with Kaden; its speech models are kept beside the zoom's file, which
         # the frontend reads before the window opens and writes when it has closed.
@@ -1398,6 +1404,42 @@ class MainWindow(QMainWindow):
         self._life_frame(True)
         self._settle()
 
+    def _fade_out(self) -> None:
+        """Lay the window as it shows now over it and fade that out, while what replaces
+        it is built under it: a switch is a short blend, whatever the new view does in
+        its first frames. A switch during one starts from what shows then."""
+        if not self.isVisible() or self.isMinimized():
+            return
+        # Inside the frame: its shadow and corners stay the live ones, drawn over it.
+        area = self.contentsRect()
+        picture = self.grab(area)  # a fade under way included, as it shows
+        self._end_fade()
+        cover = QLabel(self, objectName="switchFade")
+        cover.setPixmap(picture)
+        cover.setGeometry(area)
+        cover.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        effect = QGraphicsOpacityEffect(cover)
+        cover.setGraphicsEffect(effect)
+        fading = QPropertyAnimation(effect, b"opacity", cover)
+        fading.setDuration(FADE_MS)
+        fading.setStartValue(1.0)
+        fading.setEndValue(0.0)
+        fading.setEasingCurve(QEasingCurve.Type.OutCubic)
+        # Its own end only: a later fade's cover is not this one's to remove.
+        fading.finished.connect(lambda: self._fade is cover and self._end_fade())
+        cover.show()
+        cover.stackUnder(self._corners)
+        self._fade, self._fading = cover, fading
+        fading.start()
+
+    def _end_fade(self) -> None:
+        if (cover := self._fade) is not None:
+            if self._fading is not None:
+                self._fading.stop()
+            self._fade = self._fading = None
+            cover.hide()
+            cover.deleteLater()
+
     @staticmethod
     def _settle() -> None:
         """Lay out what changed now, to the end: a message's height follows its width
@@ -1427,6 +1469,7 @@ class MainWindow(QMainWindow):
             return
         if on:
             self.continuous_switch.set_unseen(False)  # what it said is in its view
+        self._fade_out()
         # All at once, before Qt next paints: never half one view, half the other.
         if not on:
             self._leave_session()
@@ -1474,6 +1517,7 @@ class MainWindow(QMainWindow):
         def chosen() -> None:
             async def apply() -> None:
                 await life.set_identity(dialog.name.text(), dialog.about.toPlainText())
+                self._fade_out()
                 self._life_frame(True, waking=True)
                 await self._show_life()
             self.home.command(apply())
@@ -1510,6 +1554,7 @@ class MainWindow(QMainWindow):
             loaded.cancel()
         # The user went back meanwhile, it restarted, or another wake showed it already.
         if self._life_on and self._life_view is view and self._viewing is not view:
+            self._fade_out()  # from its waking line
             self._enter_life(view)
 
     def show_panels(self, on: bool) -> None:

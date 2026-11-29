@@ -2531,6 +2531,45 @@ async def test_switching_between_the_views_is_one_step_each_way(make, qapp):
     window.close()
 
 
+async def test_a_switch_fades_from_the_view_it_leaves(make, qapp):
+    """What showed is laid over the window as it was and fades out, so whatever the new
+    view does in its first frames is a soft blend, never a jump; then it is gone."""
+    from kaden.frontends.desktop.window import FADE_MS
+
+    h: Harness = await make()
+    await h.start()
+    them: Harness = await make()
+    await them.start()
+    life = FakeLife(them.runtime)
+    controller = Controller(h.runtime, ConversationModel())
+    window = MainWindow(h.runtime, controller, life=life)
+    asyncio.create_task(controller.run())
+    window.show()
+
+    def faded() -> bool:  # the fade runs on Qt's own timers
+        qapp.processEvents()
+        return window._fade is None
+
+    window.continuous_switch.click()
+    fade = window._fade
+    assert fade is not None and fade.isVisible() and fade.geometry() == window.contentsRect()
+    window.continuous_switch.click()  # back during it: a new fade, from the blend shown
+    window.continuous_switch.click()
+    assert window._fade is not None and window._fade is not fade
+    fade = window._fade
+    assert not fade.pixmap().isNull()
+    assert fade.testAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+    await eventually(lambda: window.showing_life)
+    await eventually(faded, timeout=FADE_MS / 1000 * 4 + 1)
+    window.continuous_switch.click()  # and back
+    assert window._fade is not None
+    await eventually(faded, timeout=FADE_MS / 1000 * 4 + 1)
+    window.hide()
+    window.continuous_switch.click()  # nothing on screen: nothing to fade
+    assert window._fade is None
+    window.close()
+
+
 async def test_a_switch_is_laid_out_before_it_is_first_drawn(make, qapp):
     """Its first paint is how it stays: each message as tall as its width makes it, the
     scroll bar there and at the end; never laid out half, then text moving aside."""
