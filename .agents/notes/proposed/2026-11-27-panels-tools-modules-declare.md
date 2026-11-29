@@ -13,6 +13,9 @@ let an extension show its state beside the main view: VS Code has tree views
 them), and Claude has a side view of its workers. Kaden's frontends know no tool by
 name, so a module has no way to show anything of its own.
 
+Continuous's World panel ([its world](../implemented/2026-11-29-its-world.md)) is where a
+life's module panels, its Bilibili channels first, would show.
+
 ## Proposal
 
 ### Contract (api.py)

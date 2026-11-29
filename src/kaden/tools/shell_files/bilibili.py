@@ -53,6 +53,7 @@ _VIDEO = {"video": {"type": "string",
 SPECS: tuple[ToolSpec, ...] = (
     ToolSpec(
         name="BiliVideo",
+        icon="video",
         description=(
             "A Bilibili video's details (title, uploader, date, length, views, likes, "
             "description, its parts) and what is said in it, from its subtitles where "
@@ -62,6 +63,7 @@ SPECS: tuple[ToolSpec, ...] = (
         read_only=True),
     ToolSpec(
         name="BiliDanmaku",
+        icon="video",
         description=(
             "A Bilibili video's danmaku: what viewers wrote, each at its moment in the "
             "video. from_s and to_s keep a stretch of it."),
@@ -75,6 +77,7 @@ SPECS: tuple[ToolSpec, ...] = (
         read_only=True, deferred=True),
     ToolSpec(
         name="BiliComments",
+        icon="video",
         description="A Bilibili video's top comments, with their likes and top replies.",
         parameters={"type": "object", "properties": {
             **_VIDEO,
@@ -84,6 +87,7 @@ SPECS: tuple[ToolSpec, ...] = (
         read_only=True, deferred=True),
     ToolSpec(
         name="BiliFrames",
+        icon="video",
         description=(
             "Pictures of a Bilibili video at the moments given, in seconds from its "
             f"start, to look at: up to {MAX_FRAMES} at once."),

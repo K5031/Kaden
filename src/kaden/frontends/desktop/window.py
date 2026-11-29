@@ -133,6 +133,7 @@ from kaden.frontends.desktop.widgets import (
     local_files,
     text_label,
 )
+from kaden.frontends.desktop.world import WorldPanel
 from kaden.frontends.life import Life
 from kaden.frontends.remote import RemoteRuntime
 from kaden.frontends.sessions import SubSession, SubSessions
@@ -263,6 +264,7 @@ class MainWindow(QMainWindow):
         self.told_of_tray = False  # the first close in a run says Kaden runs on
         self._quitting = False
         self._life_on = False  # its view is up, or coming up while it starts
+        self._life_was_busy = False  # the view's agent was working at the last status
         self._viewing: Viewing | None = None  # the sub-session on screen instead of it
         self._target = Target()
         # Talking with Kaden; its speech models are kept beside the zoom's file, which
@@ -421,6 +423,11 @@ class MainWindow(QMainWindow):
         self.files_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.files_button.clicked.connect(self.open_files)
         self.files_button.hide()
+        self.world_button = QToolButton(text="World", checkable=True)
+        self.world_button.setToolTip("What they made and keep in mind")
+        self.world_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.world_button.toggled.connect(self.show_world)
+        self.world_button.hide()
         titles.addWidget(self.view_menu_button)
         titles.addWidget(self.title_label, 100)  # a chat's title takes the room there is
         # The life's name in its view, as wide as it is, so Files follows it.
@@ -431,6 +438,7 @@ class MainWindow(QMainWindow):
         # As tall in both views, so the Continuous switch keeps its place.
         self.title_label.setMinimumHeight(self.view_menu_button.sizeHint().height())
         titles.addWidget(self.files_button)
+        titles.addWidget(self.world_button)
         titles.addStretch(1)
         titles.addWidget(self.duty_label)
         head.addLayout(titles, 1)
@@ -600,7 +608,15 @@ class MainWindow(QMainWindow):
         banner_row.setContentsMargins(20, 10, 20, 0)
         banner_row.addWidget(self.banner)
         column.addLayout(banner_row)
-        column.addWidget(self.conversation, 1)
+        # Continuous's world beside its conversation, under the header (World); never in
+        # the chats.
+        self.world = WorldPanel(self._open_its_file)
+        self.world.hide()
+        beside = QHBoxLayout()
+        beside.setSpacing(0)
+        beside.addWidget(self.conversation, 1)
+        beside.addWidget(self.world)
+        column.addLayout(beside, 1)
         # Where the life's conversation comes while its process starts.
         self.waking = text_label("Waking up…", selectable=False, tone="muted")
         self.waking.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -970,6 +986,10 @@ class MainWindow(QMainWindow):
                 self._refresh_status()
             case StatusChanged():
                 self._refresh_status()
+                busy = self.model.busy
+                if self._life_on and self._life_was_busy and not busy:
+                    self.show_world(self.world_button.isChecked())  # its turn ended: again
+                self._life_was_busy = busy
             case ConversationListChanged() | MemoryListChanged():
                 pass  # a sub-session's own: the window lists the home's
             case _:
@@ -1353,14 +1373,20 @@ class MainWindow(QMainWindow):
         self.sidebar.setVisible(not on)
         self.title_label.setVisible(not on)
         for widget in (self.life_name, self.view_menu_button,
-                       self.files_button, self.view_gear_button, self._gear_balance):
+                       self.files_button, self.world_button, self.view_gear_button,
+                       self._gear_balance):
             widget.setVisible(on)
+        self._life_was_busy = False  # another model's state from here on
+        if not on:
+            self.world_button.setChecked(False)  # its world goes with its view
         self._gear_balance.setFixedWidth(self.view_gear_button.sizeHint().width())
         self.waking.setVisible(waking)
         self.conversation.setVisible(not waking)
         self.composer.setVisible(not waking)
         self._refresh_status()
         self._show_voice()  # the message box's hint names whom it talks to
+        if on and not waking:
+            self.show_world(self.world_button.isChecked())  # up now: asked for while waking
 
     def _name_life(self) -> None:
         """Before it first lives: its name and who it is. Later they are in its settings."""
@@ -1404,6 +1430,18 @@ class MainWindow(QMainWindow):
         self._show(Viewing(None, life.runtime, controller,
                            asyncio.create_task(controller.run())))
         self._life_frame(True)
+
+    def show_world(self, on: bool) -> None:
+        """Open or close the panel of what the life made and keeps in mind, read afresh;
+        while it wakes, once it is up (_life_frame)."""
+        up = self._life_on and self.waking.isHidden() and self.life is not None
+        self.world.setVisible(on and up)
+        if on and up and self.life is not None and self.life.running:
+            self.world.refresh(self.life.home, self.life.runtime)
+
+    def _open_its_file(self, path: Path) -> None:
+        if not QDesktopServices.openUrl(QUrl.fromLocalFile(str(path))):
+            QMessageBox.warning(self, "Kaden", f"Could not open {path}.")
 
     def open_files(self) -> None:
         """Its folder, in the user's own file manager; made first, since it is only made

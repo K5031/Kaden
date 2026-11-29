@@ -117,3 +117,12 @@ async def test_a_message_that_cannot_be_read_does_not_end_the_channel():
     err.feed_eof()
     await channel.ended.wait()
     assert heard[-1] is None
+
+
+def test_tool_icons_cross_the_channel():
+    from kaden.api import ToolTitles
+
+    said = ToolTitles({"look": "Look around"}, {"look": "web"})
+    assert from_json(json.loads(json.dumps(to_json(said)))) == said
+    older = {"type": "ToolTitles", "titles": {"look": "Look around"}}  # a child before icons
+    assert from_json(older) == ToolTitles({"look": "Look around"}, {})

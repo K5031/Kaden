@@ -45,6 +45,7 @@ MEMORY = ToolSpec(
         # Any other name (old_str, as Anthropic's memory tool has it) is named back.
         "additionalProperties": False,
     },
+    icon="memory",
 )
 
 

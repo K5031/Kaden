@@ -270,8 +270,8 @@ def _applied(snap: RuntimeSnapshot, envelope: EventEnvelope) -> RuntimeSnapshot:
             return replace(snap, duty_wake_at=wake_at)
         case PlanModeChanged(on=on):
             return replace(snap, plan_mode=on)
-        case ToolTitles(titles=titles):
-            return replace(snap, tool_titles=titles)
+        case ToolTitles(titles=titles, icons=icons):
+            return replace(snap, tool_titles=titles, tool_icons=icons)
         case ToolStarted(call=call):
             # When it reached us: the event carries no time of its own.
             return replace(snap, operations=(*snap.operations, OperationInfo(call, time.time())))

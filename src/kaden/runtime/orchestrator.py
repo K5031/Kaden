@@ -554,6 +554,7 @@ class Runtime:
         self._skill_problems: list[str] = []
         self._tool_owner: dict[str, Tools] = {}  # the Tools module that offered each name
         self._titles: dict[str, str] = {}  # the offered tools' titles (ToolSpec.title)
+        self._icons: dict[str, str] = {}  # and their icons (ToolSpec.icon)
         self._wake_set: set[CallId] | None = None
         self._immediate_wake = False
         self._unseen = False
@@ -603,6 +604,7 @@ class Runtime:
             plan_mode=self._plan_mode,
             prompts=tuple(o.prompt for o in self._open.values()),
             tool_titles=dict(self._titles),
+            tool_icons=dict(self._icons),
         )
 
     async def list_models(self) -> Sequence[ModelInfo]:
@@ -1425,9 +1427,10 @@ class Runtime:
                     owners[spec.name] = module
         self._memory_tools, self._tool_owner = memory_tools, owners
         titles = {spec.name: spec.title for spec in specs.values() if spec.title}
-        if titles != self._titles:
-            self._titles = titles
-            self._emit(ToolTitles(dict(titles)))
+        icons = {spec.name: spec.icon for spec in specs.values() if spec.icon}
+        if (titles, icons) != (self._titles, self._icons):
+            self._titles, self._icons = titles, icons
+            self._emit(ToolTitles(dict(titles), dict(icons)))
         deferrable = [s for s in specs.values() if s.deferrable and not s.deferred]
         searchable = [s for s in specs.values() if s.deferred]  # always, however few
         if sum(len(json.dumps(_definition(s))) for s in deferrable) > DEFER_OVER_CHARS:

@@ -178,6 +178,12 @@ class ToolItem:
     # The tools' titles by name (ToolSpec.title): the model's, shared, so titles learned
     # later name the steps already shown.
     titles: Mapping[str, str] = field(default_factory=dict, repr=False)
+    icons: Mapping[str, str] = field(default_factory=dict, repr=False)  # ToolSpec.icon, shared
+
+    @property
+    def icon(self) -> str | None:
+        """Its tool's icon (ToolSpec.icon), if it declares one."""
+        return self.icons.get(self.name)
 
     @property
     def sentence(self) -> str:
@@ -416,6 +422,7 @@ class ConversationModel:
         self.has_earlier = False
         self.closed = False
         self.titles: dict[str, str] = {}  # the tools' titles by name (ToolSpec.title)
+        self.icons: dict[str, str] = {}  # and their icons (ToolSpec.icon)
         self._tools: dict[str, ToolItem] = {}
         self._cards: set[str] = set()  # calls shown as the card or the checklist, not as steps
         self._stream: list[AssistantItem | ToolItem] = []  # not yet committed
@@ -471,6 +478,8 @@ class ConversationModel:
         self._plan = None
         self.titles.clear()
         self.titles.update(snapshot.tool_titles)
+        self.icons.clear()
+        self.icons.update(snapshot.tool_icons)
         self.prompts = {prompt.id: prompt for prompt in snapshot.prompts}
         self.plan_mode = snapshot.plan_mode
         self.card = None
@@ -581,8 +590,8 @@ class ConversationModel:
                     self.on_change(Updated(item))
             case ToolFinished(result=result, duration_s=duration):
                 self._finish(result, duration)
-            case ToolTitles(titles=titles):
-                self.learn_titles(titles)
+            case ToolTitles(titles=titles, icons=icons):
+                self.learn_titles(titles, icons)
             case PromptOpened(prompt=prompt):
                 self.prompts[prompt.id] = prompt
                 self.on_change(PromptsChanged())
@@ -725,15 +734,17 @@ class ConversationModel:
             self._cards.add(call.id)
         return call.id not in self._cards
 
-    def learn_titles(self, titles: Mapping[str, str]) -> None:
-        """The tools' titles (ToolSpec.title), all of them, for the steps shown and to
-        come; steps whose title changed are redrawn."""
-        changed = {name for name in {*self.titles, *titles}
-                   if self.titles.get(name) != titles.get(name)}
+    def learn_titles(self, titles: Mapping[str, str], icons: Mapping[str, str]) -> None:
+        """The tools' titles and icons (ToolSpec.title, icon), all of them, for the steps
+        shown and to come; steps whose title or icon changed are redrawn."""
+        changed = {name for old, new in ((self.titles, titles), (self.icons, icons))
+                   for name in {*old, *new} if old.get(name) != new.get(name)}
         if not changed:
             return
-        self.titles.clear()  # in place: the steps share it
+        self.titles.clear()  # in place: the steps share them
         self.titles.update(titles)
+        self.icons.clear()
+        self.icons.update(icons)
         for item in self._tools.values():
             if item.name in changed:
                 self.on_change(Updated(item))
@@ -741,7 +752,7 @@ class ConversationModel:
     def _add_tool(self, call: ToolCall, *, streaming: bool = False) -> ToolItem:
         arguments = "" if streaming else json.dumps(call.arguments, ensure_ascii=False)
         item = self._tools[call.id] = self._add(
-            ToolItem(call.id, call.name, arguments, titles=self.titles))
+            ToolItem(call.id, call.name, arguments, titles=self.titles, icons=self.icons))
         return item
 
     def _set_card(self, card: Card | None) -> None:

@@ -44,6 +44,7 @@ _CORE_GRAPHICS = "/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics
 
 SPEC = ToolSpec(
     name=NAME,
+    icon="screen",
     description=(
         "Look at the user's desktop: takes a picture of everything on their screen right "
         "now, all monitors, and shows it to you. Use it when the user asks you to look at "

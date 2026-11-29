@@ -72,9 +72,12 @@ closed it.
   you, or Resting. **Files** next to it opens their folder: they know you can see it, and
   what they keep there is up to them. Their view is lit softly from above in the theme's
   accent colour, so it looks like their own place rather than one of your chats, and it is
-  divided by day ("Today", "Yesterday", the weekday, then the date), with the time beside
-  what they did (a folded line shows the time of the step it names; one that failed says
-  so instead).
+  divided by day ("Today", "Yesterday", the weekday, then the date). What they did shows
+  as a timeline between your messages and their replies: each thing at its time on the
+  left, with an icon for its kind (a message, a video, writing, reading, the web, their
+  memory, a command, your screen); one that failed says so. **World**, next to Files,
+  opens a panel of what is theirs: what they made (the files in their folder, newest
+  first, by title; click one to open it) and what they keep in mind (their memory notes).
 - **They talk to you when they want to.** What they say stays in their view. While you
   are in your chats, a dot on the **Continuous** switch says they said something, and a
   notification shows it when the window is not in front; opening their view clears it.

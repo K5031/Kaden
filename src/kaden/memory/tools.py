@@ -55,6 +55,7 @@ RECALL = ToolSpec(
         "required": ["query"],
     },
     read_only=True,
+    icon="memory",
 )
 READ_AROUND = ToolSpec(
     "read_around",
@@ -73,6 +74,7 @@ READ_AROUND = ToolSpec(
         "required": ["message_id"],
     },
     read_only=True,
+    icon="memory",
 )
 READ_NOTE = ToolSpec(
     "read_note",
@@ -80,6 +82,7 @@ READ_NOTE = ToolSpec(
     "the user asks.",
     {"type": "object", "properties": {"title": _TITLE}, "required": ["title"]},
     read_only=True,
+    icon="memory",
 )
 SAVE_NOTE = ToolSpec(
     "save_note",
@@ -93,12 +96,14 @@ SAVE_NOTE = ToolSpec(
         "description": {"type": "string", "description": "One line: what the note is about."},
         "text": {"type": "string"}},
      "required": ["title", "description", "text"]},
+    icon="memory",
 )
 FORGET_NOTE = ToolSpec(
     "forget_note",
     "Delete a memory note, when the user asks or it is no longer true. To drop one fact, "
     "save the note without it instead.",
     {"type": "object", "properties": {"title": _TITLE}, "required": ["title"]},
+    icon="memory",
 )
 
 

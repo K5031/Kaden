@@ -128,3 +128,33 @@ async def test_a_proposal_carries_its_tools_title(make: Any) -> None:
     await h.turn("add")
     [opened] = [e for e in h.rec.of(PromptOpened) if e.prompt.kind == "proposal"]
     assert opened.prompt.details["title"] == "Add numbers"
+
+
+async def test_tools_icons_reach_frontends_with_their_titles(make: Any) -> None:
+    """A tool's icon (ToolSpec.icon) travels as its title does: in the snapshot and the
+    titles event, said again only when it changes."""
+    from dataclasses import replace
+
+    h = await make(core=ScriptedCore([Step(text="done")]))
+    spec = h.tools.instant("look")
+    h.tools.specs["look"] = replace(spec, title="Look around", icon="web")
+    await h.start()
+    await eventually(lambda: h.runtime.snapshot().tool_icons.get("look") == "web")
+    [said] = h.rec.of(ToolTitles)
+    assert said.titles == {"look": "Look around"} and said.icons["look"] == "web"
+    assert said.icons["recall"] == "memory"  # Memory's tools declare theirs too
+
+
+def test_kadens_own_tools_declare_their_icons(tmp_path) -> None:
+    from kaden.api import TOOL_ICONS
+    from kaden.tools.shell_files import ShellFilesTools
+    from kaden.tools.shell_files.bili_account import ACCOUNT_SPECS, LOGIN, MESSAGE_SPECS
+
+    listed = asyncio.run(ShellFilesTools(tmp_path).list_tools())
+    # With those of an account, which it lists only when it has one.
+    specs = {s.name: s for s in (*listed, LOGIN, *ACCOUNT_SPECS, *MESSAGE_SPECS)}
+    expected = {"Bash": "command", "Read": "read", "Write": "write", "Edit": "write",
+                "Glob": "read", "Grep": "read", "WebFetch": "web", "BiliMessage": "message",
+                "BiliVideo": "video"}
+    assert {n: specs[n].icon for n in expected} == expected
+    assert all(s.icon in (None, *TOOL_ICONS) for s in specs.values())

@@ -312,6 +312,9 @@ QMainWindow, QDialog {{ background: {c.bg}; }}
 QWidget#sidebar {{ background: {c.side}; }}
 QSplitter::handle {{ background: {c.line}; }}
 QScrollArea, QWidget#transcript {{ background: {c.bg}; border: none; }}
+QFrame#world {{ background: {c.side}; border: 1px solid {c.line}; border-right: none;
+    border-top-left-radius: 10px; border-bottom-left-radius: 10px; }}
+QFrame#world QListWidget {{ background: transparent; border: none; }}
 QWidget#main[life="true"] {{ background: qradialgradient(cx: 0.5, cy: -0.15, radius: 1.1,
     fx: 0.5, fy: -0.15, stop: 0 {lit}, stop: 1 {c.bg}); }}
 QWidget#main[life="true"] QScrollArea, QWidget#main[life="true"] QWidget#transcript,
@@ -454,8 +457,9 @@ def mark(widget: QWidget, name: str, value: object) -> None:
 
 def icon(kind: str, color: str, size: int = 16) -> QIcon:
     """A line icon: "send" (an up arrow), "stop" (a square), "folder", "gear", "menu" (three
-    lines), "plus", "microphone", "speaker", "copy", "check", "folded" and "unfolded" (chevrons), a plan step's "done", "todo" or "dropped", or a
-    window control:
+    lines), "plus", "microphone", "speaker", "copy", "check", "folded" and "unfolded" (chevrons), a plan step's "done", "todo" or "dropped", what a tool does
+    (api.TOOL_ICONS: "message", "video", "write", "read", "web", "memory", "command",
+    "screen"), or a window control:
     "minimize", "maximize", "restore", "close"."""
     scale = 2
     pixmap = QPixmap(size * scale, size * scale)
@@ -567,6 +571,61 @@ def icon(kind: str, color: str, size: int = 16) -> QIcon:
             path.lineTo(s * 0.42, s * 0.72)
             path.lineTo(s * 0.78, s * 0.3)
             painter.drawPath(path)
+        # What a tool does (api.TOOL_ICONS), on Continuous's timeline.
+        case "message":  # a speech bubble
+            painter.setPen(QPen(QColor(color), size / 12))
+            path = QPainterPath()
+            path.addRoundedRect(QRectF(s * 0.16, s * 0.2, s * 0.68, s * 0.46), s * 0.12,
+                                s * 0.12)
+            painter.drawPath(path)
+            tail = QPainterPath(QPointF(s * 0.34, s * 0.66))
+            tail.lineTo(s * 0.28, s * 0.82)
+            tail.lineTo(s * 0.5, s * 0.66)
+            painter.drawPath(tail)
+        case "video":  # a screen with a play mark
+            painter.setPen(QPen(QColor(color), size / 12))
+            painter.drawRoundedRect(QRectF(s * 0.14, s * 0.24, s * 0.72, s * 0.52), 2, 2)
+            painter.setBrush(QColor(color))
+            play = QPainterPath(QPointF(s * 0.43, s * 0.38))
+            play.lineTo(s * 0.62, s * 0.5)
+            play.lineTo(s * 0.43, s * 0.62)
+            play.closeSubpath()
+            painter.drawPath(play)
+        case "write":  # a pencil
+            path = QPainterPath(QPointF(s * 0.24, s * 0.76))
+            path.lineTo(s * 0.3, s * 0.56)
+            path.lineTo(s * 0.66, s * 0.2)
+            path.lineTo(s * 0.8, s * 0.34)
+            path.lineTo(s * 0.44, s * 0.7)
+            path.closeSubpath()
+            painter.setPen(QPen(QColor(color), size / 12))
+            painter.drawPath(path)
+        case "read":  # a page with lines
+            painter.setPen(QPen(QColor(color), size / 12))
+            painter.drawRoundedRect(QRectF(s * 0.24, s * 0.14, s * 0.52, s * 0.72), 2, 2)
+            for y in (0.34, 0.5, 0.66):
+                painter.drawLine(QPointF(s * 0.36, s * y), QPointF(s * 0.64, s * y))
+        case "web":  # a globe
+            painter.setPen(QPen(QColor(color), size / 12))
+            centre = QPointF(s / 2, s / 2)
+            painter.drawEllipse(centre, s * 0.34, s * 0.34)
+            painter.drawEllipse(centre, s * 0.14, s * 0.34)
+            painter.drawLine(QPointF(s * 0.16, s * 0.5), QPointF(s * 0.84, s * 0.5))
+        case "memory":  # a book
+            painter.setPen(QPen(QColor(color), size / 12))
+            painter.drawRoundedRect(QRectF(s * 0.22, s * 0.16, s * 0.56, s * 0.68), 2, 2)
+            painter.drawLine(QPointF(s * 0.34, s * 0.16), QPointF(s * 0.34, s * 0.84))
+        case "command":  # a prompt, >_
+            path = QPainterPath(QPointF(s * 0.22, s * 0.3))
+            path.lineTo(s * 0.42, s * 0.5)
+            path.lineTo(s * 0.22, s * 0.7)
+            painter.drawPath(path)
+            painter.drawLine(QPointF(s * 0.5, s * 0.72), QPointF(s * 0.78, s * 0.72))
+        case "screen":  # a monitor
+            painter.setPen(QPen(QColor(color), size / 12))
+            painter.drawRoundedRect(QRectF(s * 0.14, s * 0.18, s * 0.72, s * 0.48), 2, 2)
+            painter.drawLine(QPointF(s * 0.5, s * 0.66), QPointF(s * 0.5, s * 0.8))
+            painter.drawLine(QPointF(s * 0.34, s * 0.8), QPointF(s * 0.66, s * 0.8))
         case "todo" | "dropped":  # a dashed circle
             painter.setPen(QPen(QColor(color), size / 12, Qt.PenStyle.DashLine))
             painter.drawEllipse(QPointF(s / 2, s / 2), s * 0.42, s * 0.42)

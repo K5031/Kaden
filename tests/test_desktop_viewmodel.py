@@ -1143,3 +1143,18 @@ def test_a_later_wakes_thinking_stays_with_its_step():
         [think1, first], [think2, second]]
     said = UserItem("hello")  # a message between: the run begins again, nothing to split
     assert step_segments([first, said, second], gap_s=600) == [[first], said, [second]]
+
+
+def test_a_step_knows_its_tools_icon():
+    from dataclasses import replace
+
+    from kaden.api import ToolTitles
+    from kaden.frontends.desktop.viewmodel import ToolItem
+
+    history = [Message("a1", Role.ASSISTANT, (ToolCall("c1", "look", {}),), _day(0))]
+    model = ConversationModel(days=True)
+    model.load(replace(_snapshot(), tool_icons={"look": "web"}), history)
+    [step] = of(model, ToolItem)
+    assert step.icon == "web"
+    model.apply(ToolTitles({}, {"look": "read"}))  # a listing found it changed
+    assert step.icon == "read"

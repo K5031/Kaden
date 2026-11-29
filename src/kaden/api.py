@@ -372,6 +372,13 @@ class ToolSpec:
     title: str | None = None  # a short name for people ("Add numbers"), which frontends
     #   show for a call that has no sentence of its own (DESCRIPTION_ARG): a tool
     #   server's own title for its tool. Never sent to the model.
+    icon: str | None = None  # one of TOOL_ICONS, which frontends may draw beside its calls
+    #   (Continuous's timeline); None, or one a frontend does not know: a plain mark.
+    #   Never sent to the model.
+
+
+# What a tool may declare as its icon (ToolSpec.icon): what kind of thing a call of it does.
+TOOL_ICONS = ("message", "video", "write", "read", "web", "memory", "command", "screen")
 
 
 FOREGROUND_TIMEOUT_S = 120.0  # a foreground call's limit unless its `timeout` says
@@ -1804,6 +1811,7 @@ class RuntimeSnapshot:
     # frontends name a step without a sentence by. ToolTitles says when they change; a
     # permission or proposal prompt's details carry its tool's as "title".
     tool_titles: Mapping[str, str] = field(default_factory=dict)
+    tool_icons: Mapping[str, str] = field(default_factory=dict)  # ToolSpec.icon, likewise
 
 
 # Runtime events. TextDelta / ReasoningDelta / ToolCallDelta are reused from Core's stream.
@@ -1942,11 +1950,12 @@ class PromptClosed:
 
 @dataclass(frozen=True, slots=True)
 class ToolTitles:
-    """The offered tools' titles changed (RuntimeSnapshot.tool_titles): a listing found a
-    tool server's tools, at a request or soon after a conversation opened (a server may
-    take a while to start)."""
+    """The offered tools' titles or icons changed (RuntimeSnapshot.tool_titles, tool_icons):
+    a listing found a tool server's tools, at a request or soon after a conversation opened
+    (a server may take a while to start). Both whole."""
 
     titles: Mapping[str, str]
+    icons: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)

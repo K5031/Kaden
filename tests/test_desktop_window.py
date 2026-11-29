@@ -2505,6 +2505,7 @@ async def test_the_lifes_view_shows_what_it_is_doing_and_opens_its_folder(make, 
     await h.start()
     them: Harness = await make()
     them.tools.slow("look", 0.5)
+    them.tools.specs["look"] = replace(them.tools.specs["look"], icon="web")
     them.core.add(Step(calls=[call("look", {"step_summary": "Reading about fox legends"})]),
                   Step(text=""))
     await them.start()
@@ -2527,13 +2528,23 @@ async def test_the_lifes_view_shows_what_it_is_doing_and_opens_its_folder(make, 
     await eventually(lambda: [d.text() for d in window.conversation.findChildren(DayLine)]
                      == ["Today"])
 
-    def times() -> list[str]:  # once its step has finished
-        steps = [*window.conversation.findChildren(StepGroup),
-                 *window.conversation.findChildren(ToolCard)]
-        return [w.state.text() for w in steps if w.state.isVisibleTo(window)]
+    from kaden.frontends.desktop.messages import RailMark
 
-    await eventually(lambda: times() and all(re.fullmatch(r"\d\d:\d\d", t)
-                                             for t in times()))
+    def rail() -> list[tuple[str, str | None]]:  # once its step has finished
+        return [(g.when.text(), g.mark.kind)
+                for g in window.conversation.findChildren(StepGroup)
+                if g.when.isVisibleTo(window)]
+
+    # On the timeline: its time on the left, its tool's icon on the rail.
+    await eventually(lambda: rail() and all(re.fullmatch(r"\d\d:\d\d", when) and kind == "web"
+                                            for when, kind in rail()))
+    assert all(m.isVisibleTo(window) for m in window.conversation.findChildren(RailMark)
+               if m.parent().isVisibleTo(window))
+    # A row opens as any step does, from the keyboard too.
+    [group] = [g for g in window.conversation.findChildren(StepGroup) if g.isVisibleTo(window)]
+    group.toggle.click()
+    [card] = [c for c in group.members() if isinstance(c, ToolCard)]
+    assert card.isVisibleTo(window) and card.toggle.isVisibleTo(window)
     assert window.files_button.isVisibleTo(window)
     life.home = them.data_dir / "life-home"  # not made yet: opening it makes it
     window.files_button.click()  # its folder, in the user's own file manager
@@ -3400,3 +3411,119 @@ def test_the_text_and_the_header_get_more_shade_than_the_picture_around(qapp, tm
     finally:
         theme.set_custom({})
         theme.set_theme(qapp, "system")
+
+
+async def test_a_work_chats_steps_are_not_on_a_timeline(make, qapp):
+    from kaden.frontends.desktop.messages import RailMark
+
+    h: Harness = await make()
+    h.core.add(Step(calls=[call("read", {})]), Step(text="ok"))
+    h.tools.instant("read")
+    await h.start()
+    window, controller, _ = await open_window(h)
+    controller.send("go")
+    await eventually(lambda: not controller.model.busy and widgets(window, ToolCard))
+    assert not [m for m in window.conversation.findChildren(RailMark) if m.isVisibleTo(window)]
+
+
+async def test_a_lifes_folded_steps_show_one_time_not_one_per_step(make, qapp):
+    """Opened, a group's steps are its own: the group's row has the time and the mark,
+    its steps none of their own under it."""
+    from kaden.frontends.desktop.messages import RailMark
+
+
+    h: Harness = await make()
+    await h.start()
+    them: Harness = await make()
+    them.tools.instant("look")
+    them.core.add(Step(calls=[call("look", {}), call("look", {})]), Step(text=""))
+    await them.start()
+    controller = Controller(h.runtime, ConversationModel())
+    window = MainWindow(h.runtime, controller, life=FakeLife(them.runtime))
+    asyncio.create_task(controller.run())
+    await eventually(lambda: controller.caught_up(h.runtime.snapshot().seq))
+    window.continuous_switch.click()
+    await eventually(lambda: window.showing_life)
+    await them.runtime.activate()
+    group = await eventually(lambda: next(iter(window.conversation.findChildren(StepGroup)),
+                                          None))
+    await eventually(lambda: len(group.members()) == 2)
+    group.toggle.click()
+    assert group.when.isVisibleTo(window)
+    assert not [m for m in group.body.findChildren(RailMark) if m.isVisibleTo(window)]
+    window.close()
+
+
+async def test_its_world_shows_what_it_made_and_keeps_in_mind(make, qapp, tmp_path,
+                                                              monkeypatch):
+    h: Harness = await make()
+    await h.start()
+    them: Harness = await make()
+    await them.start()
+    await them.runtime.save_note("Favourite bird", "The one it likes best", "Sea otter? No, bird.")
+    life = FakeLife(them.runtime)
+    life.home = tmp_path / "home"
+    life.home.mkdir()
+    (life.home / "book.md").write_text("# Strange true things\n")
+    opened: list[str] = []
+    monkeypatch.setattr(window_module.QDesktopServices, "openUrl",
+                        lambda url: opened.append(url.toLocalFile()) or True)
+    controller = Controller(h.runtime, ConversationModel())
+    window = MainWindow(h.runtime, controller, life=life)
+    asyncio.create_task(controller.run())
+    await eventually(lambda: controller.caught_up(h.runtime.snapshot().seq))
+    assert not window.world_button.isVisibleTo(window)  # the chats have none
+    window.continuous_switch.click()
+    await eventually(lambda: window.showing_life)
+    assert window.world_button.isVisibleTo(window) and not window.world.isVisibleTo(window)
+    window.world_button.click()
+    panel = window.world
+    await eventually(lambda: panel.isVisibleTo(window) and panel.made_titles()
+                     == ["Strange true things"] and "Favourite bird" in panel.kept_titles())
+    window.resize(1400, 800)
+    window.show()
+    qapp.processEvents()
+    assert panel.width() >= 200  # room of its own beside the view
+    panel.open_made(0)
+    assert opened == [str(life.home / "book.md")]
+    # It writes while the panel is open: seen once its turn ends.
+    (life.home / "poem.md").write_text("# A second poem\n")
+    await them.turn("write a poem")
+    await eventually(lambda: panel.made_titles()[:1] == ["A second poem"])
+    window.world_button.click()
+    assert not panel.isVisibleTo(window)
+    window.continuous_switch.click()
+    await eventually(lambda: not window.showing_life)
+    assert not panel.isVisibleTo(window)
+    window.close()
+
+
+async def test_world_while_it_wakes_waits_for_it(make, qapp, tmp_path):
+    """Opened before its process is up, the panel shows once it is, read then."""
+    h: Harness = await make()
+    await h.start()
+    them: Harness = await make()
+    await them.start()
+    life = FakeLife(them.runtime)
+    life.home = tmp_path / "home"
+    life.home.mkdir()
+    (life.home / "book.md").write_text("# Strange true things\n")
+    awake = asyncio.Event()
+
+    async def slow_start() -> None:
+        life.started += 1
+        await awake.wait()
+
+    life.start = slow_start  # type: ignore[method-assign]
+    controller = Controller(h.runtime, ConversationModel())
+    window = MainWindow(h.runtime, controller, life=life)
+    asyncio.create_task(controller.run())
+    window.continuous_switch.setChecked(True)  # its view, at once, while it wakes
+    assert not window.waking.isHidden()
+    window.world_button.click()  # no error, and nothing yet
+    assert not window.world.isVisibleTo(window)
+    awake.set()
+    await eventually(lambda: window.showing_life)
+    await eventually(lambda: window.world.isVisibleTo(window)
+                     and window.world.made_titles() == ["Strange true things"])
+    window.close()

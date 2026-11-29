@@ -13,13 +13,14 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import QEvent, QPoint, QRect, QSize, Qt, QTimer
+from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, QSize, Qt, QTimer
 from PySide6.QtGui import (
     QColor,
     QEnterEvent,
     QFont,
     QPainter,
     QPaintEvent,
+    QPen,
     QPixmap,
     QTextBlockFormat,
     QTextCharFormat,
@@ -42,7 +43,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from kaden.api import Image, ToolStatus
+from kaden.api import TOOL_ICONS, Image, ToolStatus
 from kaden.frontends.common import Card, duration
 from kaden.frontends.desktop import syntax, theme
 from kaden.frontends.desktop.viewmodel import (
@@ -578,15 +579,65 @@ def clock(timestamp: float) -> str:
     return time.strftime("%H:%M", time.localtime(timestamp))
 
 
-class ToolCard(QFrame):
-    """One row: the tool, what it works on, its state; details unfold below. `timed`: a
-    step that went well says when it happened, as in a life's view."""
+RAIL_WIDTH = 26  # px: the timeline's line, and a step's icon on it
+WHEN_WIDTH = 44  # px: the column of times to its left
 
-    def __init__(self, item: ToolItem, cancel: Callable[[str], None], *,
-                 timed: bool = False) -> None:
+
+class RailMark(QWidget):
+    """A step's place on Continuous's timeline: the line through the row, and on it the
+    step's tool's icon in a small disc (api.TOOL_ICONS), else a dot."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.kind: str | None = None
+        self._icon: tuple[tuple[str, str], QPixmap] | None = None  # by kind and colour
+        self.setFixedWidth(RAIL_WIDTH)
+        self.setMinimumHeight(RAIL_WIDTH)
+
+    def set_kind(self, kind: str | None) -> None:
+        if kind != self.kind:
+            self.kind = kind
+            self.update()
+
+    def paintEvent(self, event: Any) -> None:
+        colors = theme.current()
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        x, y = self.width() / 2, self.height() / 2
+        painter.setPen(QPen(QColor(colors.line), 1.5))
+        painter.drawLine(QPointF(x, 0), QPointF(x, self.height()))
+        if self.kind in TOOL_ICONS:
+            radius = RAIL_WIDTH / 2 - 2
+            painter.setPen(QPen(QColor(colors.line), 1))
+            painter.setBrush(QColor(colors.bg))
+            painter.drawEllipse(QPointF(x, y), radius, radius)
+            key = (self.kind, colors.muted)  # drawn once, again only for another theme
+            if self._icon is None or self._icon[0] != key:
+                self._icon = (key, theme.icon(self.kind, colors.muted, 14).pixmap(14, 14))
+            painter.drawPixmap(round(x - 7), round(y - 7), self._icon[1])
+        else:
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(colors.muted))
+            painter.drawEllipse(QPointF(x, y), 3, 3)
+
+
+def _rail(head: QHBoxLayout) -> tuple[QLabel, RailMark]:
+    """A group row's time and mark at the start of its head: shown on the timeline only."""
+    when = text_label(wrap=False, selectable=False, tone="muted")
+    when.setFixedWidth(WHEN_WIDTH)
+    when.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+    mark = RailMark()
+    head.insertWidget(0, mark)
+    head.insertWidget(0, when)
+    return when, mark
+
+
+class ToolCard(QFrame):
+    """One row: the tool, what it works on, its state; details unfold below."""
+
+    def __init__(self, item: ToolItem, cancel: Callable[[str], None]) -> None:
         super().__init__()
         self.item = item
-        self.timed = timed
         self.setObjectName("tool")
         self.ticking = QTimer(self, interval=1000)  # its seconds, while it runs
         self.ticking.timeout.connect(lambda: self.state.setText(self.item.state_label))
@@ -636,12 +687,10 @@ class ToolCard(QFrame):
         self.title.setText(item.summary)
         self.title.setToolTip(f"{item.name}: {item.detail}"
                               + (f" ({item.state_label}{duration})" if item.status else ""))
-        when = (clock(item.created_at) if self.timed and item.created_at is not None
-                and item.status is ToolStatus.OK else "")
-        self.state.setText(when or item.state_label + duration)
-        self.state.setVisible(item.status is not ToolStatus.OK or bool(when))
-        theme.mark(self.state, "tone", "muted" if when or item.status is None
-                   else TOOL_TONES.get(item.status, "muted"))
+        self.state.setText(item.state_label + duration)
+        self.state.setVisible(item.status is not ToolStatus.OK)
+        theme.mark(self.state, "tone", TOOL_TONES.get(item.status, "muted")
+                   if item.status is not None else "muted")
         self.cancel.setVisible(item.cancellable)
         _tick_while(self.ticking, item.running)
         self.progress.setText(item.progress)
@@ -691,11 +740,11 @@ class StepGroup(QFrame):
     way while it runs, then how many there were and what went wrong. Opens on a click."""
 
     def __init__(self, cancel: Callable[[str], None], *, timed: bool = False) -> None:
-        """`timed`: once nothing runs or went wrong, it says when its last step was, the
-        one its title names."""
+        """`timed`: a row of Continuous's timeline, with the time and icon of the step its
+        title names: the one under way, else its last. (A step is always shown in a group,
+        alone too: the group's row is its place on the timeline.)"""
         super().__init__()
         self.setObjectName("steps")
-        self.timed = timed
         self.active: ToolItem | None = None
         self.ticking = QTimer(self, interval=1000)  # the running step's seconds
         self.ticking.timeout.connect(self._tick)
@@ -717,6 +766,9 @@ class StepGroup(QFrame):
         head.addWidget(self.state)
         head.addStretch()
         head.addWidget(self.cancel)
+        self.when, self.mark = _rail(head)
+        for widget in (self.when, self.mark):
+            widget.setVisible(timed)
         layout.addWidget(self.header)
         # Folded, its steps' pictures still show (a code to scan); open, their cards do.
         self.pictures: list[QLabel] = []
@@ -744,14 +796,15 @@ class StepGroup(QFrame):
     def refresh(self) -> None:
         steps = [w.item for w in self.members() if isinstance(w, ToolCard)]
         title, state, self.active = group_heading(steps)
-        when = (clock(steps[-1].created_at) if self.timed and not state and steps
-                and steps[-1].created_at is not None else "")  # the step the title names
+        named = self.active or (steps[-1] if steps else None)  # the step the title names
+        self.when.setText(clock(named.created_at) if named and named.created_at else "")
+        self.mark.set_kind(named.icon if named else None)
         self.title.setText(title)
         self.title.setToolTip("\n".join(step.summary for step in steps))
-        self.state.setText(state or when)
-        tone = "muted" if self.active is not None or when else "error" if state else None
+        self.state.setText(state)
+        tone = "muted" if self.active is not None else "error" if state else None
         theme.mark(self.state, "tone", tone)
-        self.state.setVisible(bool(state or when))
+        self.state.setVisible(bool(state))
         self.cancel.setVisible(self.active is not None and self.active.cancellable)
         _tick_while(self.ticking, self.active is not None and self.active.running)
         pictures = tuple(p for step in steps for p in step.pictures)

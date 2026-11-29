@@ -121,6 +121,7 @@ _STRING = {"type": "string"}
 
 SHELL = ToolSpec(
     name="Bash",
+    icon="command",
     description=(
         "Run a shell command (sh) in the workspace and return its combined stdout and "
         "stderr plus the exit code. Output is truncated to the first and last part when "
@@ -161,6 +162,7 @@ SECRET_NAME = re.compile(r"KEY|TOKEN|SECRET|PASSW|CREDENTIAL", re.IGNORECASE)
 FILE_SPECS: tuple[ToolSpec, ...] = (
     ToolSpec(
         name="Read",
+        icon="read",
         description=(
             "Read a UTF-8 text file, its lines numbered as `cat -n` numbers them (the number, "
             "a tab, the line); the number and tab are not part of the file. Optional 1-based "
@@ -190,6 +192,7 @@ FILE_SPECS: tuple[ToolSpec, ...] = (
     ),
     ToolSpec(
         name="Write",
+        icon="write",
         description="Create or overwrite a text file, creating parent directories. A file that is "
             "there must have been read in this conversation, and be unchanged since. To change "
             "part of a file, use Edit: Write replaces all of it. Create only the files the "
@@ -198,6 +201,7 @@ FILE_SPECS: tuple[ToolSpec, ...] = (
     ),
     ToolSpec(
         name="Edit",
+        icon="write",
         description=(
             "Replace an exact string in a file, which must have been read in this "
             "conversation and be unchanged since. `old_string` must occur exactly once unless "
@@ -218,6 +222,7 @@ FILE_SPECS: tuple[ToolSpec, ...] = (
     ),
     ToolSpec(
         name="Glob",
+        icon="read",
         description=(
             "List the files under a directory (default: workspace root) whose path relative "
             "to it matches a glob `pattern`, the most recently changed first: `*` and `?` "
@@ -231,6 +236,7 @@ FILE_SPECS: tuple[ToolSpec, ...] = (
     ),
     ToolSpec(
         name="Grep",
+        icon="read",
         description=(
             "Search text files under a directory for a Python regular expression. "
             "`output_mode` \"files_with_matches\" (the default) lists the files that match, "
@@ -259,6 +265,7 @@ FILE_SPECS: tuple[ToolSpec, ...] = (
     ),
     ToolSpec(
         name="NotebookEdit",
+        icon="write",
         description=(
             "Replace, insert or delete one cell of a Jupyter notebook (.ipynb), which must "
             "have been read in this conversation and be unchanged since. `cell_id` is the id "

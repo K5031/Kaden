@@ -72,6 +72,7 @@ logger = logging.getLogger(__name__)
 
 LOGIN = ToolSpec(
     name="BiliLogin",
+    icon="message",
     description=(
         "Your own Bilibili account. Without a login it gives a QR code, shown to the user, "
         "to scan with the Bilibili app on the account's phone; call it again to see whether "
@@ -87,6 +88,7 @@ _CHANNEL_ARG = {"type": "string", "description": (
 ACCOUNT_SPECS: tuple[ToolSpec, ...] = (
     ToolSpec(
         name="BiliFollow",
+        icon="message",
         description=("Follow a Bilibili channel with your account, or with follow false, "
                      "stop following it. Others can see whom an account follows."),
         parameters={"type": "object", "properties": {
@@ -96,17 +98,20 @@ ACCOUNT_SPECS: tuple[ToolSpec, ...] = (
         read_only=False, deferred=True),
     ToolSpec(
         name="BiliFollowing",
+        icon="message",
         description="The Bilibili channels your account follows.",
         parameters={"type": "object", "properties": _SENTENCE_ONLY, "additionalProperties": False},
         read_only=True, deferred=True),
     ToolSpec(
         name="BiliFeed",
+        icon="video",
         description=("New videos from the channels your account follows, since you last "
                      "looked (the first time, the latest few)."),
         parameters={"type": "object", "properties": _SENTENCE_ONLY, "additionalProperties": False},
         read_only=True),
     ToolSpec(
         name="BiliWatchFeed",
+        icon="video",
         description=(
             "Watch the channels your account follows: each time they post, you are told what "
             "is new (a burst of posts together), until you stop it."),
@@ -119,6 +124,7 @@ ACCOUNT_NAMES = frozenset(s.name for s in ACCOUNT_SPECS)
 MESSAGE_SPECS: tuple[ToolSpec, ...] = (
     ToolSpec(
         name="BiliMessage",
+        icon="message",
         description=("Send a private message on Bilibili, to an account by its UID or a link "
                      "to its space page. Sending ends your turn: do your other work first, "
                      "and send several messages in one go."),
@@ -130,12 +136,14 @@ MESSAGE_SPECS: tuple[ToolSpec, ...] = (
         read_only=False, ends_turn=True),
     ToolSpec(
         name="BiliMessages",
+        icon="message",
         description=("Private messages to your Bilibili account since you last looked, with "
                      "who sent them (the first time, the latest few)."),
         parameters={"type": "object", "properties": _SENTENCE_ONLY, "additionalProperties": False},
         read_only=True),
     ToolSpec(
         name="BiliWatchMessages",
+        icon="message",
         description=("Watch your Bilibili account's private messages. It is kept running "
                      "while you are logged in: you are told when someone writes."),
         parameters={"type": "object", "properties": _SENTENCE_ONLY, "additionalProperties": False},

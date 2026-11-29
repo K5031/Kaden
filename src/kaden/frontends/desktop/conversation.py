@@ -197,7 +197,7 @@ class ConversationView(QScrollArea):
             case AssistantItem():
                 return AssistantBubble(item)
             case ToolItem():
-                return ToolCard(item, self.controller.cancel, timed=self.controller.model.days)
+                return ToolCard(item, self.controller.cancel)
             case DayItem():
                 return DayLine(item)
             case ChecklistItem():
