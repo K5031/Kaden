@@ -3248,3 +3248,110 @@ async def test_a_life_held_by_a_prompt_is_waiting_for_you(make, qapp):
     await them.runtime.activate()
     await eventually(lambda: window.duty_label.text() == "Waiting for you")
     window.close()
+
+
+def solid_image(path: Path, colour: str, size: tuple[int, int] = (64, 36)) -> None:
+    from PySide6.QtGui import QImage
+
+    image = QImage(*size, QImage.Format.Format_RGB32)
+    image.fill(QColor(colour))
+    assert image.save(str(path))
+
+
+def test_a_theme_may_name_a_picture_for_continuous(tmp_path, qapp):
+    """Relative to the theme's file; dimmed by default; a missing picture or a dim out of
+    range is skipped and said, the rest of the theme kept."""
+    solid_image(tmp_path / "den.png", "#ff0000")
+    (tmp_path / "den.json").write_text(json.dumps({"life_background": "den.png"}))
+    (tmp_path / "dim.json").write_text(json.dumps({
+        "life_background": str(tmp_path / "den.png"), "life_background_dim": 0.3}))
+    (tmp_path / "gone.json").write_text(json.dumps({
+        "life_background": "nowhere.png", "life_background_dim": 2,
+        "overrides": {"accent": "#123456"}}))
+    themes = theme.read_themes(tmp_path)
+    den = themes["den"].life_background
+    assert den is not None and den.image.width() == 64 and den.dim == 0.65
+    assert themes["dim"].life_background.dim == 0.3
+    gone = themes["gone"]
+    assert gone.life_background is None and gone.palette.accent == "#123456"
+    assert any("nowhere.png" in p for p in gone.problems)
+    assert any("life_background_dim" in p for p in gone.problems)
+    assert themes["den"].problems == ()
+    (tmp_path / "text.png").write_text("not an image")
+    for slug, picture, dim in (("words", "text.png", True), ("number", 7, 0.5),
+                               ("nobody", "~nobody-at-all/x.png", 0.5)):
+        (tmp_path / f"{slug}.json").write_text(json.dumps({
+            "life_background": picture, "life_background_dim": dim}))
+    themes = theme.read_themes(tmp_path)  # none of them stops the others being read
+    for slug in ("words", "number", "nobody"):
+        assert themes[slug].life_background is None and themes[slug].problems
+    assert any("life_background_dim" in p for p in themes["words"].problems)
+
+
+def test_a_picture_covers_the_view_without_being_stretched(qapp, tmp_path):
+    """Scaled to cover, the rest cut off evenly: a quarter-width stripe of a 2:1 picture
+    in a 1000×700 area ends at 150 px (7× of 50, less 200 cut on each side), not at 250."""
+    from PySide6.QtGui import QImage
+    from PySide6.QtGui import QPainter as Painter
+
+    from kaden.frontends.desktop.widgets import Backdrop
+
+    image = QImage(200, 100, QImage.Format.Format_RGB32)
+    image.fill(QColor("#0000ff"))
+    with_stripe = Painter(image)
+    with_stripe.fillRect(0, 0, 50, 100, QColor("#ff0000"))
+    with_stripe.end()
+    image.save(str(tmp_path / "stripe.png"))
+    (tmp_path / "stripe.json").write_text(json.dumps({
+        "life_background": "stripe.png", "life_background_dim": 0}))
+    theme.set_custom(theme.read_themes(tmp_path))
+    theme.set_theme(qapp, "custom:stripe")
+    try:
+        backdrop = Backdrop()
+        backdrop.resize(1000, 700)
+        backdrop.set_life(True)
+        picture = backdrop.grab().toImage()
+        assert picture.pixelColor(100, 350).red() > 200  # in the stripe
+        assert picture.pixelColor(200, 350).blue() > 200  # past it: not stretched
+    finally:
+        theme.set_custom({})
+        theme.set_theme(qapp, "system")
+
+
+async def test_a_themes_picture_fills_the_lifes_view_and_not_a_chat(make, qapp, tmp_path,
+                                                                    system_theme):
+    solid_image(tmp_path / "den.png", "#ff0000", (400, 300))
+    (tmp_path / "den.json").write_text(json.dumps({
+        "base": "dark", "life_background": "den.png", "life_background_dim": 0.5}))
+    theme.set_custom(theme.read_themes(tmp_path))
+    theme.set_theme(qapp, "custom:den")
+    h: Harness = await make()
+    await h.start()
+    them: Harness = await make()
+    await them.start()
+    controller = Controller(h.runtime, ConversationModel())
+    window = MainWindow(h.runtime, controller, life=FakeLife(them.runtime))
+    asyncio.create_task(controller.run())
+    await eventually(lambda: controller.caught_up(h.runtime.snapshot().seq))
+    window.resize(1000, 700)
+    window.show()
+
+    def corner() -> QColor:  # beside the column, low in the view: no glow there
+        qapp.processEvents()
+        area = window.main_area
+        return area.grab().toImage().pixelColor(12, area.height() * 3 // 4)
+
+    bg = QColor(theme.current().bg)
+    assert corner() == bg
+    window.continuous_switch.click()
+    await eventually(lambda: window.showing_life)
+    shown = await eventually(lambda: (c := corner()) != bg and c)
+    # Half the picture's red, half the theme's background over it.
+    assert abs(shown.red() - (255 + bg.red()) // 2) <= 3
+    assert abs(shown.green() - bg.green() // 2) <= 3
+    window.continuous_switch.click()
+    await eventually(lambda: not window.showing_life)
+    assert await eventually(lambda: corner() == bg)
+    window.close()
+    theme.set_custom({})
+    theme.set_theme(qapp, "system")

@@ -24,8 +24,8 @@ of its own.
   failed) or while its view is still waking. It follows the view, not the conversation's
   `Duty`. Never when it wakes next: a schedule on show would make it a timer. The work
   chats' status line is `duty_status`, as before: a reminder's time, or nothing.
-- **A backdrop of its own.** The window's main area (`MainWindow.main_area`, `#main`) has
-  the property `life` in the life's view; the style sheet (`theme.style_sheet`) paints it
+- **A backdrop of its own.** The window's main area (`MainWindow.main_area`, `#main`, a
+  `widgets.Backdrop`) has the property `life` in the life's view; the style sheet (`theme.style_sheet`) paints it
   with a radial glow of the theme's accent from above the top edge, fading into the
   theme's background (alpha `LIFE_GLOW_DARK` 56 or `LIFE_GLOW_LIGHT` 30 of 255), and makes
   the transcript's scroll area, its viewport and the transcript transparent over it. It is
@@ -39,7 +39,8 @@ of its own.
   character, art and a rendering stack; this made the page better now and leaves room
   for it.
 - **An image as the backdrop.** Richer, but an asset to make and ship, and one image
-  suits one theme; the gradient follows every theme.
+  suits one theme; the gradient follows every theme. A theme may add the user's own
+  picture instead ([a picture behind Continuous](2026-11-29-a-picture-behind-continuous.md)).
 - **Rest's end in the status line** ("Resting until 14:30"). Accurate, but a schedule on
   show is what the user asked to remove.
 

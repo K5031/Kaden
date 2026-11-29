@@ -38,6 +38,9 @@ As Claude Code does it (`~/.claude/themes/<slug>.json`):
 - **Sharing** is the file. `docs/desktop-app.md` lists the names with what each colours.
 - Continuous's view uses the window's theme.
 
+A theme may also name a picture for Continuous's view ([a picture behind
+Continuous](2026-11-29-a-picture-behind-continuous.md)).
+
 ## Alternatives considered
 
 - **Qt style sheets (`.qss`) as themes.** Full control, but a theme would depend on Kaden's

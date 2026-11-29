@@ -7,13 +7,15 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import QEvent, QMimeData, QPoint, QRectF, QSize, Qt, QTimer
-from PySide6.QtGui import QColor, QPainter, QPen, QPixmap
+from PySide6.QtCore import QEvent, QMimeData, QPoint, QPointF, QRectF, QSize, Qt, QTimer
+from PySide6.QtGui import QColor, QImage, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
     QCheckBox,
     QLabel,
     QPushButton,
     QSizePolicy,
+    QStyle,
+    QStyleOption,
     QToolButton,
     QVBoxLayout,
     QWidget,
@@ -25,6 +27,7 @@ DOCS_URL = "https://github.com/K5031/Kaden/blob/main/docs/desktop-app.md"
 
 
 COLUMN_WIDTH = 780  # px: the conversation and the message box, centred
+RESCALE_MS = 150  # after a resize stops, the backdrop's picture is scaled smoothly
 
 
 # Item data the sidebar and memory rows are drawn from.
@@ -94,6 +97,74 @@ class ElidedLabel(QLabel):
         text = self.fontMetrics().elidedText(self.text(), Qt.TextElideMode.ElideRight,
                                              self.contentsRect().width())
         painter.drawText(self.contentsRect(), Qt.AlignmentFlag.AlignVCenter, text)
+
+
+class Backdrop(QWidget):
+    """The window's main area. In Continuous's view (`life` on) it is the theme's picture
+    for it (theme.life_background), covering it and dimmed by the theme's background;
+    without one, and in the chats, what the style sheet paints (the glow, or flat)."""
+
+    def __init__(self, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)  # the style sheet's
+        self.life = False
+        # The picture scaled for the area: by its image, size and pixel ratio, and whether
+        # smoothly (fast while a resize goes on, smooth once it has stopped).
+        self._scaled: tuple[tuple[int, QSize, float], bool, QPixmap] | None = None
+        self._smooth = QTimer(self, singleShot=True, interval=RESCALE_MS)
+        self._smooth.timeout.connect(self._rescale)
+
+    def set_life(self, on: bool) -> None:
+        """In Continuous's view or not; the style sheet's rules under it are read again,
+        as a property change restyles only the widget it is set on."""
+        self.life = on
+        self.setProperty("life", on)
+        for widget in (self, *self.findChildren(QWidget)):
+            widget.style().unpolish(widget)
+            widget.style().polish(widget)
+        self.update()
+
+    def paintEvent(self, event: Any) -> None:
+        picture = theme.life_background() if self.life else None
+        painter = QPainter(self)
+        if picture is None:
+            option = QStyleOption()
+            option.initFrom(self)
+            self.style().drawPrimitive(QStyle.PrimitiveElement.PE_Widget, option, painter,
+                                       self)
+            return
+        key = self._key(picture.image)
+        if self._scaled is None or self._scaled[0] != key:  # a new size: fast, smooth later
+            self._scaled = (key, False, self._scale(picture.image, smooth=False))
+            self._smooth.start()
+        scaled = self._scaled[2]
+        size = scaled.deviceIndependentSize()
+        painter.drawPixmap(QPointF((self.width() - size.width()) / 2,
+                                   (self.height() - size.height()) / 2), scaled)
+        cover = QColor(theme.current().bg)
+        cover.setAlphaF(picture.dim)
+        painter.fillRect(self.rect(), cover)
+
+    def _key(self, image: QImage) -> tuple[int, QSize, float]:
+        return image.cacheKey(), self.size(), self.devicePixelRatioF()
+
+    def _scale(self, image: QImage, *, smooth: bool) -> QPixmap:
+        """Covering the area, in the screen's own pixels."""
+        ratio = self.devicePixelRatioF()
+        scaled = QPixmap.fromImage(image.scaled(
+            self.size() * ratio, Qt.AspectRatioMode.KeepAspectRatioByExpanding,
+            Qt.TransformationMode.SmoothTransformation if smooth
+            else Qt.TransformationMode.FastTransformation))
+        scaled.setDevicePixelRatio(ratio)
+        return scaled
+
+    def _rescale(self) -> None:
+        picture = theme.life_background() if self.life else None
+        if picture is None or self._scaled is None or self._scaled[0] != self._key(
+                picture.image):
+            return  # gone, or resized again: its own timer follows
+        self._scaled = (self._scaled[0], True, self._scale(picture.image, smooth=True))
+        self.update()
 
 
 class Switch(QCheckBox):

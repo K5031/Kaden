@@ -127,6 +127,7 @@ from kaden.frontends.desktop.widgets import (
     KIND_ROLE,
     PREVIEW_ROLE,
     TITLE_ROLE,
+    Backdrop,
     ElidedLabel,
     Switch,
     local_files,
@@ -383,8 +384,7 @@ class MainWindow(QMainWindow):
         profile_row.addWidget(self.gear_button)
         side.addLayout(profile_row)
 
-        main = self.main_area = QWidget(objectName="main")  # lit in the life's view
-        main.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)  # paints its backdrop
+        main = self.main_area = Backdrop(objectName="main")  # its own in the life's view
         column = QVBoxLayout(main)
         column.setContentsMargins(0, 0, 0, 0)
         column.setSpacing(0)
@@ -1348,12 +1348,7 @@ class MainWindow(QMainWindow):
         in the title bar), or the chats'. While it wakes, a line
         stands where its conversation will be."""
         self._life_on = on
-        # Its own backdrop (theme.style_sheet): the rules under it are read again, as a
-        # property change restyles only the widget it is set on.
-        self.main_area.setProperty("life", on)
-        for widget in (self.main_area, *self.main_area.findChildren(QWidget)):
-            widget.style().unpolish(widget)
-            widget.style().polish(widget)
+        self.main_area.set_life(on)  # its own backdrop
         self.conversation.set_per_conversation(not on)
         self.sidebar.setVisible(not on)
         self.title_label.setVisible(not on)

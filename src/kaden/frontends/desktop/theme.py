@@ -26,6 +26,7 @@ from PySide6.QtGui import (
     QFont,
     QGuiApplication,
     QIcon,
+    QImage,
     QPainter,
     QPainterPath,
     QPalette,
@@ -83,12 +84,25 @@ COLOURS = tuple(f.name for f in fields(Palette) if f.name != "dark")
 _HEX = re.compile(r"#(?:[0-9a-fA-F]{3}){1,2}")
 
 
+LIFE_DIM = 0.65  # of the theme's background over a picture behind Continuous's view
+PICTURE_MAX = 3840  # px, its longest side once read: a 4K screen's width
+
+
+@dataclass(frozen=True)
+class LifeBackground:
+    """A picture behind Continuous's view: read with its theme, off the GUI thread."""
+
+    image: QImage
+    dim: float  # how much of the theme's background lies over it, 0 to 1
+
+
 @dataclass(frozen=True)
 class CustomTheme:
     name: str  # shown in the theme menu
     palette: Palette
     code: Mapping[str, str]  # the code colours it changes, by kind (syntax.colors)
     problems: tuple[str, ...]  # what of the file was skipped, and why
+    life_background: LifeBackground | None = None
 
 
 def read_themes(folder: Path) -> dict[str, CustomTheme]:
@@ -125,13 +139,43 @@ def read_themes(folder: Path) -> dict[str, CustomTheme]:
                     c * 2 for c in value[1:].lower())
                 (code if key.startswith("code.") else colours)[kind] = hex_
         name = data.get("name")
+        picture = _read_picture(data, path.parent, problems)
         themes[path.stem] = CustomTheme(
             name if isinstance(name, str) and name.strip() else path.stem,
-            replace(DARK if base == "dark" else LIGHT, **colours), code, tuple(problems))
+            replace(DARK if base == "dark" else LIGHT, **colours), code, tuple(problems),
+            picture)
     return themes
+
+
+def _read_picture(data: Mapping[str, object], folder: Path, problems: list[str]
+                     ) -> LifeBackground | None:
+    """Blocking: the theme's picture for Continuous's view, if it names one that reads."""
+    dim = data.get("life_background_dim", LIFE_DIM)
+    if isinstance(dim, bool) or not isinstance(dim, int | float) or not 0 <= dim <= 1:
+        problems.append(f"life_background_dim: {dim!r} is not a number from 0 to 1")
+        dim = LIFE_DIM
+    named = data.get("life_background")
+    if named is None:
+        return None
+    if not isinstance(named, str) or not named.strip():
+        problems.append(f"life_background: {named!r} is not a file's path")
+        return None
+    try:
+        image = QImage(str((folder / Path(named).expanduser()).resolve()))
+    except (OSError, RuntimeError, ValueError) as e:  # ~nobody, a NUL in the path
+        problems.append(f"life_background: {named} could not be found: {e}")
+        return None
+    if image.isNull():
+        problems.append(f"life_background: {named} could not be read as an image")
+        return None
+    if max(image.width(), image.height()) > PICTURE_MAX:  # scaled from often: kept small
+        image = image.scaled(PICTURE_MAX, PICTURE_MAX, Qt.AspectRatioMode.KeepAspectRatio,
+                             Qt.TransformationMode.SmoothTransformation)
+    return LifeBackground(image, float(dim))
 
 _current = LIGHT
 _code: Mapping[str, str] = {}  # the chosen custom theme's code colours
+_life_background: LifeBackground | None = None  # the chosen custom theme's picture
 _custom: dict[str, CustomTheme] = {}
 THEMES = ("system", "light", "dark")  # "system" follows the desktop's color scheme
 _choice = "system"
@@ -153,6 +197,11 @@ def choice() -> str:
 def code_colours() -> dict[str, str]:
     """The colour of each kind of token in a reply's code, in the theme in use."""
     return {**syntax.colors(_current.dark), **_code}
+
+
+def life_background() -> LifeBackground | None:
+    """The picture behind Continuous's view in the theme in use, if it has one."""
+    return _life_background
 
 
 def custom() -> Mapping[str, CustomTheme]:
@@ -197,14 +246,14 @@ def set_zoom(app: QApplication, level: float) -> None:
 
 def apply(app: QApplication, dark: bool | None = None) -> None:
     """Style the app for `dark`, or for the chosen theme when None, at the zoom."""
-    global _current, _code
+    global _current, _code, _life_background
     chosen = _custom.get(_choice.removeprefix(CUSTOM)) if _choice.startswith(CUSTOM) else None
     if dark is None and chosen is not None:
-        _current, _code = chosen.palette, chosen.code
+        _current, _code, _life_background = chosen.palette, chosen.code, chosen.life_background
     else:
         if dark is None:
             dark = system_is_dark() if _choice == "system" else _choice == "dark"
-        _current, _code = DARK if dark else LIGHT, {}
+        _current, _code, _life_background = DARK if dark else LIGHT, {}, None
     _style(app)
 
 

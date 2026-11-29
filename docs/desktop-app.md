@@ -48,6 +48,23 @@ colour Kaden does not know is skipped, and the theme's menu item says which.
 | `error_bg`, `error_text` | An error banner and its text |
 | `code.keyword`, `code.string`, `code.comment`, `code.number`, `code.name`, `code.builtin` | Kinds of words in code in replies |
 
+A theme can also put a picture behind Continuous's view:
+
+```json
+{
+  "name": "Fox Forest",
+  "base": "dark",
+  "life_background": "forest.jpg",
+  "life_background_dim": 0.7
+}
+```
+
+`life_background` is an image file, next to the theme's file or a full path (`~` for your
+home folder works). It covers the view without being stretched (its edges may be cut),
+and `life_background_dim`, from 0 (the picture as it is) to 1 (none of it), is how much
+of the theme's background lies over it so text stays readable (0.65 when left out). Your chats keep their plain background. A picture that cannot be read is
+skipped and the theme's menu item says so.
+
 ## Install
 
 Ready-made downloads (a `.dmg` for macOS, a Flatpak and an AppImage for Linux) are not
