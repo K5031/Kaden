@@ -1,6 +1,6 @@
-# Agent Note: Its world
+# Agent Note: What it made
 
-Status: implemented — a panel beside Continuous's conversation shows what the life made and what it keeps in mind, from its own folder and memory
+Status: implemented — a Made pane beside Continuous's conversation shows the files the life made; its memory notes are a page of its settings
 
 ## Problem
 
@@ -8,33 +8,30 @@ A life comes to have things of its own: Ahri keeps a journal, writes a little bo
 piece at a time, made a game, and saved its favourite colour and bird in its memory. The
 user saw them only by asking it, which costs a turn and interrupts its time, or through
 **Files**, which opens its folder as raw files in the file manager. Nothing in its view
-showed that it has a world of its own, which is what makes it read as someone rather than
-a chat.
+showed that it has things of its own, which is what makes it read as someone rather than a chat.
 
 ## Decision
 
-- **A World panel** (`desktop.world.WorldPanel`) beside the life's conversation, under
-  the header, opened and closed by a **World** button next to Files; it is not shown in
-  the work chats, and leaving the life's view closes it. It sits in the main area's row
+- **A Made pane** (`desktop.made.MadePanel`) beside the life's conversation, under
+  the header, opened and closed by a **Made** button next to Files, as an app's
+  artifacts pane; it is not shown in the work chats, and leaving the life's view closes it. It sits in the main area's row
   with the conversation, not in the window's splitter, so the window's buttons keep their
   corner and the sidebar's sizing is untouched.
-- **Made by it:** the ordinary files in its folder (`Life.home`), nested ones too, newest
+- **Its files:** the ordinary files in its folder (`Life.home`), nested ones too, newest
   first, at most 30 (`MADE_MAX`), read in a thread (`read_made`): each by its title (a
   Markdown or text file's first heading, else its path in the folder), with how long ago
   it changed; hidden files and folders, pipes and devices are left out. A click that
   begins and ends on it, or Return, Enter or Space, opens it in the user's own app; its
   tooltip is its path.
-- **Keeps in mind:** its memory notes (`RuntimeAPI.notes` on its runtime), newest first,
-  by title as words (`note_name`: a file's name, without spaces, loses its suffix and
-  dashes; a title of words stays as it is), with its description under it and as its
-  tooltip; those every request shows (the index) are left out.
-- **Rows, not a list** (`WorldRow`), in one scrolling column, each section as long as it
-  is: a square picture, the name, and a quieter line under it (when a file changed, a
-  note's description); a soft highlight under the pointer or the keyboard's focus, no
-  selection bar. A picture's picture is its own thumbnail, decoded at that size
+- **Its memory, in its settings:** a **Memory** page of its settings
+  (`LifeSettingsDialog`, the chats' `MemoryDialog` on its runtime), to read, add, edit and
+  delete its notes; read each time the page is shown.
+- **Rows, not a list** (`PaneRow`), in one scrolling column: a square picture, the name,
+  and a quieter line under it (when the file changed); a soft highlight under the pointer
+  or the keyboard's focus, no selection bar. A picture's picture is its own thumbnail, decoded at that size
   (`QImageReader.setScaledSize`, never whole) and cut square from its middle in the
   reading thread; another file has an icon of its kind (`theme.icon`: "write" for
-  Markdown and text, "web" for a page, "read" for the rest), a note the memory's. A
+  Markdown and text, "web" for a page, "read" for the rest). A
   refresh keeps the scroll position and the keyboard's place.
 - **Fresh:** read when the panel opens and again when the life's turn ends while it is
   open. Opened while the life wakes, it shows and is read once the life is up.
@@ -53,8 +50,13 @@ a chat.
 - **The panel in the window's splitter**, beside the main area. Took the window's
   top-right corner from its buttons, and the window's zoom keeps the splitter to two panes.
 
+- **Its notes in the pane** (the first version, a "Keeps in mind" section under its
+  files). Notes are working knowledge, not things it made: beside its files the pane read
+  as a mix of artifacts and memory, and only the settings page lets the user correct one.
+
 ## Consequences
 
-- The life's view shows that it has things of its own, at the cost of a panel's width
+- The life's view shows what it made, at the cost of a panel's width
   while open.
 - A folder with many files shows only its 30 newest.
+- Its notes take two clicks (the gear, then Memory) instead of one.

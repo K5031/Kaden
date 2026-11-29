@@ -20,8 +20,8 @@ from PySide6.QtWidgets import (
 
 from kaden.api import TOOL_ICONS, Panel
 from kaden.frontends.desktop import theme
+from kaden.frontends.desktop.made import PANE_WIDTH, PaneRow
 from kaden.frontends.desktop.widgets import text_label
-from kaden.frontends.desktop.world import WORLD_WIDTH, WorldRow
 
 
 class _Header(QFrame):
@@ -69,7 +69,7 @@ class PanelSection(QFrame):
         rows = QVBoxLayout(self.body)
         rows.setContentsMargins(0, 0, 0, 0)
         rows.setSpacing(2)
-        self.rows = [WorldRow(None, row.text, row.detail) for row in panel.rows]
+        self.rows = [PaneRow(None, row.text, row.detail) for row in panel.rows]
         for row in self.rows:
             rows.addWidget(row)
         if not self.rows:
@@ -92,14 +92,14 @@ class PanelsPane(QFrame):
     by its panel's id while the app runs."""
 
     def __init__(self) -> None:
-        super().__init__(objectName="world")  # styled as Continuous's World pane
-        self.setFixedWidth(WORLD_WIDTH)
+        super().__init__(objectName="sidePane")  # styled as Continuous's Made pane
+        self.setFixedWidth(PANE_WIDTH)
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
-        scroll = QScrollArea(objectName="worldScroll")
+        scroll = QScrollArea(objectName="paneScroll")
         scroll.setWidgetResizable(True)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        content = QWidget(objectName="worldContent")
+        content = QWidget(objectName="paneContent")
         self._column = QVBoxLayout(content)
         self._column.setContentsMargins(8, 10, 8, 10)
         self._column.setSpacing(4)

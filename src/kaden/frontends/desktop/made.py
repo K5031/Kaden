@@ -1,5 +1,5 @@
-"""Continuous's world: a panel beside its view of what it made (its folder) and what it
-keeps in mind (its memory notes). See .agents/notes/implemented/2026-11-29-its-world.md."""
+"""What Continuous made: a pane beside its view of the files in its folder. See
+.agents/notes/implemented/2026-11-29-what-it-made.md."""
 
 from __future__ import annotations
 
@@ -22,13 +22,12 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from kaden.api import RuntimeAPI
 from kaden.frontends.desktop import theme
 from kaden.frontends.desktop.viewmodel import relative_age
 from kaden.frontends.desktop.widgets import ElidedLabel, text_label
 
 MADE_MAX = 30  # files listed, the most recently changed
-WORLD_WIDTH = 300  # px
+PANE_WIDTH = 300  # px
 THUMB = 36  # px: a row's picture or icon, square
 _PICTURES = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp"}
 _PAGES = {".html", ".htm"}
@@ -44,16 +43,6 @@ class Made:
     changed: float
     kind: str  # its icon (api.TOOL_ICONS): "write" for its writing, "web" for a page…
     thumb: QImage | None = None  # a picture's own, small
-
-
-def note_name(title: str) -> str:
-    """A note's title as words when it is a file's name ("reach-out-to-k5.md": no spaces):
-    without its suffix or dashes, its first letter capital. One with spaces is words
-    already; one that would come out empty stays as it is."""
-    if " " in title:
-        return title
-    words = re.sub(r"[-_]+", " ", re.sub(r"\.(md|markdown|txt)$", "", title)).strip()
-    return words[:1].upper() + words[1:] if words else title
 
 
 def read_made(folder: Path) -> list[Made]:
@@ -108,22 +97,22 @@ def _title(path: Path, folder: Path) -> str:
     return path.relative_to(folder).as_posix()
 
 
-class WorldRow(QFrame):
-    """One thing of its world: a picture or an icon, its name, and a quieter line under it.
+class PaneRow(QFrame):
+    """One thing in a pane: a picture or an icon, its name, and a quieter line under it.
     With `on_open`, a click or Return opens it."""
 
     def __init__(self, kind: str | None, title: str, detail: str, *,
                  thumb: QImage | None = None,
                  tip: str = "", on_open: Callable[[], None] | None = None) -> None:
         """`tip`: the whole of it, for when its lines are cut short (a file's path)."""
-        super().__init__(objectName="worldRow")
+        super().__init__(objectName="paneRow")
         self.title = title
         self._on_open = on_open
         self._pressed = False
         row = QHBoxLayout(self)
         row.setContentsMargins(8, 6, 8, 6)
         row.setSpacing(10)
-        picture = QLabel(objectName="worldThumb")
+        picture = QLabel(objectName="paneThumb")
         picture.setFixedSize(THUMB, THUMB)
         picture.setAlignment(Qt.AlignmentFlag.AlignCenter)
         if thumb is not None:
@@ -169,67 +158,54 @@ class WorldRow(QFrame):
             super().keyPressEvent(event)
 
 
-class WorldPanel(QFrame):
-    """What the life made and keeps in mind, read when shown (refresh). `open_file` opens
-    one of its files in the user's own app."""
+class MadePanel(QFrame):
+    """What the life made, read when shown (refresh). `open_file` opens one of its files in
+    the user's own app."""
 
     def __init__(self, open_file: Callable[[Path], None]) -> None:
-        super().__init__(objectName="world")
+        super().__init__(objectName="sidePane")
         self._open_file = open_file
-        self.setFixedWidth(WORLD_WIDTH)
+        self.setFixedWidth(PANE_WIDTH)
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
-        scroll = self._scroll = QScrollArea(objectName="worldScroll")
+        scroll = self._scroll = QScrollArea(objectName="paneScroll")
         scroll.setWidgetResizable(True)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        content = QWidget(objectName="worldContent")
+        content = QWidget(objectName="paneContent")
         self._column = QVBoxLayout(content)
         self._column.setContentsMargins(12, 14, 12, 14)
         self._column.setSpacing(2)
         scroll.setWidget(content)
         outer.addWidget(scroll)
         self._made: list[Made] = []
-        self._rows: dict[str, list[WorldRow]] = {"made": [], "kept": []}
+        self._rows: list[PaneRow] = []
         self._reading: asyncio.Task[None] | None = None
 
-    def refresh(self, home: Path, runtime: RuntimeAPI) -> None:
-        """Read its folder (in a thread) and its notes again; one reading at a time."""
+    def refresh(self, home: Path) -> None:
+        """Read its folder again, in a thread; one reading at a time."""
         if self._reading is not None and not self._reading.done():
             self._reading.cancel()
-        self._reading = asyncio.ensure_future(self._read(home, runtime))
+        self._reading = asyncio.ensure_future(self._read(home))
 
-    async def _read(self, home: Path, runtime: RuntimeAPI) -> None:
+    async def _read(self, home: Path) -> None:
         made = await asyncio.to_thread(read_made, home)
-        try:
-            notes = [n for n in await runtime.notes() if not n.always_shown]
-        except Exception:  # noqa: BLE001 - a Memory without notes, or a life restarting
-            notes = []
         self._made = made
         scroll = self._scroll.verticalScrollBar().value()  # kept across the rebuild
-        focused = next((r.title for rows in self._rows.values() for r in rows if r.hasFocus()),
-                       None)
+        focused = next((r.title for r in self._rows if r.hasFocus()), None)
         while (child := self._column.takeAt(0)) is not None:
             if (widget := child.widget()) is not None:
                 widget.hide()  # gone now, not when the loop gets to deleting it
                 widget.deleteLater()
-        made_rows = [WorldRow(m.kind, m.title, relative_age(m.changed), thumb=m.thumb,
+        made_rows = [PaneRow(m.kind, m.title, relative_age(m.changed), thumb=m.thumb,
                               tip=str(m.path), on_open=lambda path=m.path: self._open_file(path))
                      for m in made]
-        kept_rows = [WorldRow("memory", note_name(n.title), n.description or "")
-                     for n in sorted(notes, key=lambda n: n.updated_at, reverse=True)]
-        self._rows = {"made": made_rows, "kept": kept_rows}
-        for heading, rows, empty in (
-                ("Made by it", made_rows, "Nothing yet."),
-                ("Keeps in mind", kept_rows, "Nothing yet.")):
-            label = text_label(heading, role="small", tone="muted")
-            label.setContentsMargins(8, 10, 0, 4)
-            self._column.addWidget(label)
-            for row in rows:
-                self._column.addWidget(row)
-            if not rows:
-                none = text_label(empty, role="small", tone="muted")
-                none.setContentsMargins(8, 0, 0, 0)
-                self._column.addWidget(none)
+        self._rows = made_rows
+        for row in made_rows:
+            self._column.addWidget(row)
+        if not made_rows:
+            none = text_label("Nothing yet.", role="small", tone="muted")
+            none.setContentsMargins(8, 4, 0, 0)
+            self._column.addWidget(none)
         self._column.addStretch(1)
         self._scroll.widget().adjustSize()
         self._scroll.verticalScrollBar().setValue(scroll)
@@ -240,9 +216,6 @@ class WorldPanel(QFrame):
 
     def made_titles(self) -> list[str]:
         return [m.title for m in self._made]
-
-    def kept_titles(self) -> list[str]:
-        return [row.title for row in self._rows["kept"]]
 
     def open_made(self, row: int) -> None:
         """Open one of its files in the user's own app."""

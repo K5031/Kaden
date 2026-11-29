@@ -167,7 +167,10 @@ class LifeSettingsDialog(QDialog):
 
     def __init__(self, parent: QWidget, controller: Controller, name: str, about: str,
                  settings: Settings, daily_usd: float | None, *,
-                 models: Sequence[ModelInfo] = (), model: str | None = None) -> None:
+                 models: Sequence[ModelInfo] = (), model: str | None = None,
+                 memory: Controller) -> None:
+        """`memory`: the controller of the life's own view, whose memory its Memory page
+        shows (the chats' controller, `controller`, runs the save)."""
         super().__init__(parent)
         self._controller = controller  # runs the save
         self.settings, self.daily_usd, self.chosen_model = settings, daily_usd, model
@@ -205,6 +208,9 @@ class LifeSettingsDialog(QDialog):
         pages["Saved answers"] = _page("Saved answers", _setting(
             "Saved answers", "What you said always or never to in their view. Theirs, apart "
             "from your chats'.", self.answers, below=True))
+        # What they keep in mind, as the chats' memory is: their own notes.
+        self.memory = pages["Memory"] = MemoryDialog(self, memory, embedded=True)
+        self.pages = pages
         self.nav = QListWidget(objectName="settingsNav")
         self.nav.setFixedWidth(170)
         self.stack = QStackedWidget()
@@ -213,7 +219,7 @@ class LifeSettingsDialog(QDialog):
             item.setSizeHint(QSize(0, 34))
             self.nav.addItem(item)
             self.stack.addWidget(page)
-        self.nav.currentRowChanged.connect(self.stack.setCurrentIndex)
+        self.nav.currentRowChanged.connect(self._page_changed)
         self.nav.setCurrentRow(0)
         self.error = error_label()
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save
@@ -238,6 +244,14 @@ class LifeSettingsDialog(QDialog):
         self.saved: Callable[[tuple[str, str] | None, Any, dict[str, bool | str],
                               tuple[PermissionRule, ...] | None, Any],
                              Awaitable[None]] | None = None
+
+    def show_page(self, name: str) -> None:
+        self.nav.setCurrentRow(list(self.pages).index(name))
+
+    def _page_changed(self, row: int) -> None:
+        self.stack.setCurrentIndex(row)
+        if self.stack.currentWidget() is self.memory:
+            self.memory.refresh()  # read again each time it is shown
 
     def _save(self) -> None:
         changes = tool_changes(self.settings, self.tool_rows.values())

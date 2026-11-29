@@ -312,15 +312,15 @@ QMainWindow, QDialog {{ background: {c.bg}; }}
 QWidget#sidebar {{ background: {c.side}; }}
 QSplitter::handle {{ background: {c.line}; }}
 QScrollArea, QWidget#transcript {{ background: {c.bg}; border: none; }}
-QFrame#world {{ background: {c.side}; border: 1px solid {c.line}; border-right: none;
+QFrame#sidePane {{ background: {c.side}; border: 1px solid {c.line}; border-right: none;
     border-top-left-radius: 10px; border-bottom-left-radius: 10px; }}
-QFrame#world QScrollArea, QWidget#worldContent {{ background: transparent; border: none; }}
-QFrame#worldRow {{ border-radius: 8px; }}
+QFrame#sidePane QScrollArea, QWidget#paneContent {{ background: transparent; border: none; }}
+QFrame#paneRow {{ border-radius: 8px; }}
 QFrame#panelHeader {{ border-radius: 8px; }}
 QFrame#panelHeader:hover {{ background: {c.card}; }}
 QToolButton#panelToggle {{ color: {c.muted}; padding: 0; background: transparent; }}
-QFrame#worldRow:hover, QFrame#worldRow:focus {{ background: {c.card}; }}
-QLabel#worldThumb {{ background: {c.card}; border-radius: 6px; }}
+QFrame#paneRow:hover, QFrame#paneRow:focus {{ background: {c.card}; }}
+QLabel#paneThumb {{ background: {c.card}; border-radius: 6px; }}
 QWidget#main[life="true"] {{ background: qradialgradient(cx: 0.5, cy: -0.15, radius: 1.1,
     fx: 0.5, fy: -0.15, stop: 0 {lit}, stop: 1 {c.bg}); }}
 QWidget#main[life="true"] QScrollArea, QWidget#main[life="true"] QWidget#transcript,

@@ -29,14 +29,14 @@ know no tool by name, so a module had no way to show anything of its own.
 - **Remote.** `RemoteRuntime._applied` follows `PanelsChanged`, so a child's cached
   snapshot (the life's, a sub-session's) has its panels.
 - **Whose panels a view shows: those of the runtime it shows**, in a pane of their own
-  (`desktop.panels.PanelsPane`): a **Panels** button in the header while the view's
+  (`desktop.panels.PanelsPane`): a **Tools** button in the header while the view's
   runtime has any, in a chat or in Continuous's view, opens it beside the conversation,
-  one pane at a time with World. A collapsible section per panel (`PanelSection`): its
+  one pane at a time with Made ([what it made](2026-11-29-what-it-made.md)). A collapsible section per panel (`PanelSection`): its
   icon (`Panel.icon`, one of `TOOL_ICONS`), title and note in a header that folds it, its
   rows under it; folding is kept by the panel's id while the app runs, and two of one
   title stay two; a click anywhere on a header folds it. Redrawn when they change. As VS
   Code stacks extensions' views in one sidebar, never a window per module. Switching
-  between a chat and Continuous's view closes the pane, as World, so it never shows one
+  between a chat and Continuous's view closes the pane, as Made, so it never shows one
   view's panels in the other's.
 - **First user: the Bilibili account** (`bili_account.Account.panels`, through
   `ShellFilesTools.panels`): a "Bilibili" panel of the channels it follows (the first 50,
@@ -58,8 +58,8 @@ know no tool by name, so a module had no way to show anything of its own.
 - **The module pushes through a callback the runtime hands it.** The same as the iterator,
   but a second way in beside `list_tools` and `execute`; the iterator also ends cleanly at
   close.
-- **Module panels inside Continuous's World panel** (the first version). World is the
-  life's own things, and a chat's modules had nowhere to show.
+- **Module panels inside Continuous's World panel** (the first version). That panel
+  is what the life made, and a chat's modules had nowhere to show.
 - **A button and a pane per module**, as a window each. With several modules, as many
   buttons in the header; sections in one pane hold any number.
 - **The whole design at once, buttons included.** Buttons run tools outside the agent and
@@ -68,10 +68,10 @@ know no tool by name, so a module had no way to show anything of its own.
 
 ## Consequences
 
-- A module can show its state without a turn; the life's follows show in its World panel.
+- A module can show its state without a turn; the life's follows show in its Tools pane.
 - The contract grows by two dataclasses, one method, one event and one snapshot field.
 - Rows have no picture or link yet; each part is added when a module needs it.
-- The pane is as wide as World (300 px); in a chat, beside the sidebar, a narrow window
+- The pane is as wide as Made (300 px); in a chat, beside the sidebar, a narrow window
   leaves the conversation less room while it is open.
 - A section's icons take the theme's colours when drawn: after a theme change, at the
   panel's next change.

@@ -1,4 +1,4 @@
-"""Continuous's world: what it made and what it keeps in mind."""
+"""What Continuous made: the files in its folder."""
 
 from __future__ import annotations
 
@@ -8,11 +8,11 @@ from pathlib import Path
 
 import pytest
 
-from kaden.frontends.desktop.world import MADE_MAX, read_made
+from kaden.frontends.desktop.made import MADE_MAX, read_made
 
 
 @pytest.fixture
-def qapp_world():
+def qapp_made():
     """Images are read with Qt, which wants an application."""
     from PySide6.QtWidgets import QApplication
 
@@ -41,9 +41,9 @@ def test_what_it_made_newest_first_by_title(tmp_path):
 
 
 def test_only_the_newest_show(tmp_path, monkeypatch):
-    from kaden.frontends.desktop import world
+    from kaden.frontends.desktop import made
 
-    monkeypatch.setattr(world, "MADE_MAX", 2)
+    monkeypatch.setattr(made, "MADE_MAX", 2)
     for n in range(4):
         _touch(tmp_path / f"f{n}.txt", "x", 100 - n)
     assert [m.path.name for m in read_made(tmp_path)] == ["f3.txt", "f2.txt"]
@@ -61,10 +61,10 @@ def test_only_ordinary_files(tmp_path):
     assert [(m.title, m.path.name) for m in read_made(tmp_path)] == [("Real one", "a.md")]
 
 
-def test_a_picture_has_a_thumbnail_and_the_rest_an_icon_of_their_kind(tmp_path, qapp_world):
+def test_a_picture_has_a_thumbnail_and_the_rest_an_icon_of_their_kind(tmp_path, qapp_made):
     from PySide6.QtGui import QColor, QImage
 
-    from kaden.frontends.desktop.world import THUMB
+    from kaden.frontends.desktop.made import THUMB
 
     image = QImage(400, 200, QImage.Format.Format_RGB32)
     image.fill(QColor("#ff8800"))
@@ -78,30 +78,20 @@ def test_a_picture_has_a_thumbnail_and_the_rest_an_icon_of_their_kind(tmp_path, 
     assert made["lighthouse.html"].kind == "web"
 
 
-def test_a_notes_name_reads_as_words():
-    from kaden.frontends.desktop.world import note_name
-
-    assert note_name("reach-out-to-k5.md") == "Reach out to k5"
-    assert note_name("kaomoji_preference") == "Kaomoji preference"
-    assert note_name("Favourite bird") == "Favourite bird"
-    assert note_name("Well-known facts") == "Well-known facts"  # words already: as written
-    assert note_name(".md") == ".md" and note_name("--") == "--"  # never an empty name
-
-
-def test_a_broken_picture_gets_an_icon(tmp_path, qapp_world):
+def test_a_broken_picture_gets_an_icon(tmp_path, qapp_made):
     _touch(tmp_path / "broken.png", "not a picture", 10)
     [made] = read_made(tmp_path)
     assert made.thumb is None
 
 
-def test_a_row_opens_on_a_click_on_it_and_from_the_keyboard(qapp_world):
+def test_a_row_opens_on_a_click_on_it_and_from_the_keyboard(qapp_made):
     from PySide6.QtCore import QPoint, Qt
     from PySide6.QtTest import QTest
 
-    from kaden.frontends.desktop.world import WorldRow
+    from kaden.frontends.desktop.made import PaneRow
 
     opened: list[str] = []
-    row = WorldRow("write", "Strange true things", "1 hour ago",
+    row = PaneRow("write", "Strange true things", "1 hour ago",
                    on_open=lambda: opened.append("open"))
     row.resize(260, 50)
     QTest.mouseClick(row, Qt.MouseButton.LeftButton, pos=QPoint(20, 20))
@@ -110,5 +100,5 @@ def test_a_row_opens_on_a_click_on_it_and_from_the_keyboard(qapp_world):
     assert opened == ["open", "open"]
     QTest.mouseRelease(row, Qt.MouseButton.LeftButton, pos=QPoint(20, 20))  # pressed elsewhere
     assert len(opened) == 2
-    still = WorldRow("memory", "Favourite bird", "The kingfisher")
+    still = PaneRow(None, "Following 3", "On Bilibili")
     assert still.focusPolicy() == Qt.FocusPolicy.NoFocus  # nothing to open: not a stop

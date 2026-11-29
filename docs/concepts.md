@@ -75,11 +75,11 @@ closed it.
   divided by day ("Today", "Yesterday", the weekday, then the date). What they did shows
   as a timeline between your messages and their replies: each thing at its time on the
   left, with an icon for its kind (a message, a video, writing, reading, the web, their
-  memory, a command, your screen); one that failed says so. **World**, next to Files,
-  opens a panel of what is theirs: what they made (the files in their folder, newest
-  first, by title; click one to open it) and what they keep in mind (their memory notes).
-  **Panels** shows what their tools keep, such as the channels their Bilibili account
-  follows.
+  memory, a command, your screen); one that failed says so. **Made**, next to Files,
+  opens a panel of what they made: the files in their folder, newest first, by title;
+  click one to open it. What they keep in mind, their memory notes, is a page of their
+  settings. **Tools** shows what their tools keep, such as the channels their Bilibili
+  account follows.
 - **They talk to you when they want to.** What they say stays in their view. While you
   are in your chats, a dot on the **Continuous** switch says they said something, and a
   notification shows it when the window is not in front; opening their view clears it.

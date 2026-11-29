@@ -97,6 +97,7 @@ from kaden.frontends.desktop.dialogs import (
     confirm,
 )
 from kaden.frontends.desktop.frame import DragArea, RoundedCorners, WindowEdges
+from kaden.frontends.desktop.made import MadePanel
 from kaden.frontends.desktop.panels import PanelsPane
 from kaden.frontends.desktop.settings import LifeSettingsDialog, McpDialog, SettingsDialog
 from kaden.frontends.desktop.sidebar import ConversationList, RowDelegate
@@ -134,7 +135,6 @@ from kaden.frontends.desktop.widgets import (
     local_files,
     text_label,
 )
-from kaden.frontends.desktop.world import WorldPanel
 from kaden.frontends.life import Life
 from kaden.frontends.remote import RemoteRuntime
 from kaden.frontends.sessions import SubSession, SubSessions
@@ -424,17 +424,17 @@ class MainWindow(QMainWindow):
         self.files_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.files_button.clicked.connect(self.open_files)
         self.files_button.hide()
-        self.world_button = QToolButton(text="World", checkable=True)
-        self.world_button.setToolTip("What they made and keep in mind")
-        self.world_button.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.world_button.toggled.connect(self.show_world)
-        self.world_button.hide()
+        self.made_button = QToolButton(text="Made", checkable=True)
+        self.made_button.setToolTip("What they made: the files in their folder")
+        self.made_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.made_button.toggled.connect(self.show_made)
+        self.made_button.hide()
         # What the view's Tools modules keep (Tools.panels): shown while there is some.
-        self.panels_button = QToolButton(text="Panels", checkable=True)
-        self.panels_button.setToolTip("What the tools keep")
-        self.panels_button.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.panels_button.toggled.connect(self.show_panels)
-        self.panels_button.hide()
+        self.tools_button = QToolButton(text="Tools", checkable=True)
+        self.tools_button.setToolTip("What the tools keep, such as an account's follows")
+        self.tools_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.tools_button.toggled.connect(self.show_panels)
+        self.tools_button.hide()
         titles.addWidget(self.view_menu_button)
         titles.addWidget(self.title_label, 100)  # a chat's title takes the room there is
         # The life's name in its view, as wide as it is, so Files follows it.
@@ -445,8 +445,8 @@ class MainWindow(QMainWindow):
         # As tall in both views, so the Continuous switch keeps its place.
         self.title_label.setMinimumHeight(self.view_menu_button.sizeHint().height())
         titles.addWidget(self.files_button)
-        titles.addWidget(self.world_button)
-        titles.addWidget(self.panels_button)
+        titles.addWidget(self.made_button)
+        titles.addWidget(self.tools_button)
         titles.addStretch(1)
         titles.addWidget(self.duty_label)
         head.addLayout(titles, 1)
@@ -616,14 +616,14 @@ class MainWindow(QMainWindow):
         banner_row.setContentsMargins(20, 10, 20, 0)
         banner_row.addWidget(self.banner)
         column.addLayout(banner_row)
-        # Continuous's world beside its conversation, under the header (World); never in
+        # What Continuous made beside its conversation, under the header (Made); never in
         # the chats.
-        self.world = WorldPanel(self._open_its_file)
-        self.world.hide()
+        self.made = MadePanel(self._open_its_file)
+        self.made.hide()
         beside = QHBoxLayout()
         beside.setSpacing(0)
         beside.addWidget(self.conversation, 1)
-        beside.addWidget(self.world)
+        beside.addWidget(self.made)
         self.panels_pane = PanelsPane()
         self.panels_pane.hide()
         beside.addWidget(self.panels_pane)
@@ -999,9 +999,15 @@ class MainWindow(QMainWindow):
                 self._refresh_status()
                 busy = self.model.busy
                 if self._life_on and self._life_was_busy and not busy:
-                    self.show_world(self.world_button.isChecked())  # its turn ended: again
+                    self.show_made(self.made_button.isChecked())  # its turn ended: again
                 self._life_was_busy = busy
-            case ConversationListChanged() | MemoryListChanged():
+            case MemoryListChanged():
+                # The life's notes, on the Memory page of its settings; a sub-session's
+                # are the home's, which the window lists.
+                if (self.showing_life and isinstance(self._dialog, LifeSettingsDialog)
+                        and self._dialog.memory.isVisible()):
+                    self._dialog.memory.refresh()
+            case ConversationListChanged():
                 pass  # a sub-session's own: the window lists the home's
             case _:
                 self.conversation.changed(change)
@@ -1385,13 +1391,13 @@ class MainWindow(QMainWindow):
         self.sidebar.setVisible(not on)
         self.title_label.setVisible(not on)
         for widget in (self.life_name, self.view_menu_button,
-                       self.files_button, self.world_button, self.view_gear_button,
+                       self.files_button, self.made_button, self.view_gear_button,
                        self._gear_balance):
             widget.setVisible(on)
         self._life_was_busy = False  # another model's state from here on
-        self.panels_button.setChecked(False)  # the panes go with the view they were for
+        self.tools_button.setChecked(False)  # the panes go with the view they were for
         if not on:
-            self.world_button.setChecked(False)  # its world goes with its view
+            self.made_button.setChecked(False)  # its pane goes with its view
         self._gear_balance.setFixedWidth(self.view_gear_button.sizeHint().width())
         self.waking.setVisible(waking)
         self.conversation.setVisible(not waking)
@@ -1399,7 +1405,7 @@ class MainWindow(QMainWindow):
         self._refresh_status()
         self._show_voice()  # the message box's hint names whom it talks to
         if on and not waking:
-            self.show_world(self.world_button.isChecked())  # up now: asked for while waking
+            self.show_made(self.made_button.isChecked())  # up now: asked for while waking
 
     def _name_life(self) -> None:
         """Before it first lives: its name and who it is. Later they are in its settings."""
@@ -1446,30 +1452,30 @@ class MainWindow(QMainWindow):
 
     def show_panels(self, on: bool) -> None:
         """Open or close the pane of what the view's Tools modules keep; one pane at a
-        time, so World closes."""
+        time, so Made closes."""
         if on:
-            self.world_button.setChecked(False)
+            self.made_button.setChecked(False)
         self.panels_pane.setVisible(on and bool(self.model.panels))
         if self.panels_pane.isVisibleTo(self):
             self.panels_pane.show_panels(self.model.panels)
 
     def _show_panels_button(self) -> None:
-        """The Panels button while the view's runtime has panels; their pane follows them."""
+        """The Tools button while the view's runtime has panels; their pane follows them."""
         has = bool(self.model.panels)
-        self.panels_button.setVisible(has)
+        self.tools_button.setVisible(has)
         if not has:
-            self.panels_button.setChecked(False)
-        self.show_panels(self.panels_button.isChecked())
+            self.tools_button.setChecked(False)
+        self.show_panels(self.tools_button.isChecked())
 
-    def show_world(self, on: bool) -> None:
-        """Open or close the panel of what the life made and keeps in mind, read afresh;
+    def show_made(self, on: bool) -> None:
+        """Open or close the panel of what the life made, read afresh;
         while it wakes, once it is up (_life_frame)."""
         if on:
-            self.panels_button.setChecked(False)
+            self.tools_button.setChecked(False)
         up = self._life_on and self.waking.isHidden() and self.life is not None
-        self.world.setVisible(on and up)
+        self.made.setVisible(on and up)
         if on and up and self.life is not None and self.life.running:
-            self.world.refresh(self.life.home, self.life.runtime)
+            self.made.refresh(self.life.home)
 
     def _open_its_file(self, path: Path) -> None:
         if not QDesktopServices.openUrl(QUrl.fromLocalFile(str(path))):
@@ -1646,7 +1652,7 @@ class MainWindow(QMainWindow):
         """The Settings window, at `page` (a section's name) or its first; in the life's
         view, the life's own settings."""
         if self.showing_life:
-            self._open_life_settings()
+            self._open_life_settings(page)
             return
 
         async def load() -> None:
@@ -1666,7 +1672,7 @@ class MainWindow(QMainWindow):
 
         self.controller.command(load())
 
-    def _open_life_settings(self) -> None:
+    def _open_life_settings(self, page: str | None = None) -> None:
         life = self.life
         assert life is not None
 
@@ -1704,9 +1710,12 @@ class MainWindow(QMainWindow):
                 models = ()
             dialog = LifeSettingsDialog(self, self.home, life.name, life.about,
                                         await life.runtime.settings(), life.daily_usd,
-                                        models=models, model=life.model)
+                                        models=models, model=life.model,
+                                        memory=self.controller)  # its own: the view's
             dialog.saved = saved
             self._dialog = dialog
+            if page is not None:
+                dialog.show_page(page)
             dialog.open()
 
         self.controller.command(load())

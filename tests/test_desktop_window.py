@@ -2810,12 +2810,13 @@ async def test_the_lifes_settings_are_pages_that_do_not_grow(make, qapp):
                             permission_rules=rules)
     await h.start()
     window, _, _ = await open_window(h)
-    dialog = LifeSettingsDialog(window, window.home, "Ahri", "", await h.runtime.settings(), 1.0)
+    dialog = LifeSettingsDialog(window, window.home, "Ahri", "", await h.runtime.settings(), 1.0,
+                                memory=window.controller)
     dialog.show()
     for _ in range(3):
         qapp.processEvents()
     assert [dialog.nav.item(i).text() for i in range(dialog.nav.count())] == [
-        "General", "Tools", "Saved answers"]
+        "General", "Tools", "Saved answers", "Memory"]
     assert dialog.height() < 800  # not one row more per answer
     dialog.nav.setCurrentRow(2)
     assert dialog.stack.currentWidget().isVisible()
@@ -2830,7 +2831,8 @@ async def test_the_lifes_settings_show_their_descriptions_whole(make, qapp):
     h: Harness = await make(modules=ModuleState(tool_settings=tuple(configurable.user_config)))
     await h.start()
     window, _, _ = await open_window(h)
-    dialog = LifeSettingsDialog(window, window.home, "Ahri", "", await h.runtime.settings(), 1.0)
+    dialog = LifeSettingsDialog(window, window.home, "Ahri", "", await h.runtime.settings(), 1.0,
+                                memory=window.controller)
     dialog.show()
     # A window manager may give it little height: its pages scroll rather than cut text off.
     dialog.resize(780, 200)
@@ -3455,13 +3457,11 @@ async def test_a_lifes_folded_steps_show_one_time_not_one_per_step(make, qapp):
     window.close()
 
 
-async def test_its_world_shows_what_it_made_and_keeps_in_mind(make, qapp, tmp_path,
-                                                              monkeypatch):
+async def test_its_made_pane_shows_what_it_made(make, qapp, tmp_path, monkeypatch):
     h: Harness = await make()
     await h.start()
     them: Harness = await make()
     await them.start()
-    await them.runtime.save_note("Favourite bird", "The one it likes best", "Sea otter? No, bird.")
     life = FakeLife(them.runtime)
     life.home = tmp_path / "home"
     life.home.mkdir()
@@ -3473,14 +3473,15 @@ async def test_its_world_shows_what_it_made_and_keeps_in_mind(make, qapp, tmp_pa
     window = MainWindow(h.runtime, controller, life=life)
     asyncio.create_task(controller.run())
     await eventually(lambda: controller.caught_up(h.runtime.snapshot().seq))
-    assert not window.world_button.isVisibleTo(window)  # the chats have none
+    assert not window.made_button.isVisibleTo(window)  # the chats have none
     window.continuous_switch.click()
     await eventually(lambda: window.showing_life)
-    assert window.world_button.isVisibleTo(window) and not window.world.isVisibleTo(window)
-    window.world_button.click()
-    panel = window.world
+    assert window.made_button.isVisibleTo(window) and not window.made.isVisibleTo(window)
+    window.made_button.click()
+    panel = window.made
     await eventually(lambda: panel.isVisibleTo(window) and panel.made_titles()
-                     == ["Strange true things"] and "Favourite bird" in panel.kept_titles())
+                     == ["Strange true things"])
+    assert window.made_button.text() == "Made"
     window.resize(1400, 800)
     window.show()
     qapp.processEvents()
@@ -3491,7 +3492,7 @@ async def test_its_world_shows_what_it_made_and_keeps_in_mind(make, qapp, tmp_pa
     (life.home / "poem.md").write_text("# A second poem\n")
     await them.turn("write a poem")
     await eventually(lambda: panel.made_titles()[:1] == ["A second poem"])
-    window.world_button.click()
+    window.made_button.click()
     assert not panel.isVisibleTo(window)
     window.continuous_switch.click()
     await eventually(lambda: not window.showing_life)
@@ -3499,7 +3500,7 @@ async def test_its_world_shows_what_it_made_and_keeps_in_mind(make, qapp, tmp_pa
     window.close()
 
 
-async def test_world_while_it_wakes_waits_for_it(make, qapp, tmp_path):
+async def test_made_while_it_wakes_waits_for_it(make, qapp, tmp_path):
     """Opened before its process is up, the panel shows once it is, read then."""
     h: Harness = await make()
     await h.start()
@@ -3521,17 +3522,17 @@ async def test_world_while_it_wakes_waits_for_it(make, qapp, tmp_path):
     asyncio.create_task(controller.run())
     window.continuous_switch.setChecked(True)  # its view, at once, while it wakes
     assert not window.waking.isHidden()
-    window.world_button.click()  # no error, and nothing yet
-    assert not window.world.isVisibleTo(window)
+    window.made_button.click()  # no error, and nothing yet
+    assert not window.made.isVisibleTo(window)
     awake.set()
     await eventually(lambda: window.showing_life)
-    await eventually(lambda: window.world.isVisibleTo(window)
-                     and window.world.made_titles() == ["Strange true things"])
+    await eventually(lambda: window.made.isVisibleTo(window)
+                     and window.made.made_titles() == ["Strange true things"])
     window.close()
 
 
 async def test_a_chats_modules_show_their_panels_in_a_pane_of_their_own(make, qapp):
-    """What a Tools module keeps, beside the chat: a Panels button while there is one, a
+    """What a Tools module keeps, beside the chat: a Tools button while there is one, a
     pane with a section per panel that opens and closes on its title."""
     from kaden.api import Panel, PanelRow
 
@@ -3540,11 +3541,11 @@ async def test_a_chats_modules_show_their_panels_in_a_pane_of_their_own(make, qa
     h: Harness = await make(tools=tools)
     await h.start()
     window, _, _ = await open_window(h)
-    assert not window.panels_button.isVisibleTo(window)  # none yet
+    assert not window.tools_button.isVisibleTo(window)  # none yet
     tools.panel_feed.put_nowait([Panel("follows", "Bilibili", (PanelRow("Nature Notes"),),
                                        note="Following 1", icon="message")])
-    await eventually(lambda: window.panels_button.isVisibleTo(window))
-    window.panels_button.click()
+    await eventually(lambda: window.tools_button.isVisibleTo(window))
+    window.tools_button.click()
     pane = window.panels_pane
     assert pane.isVisibleTo(window)
     await eventually(lambda: pane.sections() == {"Bilibili": ["Nature Notes"]})
@@ -3567,12 +3568,12 @@ async def test_a_chats_modules_show_their_panels_in_a_pane_of_their_own(make, qa
     section.header.mouseReleaseEvent(None)  # anywhere on its header unfolds it
     assert section.rows_shown()
     tools.panel_feed.put_nowait([])
-    await eventually(lambda: not window.panels_button.isVisibleTo(window))
+    await eventually(lambda: not window.tools_button.isVisibleTo(window))
     assert not pane.isVisibleTo(window)
     window.close()
 
 
-async def test_a_lifes_modules_show_in_the_pane_and_not_in_its_world(make, qapp, tmp_path):
+async def test_a_lifes_modules_show_in_the_tools_pane_and_not_in_made(make, qapp, tmp_path):
     from kaden.api import Panel, PanelRow
 
     h: Harness = await make()
@@ -3586,13 +3587,41 @@ async def test_a_lifes_modules_show_in_the_pane_and_not_in_its_world(make, qapp,
     window.continuous_switch.click()
     await eventually(lambda: window.showing_life)
     them.tools.panel_feed.put_nowait([Panel("follows", "Bilibili", (PanelRow("Nature Notes"),))])
-    await eventually(lambda: window.panels_button.isVisibleTo(window))
-    window.world_button.click()
-    window.panels_button.click()  # one pane at a time
-    assert window.panels_pane.isVisibleTo(window) and not window.world.isVisibleTo(window)
-    assert not window.world_button.isChecked()
+    await eventually(lambda: window.tools_button.isVisibleTo(window))
+    assert window.tools_button.text() == "Tools"
+    window.made_button.click()
+    window.tools_button.click()  # one pane at a time
+    assert window.panels_pane.isVisibleTo(window) and not window.made.isVisibleTo(window)
+    assert not window.made_button.isChecked()
     await eventually(lambda: window.panels_pane.sections() == {"Bilibili": ["Nature Notes"]})
     window.continuous_switch.click()  # its panes go with its view
     await eventually(lambda: not window.showing_life)
-    assert not window.panels_button.isChecked()
+    assert not window.tools_button.isChecked()
+    window.close()
+
+
+async def test_its_memory_is_a_page_of_its_settings(make, qapp, tmp_path):
+    """What it keeps in mind, as the chats' memory is: in its settings, its own notes."""
+    h: Harness = await make()
+    await h.start()
+    await h.runtime.save_note("Your chats' note", "", "Theirs")
+    them: Harness = await make()
+    await them.start()
+    await them.runtime.save_note("Favourite bird", "The one it likes best", "The kingfisher")
+    life = FakeLife(them.runtime)
+    life.home = tmp_path / "home"
+    window = MainWindow(h.runtime, Controller(h.runtime, ConversationModel()), life=life)
+    window.continuous_switch.click()
+    await eventually(lambda: window.showing_life)
+    window.open_memory()  # "Memory updated" in its view, say: its settings, at Memory
+    dialog = await eventually(lambda: isinstance(window._dialog, LifeSettingsDialog)
+                              and window._dialog.isVisible() and window._dialog)
+    assert dialog.stack.currentWidget() is dialog.memory
+    titles = lambda: [dialog.memory.entries.item(i).data(Qt.ItemDataRole.UserRole).title
+                      for i in range(dialog.memory.entries.count())]
+    await eventually(lambda: "Favourite bird" in titles())
+    assert "Your chats' note" not in titles()
+    window.controller.save_note("Favourite colour", "", "Gold")  # as the page saves one
+    await eventually(lambda: "Favourite colour" in titles())
+    dialog.close()
     window.close()
