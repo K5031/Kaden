@@ -929,6 +929,10 @@ def test_a_sub_sessions_snapshot_follows_its_tool_titles():
 
     shown = (Panel("0:follows", "Bilibili"),)
     assert _applied(snap, EventEnvelope(2, PanelsChanged(shown))).panels == shown
+    from kaden.api import WatchesChanged, WatchInfo
+
+    watching = (WatchInfo("w1", "Monitor", "daily clock", False, 0, None),)
+    assert _applied(snap, EventEnvelope(3, WatchesChanged(watching))).watches == watching
 
 
 def test_a_step_started_since_the_snapshot_has_the_time_it_started():

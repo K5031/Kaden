@@ -1,10 +1,12 @@
-"""What the Tools modules keep, beside the conversation: one pane, a collapsible section per
-panel (api.Panel, Tools.panels). See
-.agents/notes/implemented/2026-11-27-panels-tools-modules-declare.md."""
+"""What the Tools modules keep and what the conversation watches, beside it: one pane, a
+collapsible section per panel (api.Panel, Tools.panels) under one for the watches
+(api.WatchInfo). See .agents/notes/implemented/2026-11-27-panels-tools-modules-declare.md
+and .agents/notes/implemented/2026-11-29-watches-the-user-sees.md."""
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+import datetime
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
 from PySide6.QtCore import Qt
@@ -18,7 +20,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from kaden.api import TOOL_ICONS, Panel
+from kaden.api import TOOL_ICONS, Panel, WatchInfo
 from kaden.frontends.desktop import theme
 from kaden.frontends.desktop.made import PANE_WIDTH, PaneRow
 from kaden.frontends.desktop.widgets import text_label
@@ -40,7 +42,9 @@ class PanelSection(QFrame):
     """One module's panel: its title, icon and note in a header that folds it, its rows
     under it."""
 
-    def __init__(self, panel: Panel, folded: bool) -> None:
+    def __init__(self, panel: Panel, folded: bool,
+                 rows: Sequence[PaneRow] | None = None) -> None:
+        """`rows`: drawn in place of the panel's own."""
         super().__init__(objectName="panelSection")
         self.panel = panel
         layout = QVBoxLayout(self)
@@ -66,14 +70,15 @@ class PanelSection(QFrame):
         head.addStretch(1)
         layout.addWidget(self.header)
         self.body = QWidget()
-        rows = QVBoxLayout(self.body)
-        rows.setContentsMargins(0, 0, 0, 0)
-        rows.setSpacing(2)
-        self.rows = [PaneRow(None, row.text, row.detail) for row in panel.rows]
+        column = QVBoxLayout(self.body)
+        column.setContentsMargins(0, 0, 0, 0)
+        column.setSpacing(2)
+        self.rows = (list(rows) if rows is not None
+                     else [PaneRow(None, row.text, row.detail) for row in panel.rows])
         for row in self.rows:
-            rows.addWidget(row)
+            column.addWidget(row)
         if not self.rows:
-            rows.addWidget(text_label("Nothing here.", role="small", tone="muted"))
+            column.addWidget(text_label("Nothing here.", role="small", tone="muted"))
         layout.addWidget(self.body)
         self.toggle.toggled.connect(self._shown)
         self._shown(self.toggle.isChecked())
@@ -87,11 +92,29 @@ class PanelSection(QFrame):
         return not self.body.isHidden()
 
 
-class PanelsPane(QFrame):
-    """The panels of the runtime a view shows, a section each; a section's folding is kept
-    by its panel's id while the app runs."""
+WATCHES = "watches"  # the watches' section's id, apart from the modules' (prefixed)
 
-    def __init__(self) -> None:
+
+def watch_detail(watch: WatchInfo, now: float | None = None) -> str:
+    """How often it fired since Kaden started, and when last."""
+    if not watch.fired or watch.last_fired_at is None:
+        said = "Not fired yet"
+    else:
+        times = "once" if watch.fired == 1 else f"{watch.fired} times"
+        last = datetime.datetime.fromtimestamp(watch.last_fired_at)
+        today = datetime.datetime.fromtimestamp(now) if now is not None else None
+        same_day = last.date() == (today or datetime.datetime.now()).date()
+        said = f"Fired {times}, last at {last:%H:%M}" if same_day else (
+            f"Fired {times}, last on {last:%b} {last.day} at {last:%H:%M}")
+    return said + (" · kept by its tools" if watch.kept else "")
+
+
+class PanelsPane(QFrame):
+    """The watches of the conversation a view shows, then the panels of its runtime, a
+    section each; a section's folding is kept by its id while the app runs. A watch the
+    user may stop has a stop button, which calls `on_stop` with its id."""
+
+    def __init__(self, on_stop: Callable[[str], None]) -> None:
         super().__init__(objectName="sidePane")  # styled as Continuous's Made pane
         self.setFixedWidth(PANE_WIDTH)
         outer = QVBoxLayout(self)
@@ -105,15 +128,20 @@ class PanelsPane(QFrame):
         self._column.setSpacing(4)
         scroll.setWidget(content)
         outer.addWidget(scroll)
+        self._on_stop = on_stop
         self._folded: set[str] = set()
-        self._shown: tuple[Panel, ...] | None = None
+        self._shown: tuple[Any, ...] | None = None
 
-    def show_panels(self, panels: Sequence[Panel]) -> None:
-        """Draw `panels`, unless they are those drawn already."""
-        panels = tuple(panels)
-        if panels == self._shown:
+    def show_panels(self, panels: Sequence[Panel], watches: Sequence[WatchInfo] = (),
+                    titles: Mapping[str, str] | None = None) -> None:
+        """Draw `watches` (each named by what it watches, or else by its tool's title in
+        `titles`) and `panels`, unless they are those drawn already."""
+        titles = titles or {}
+        shown = (tuple(panels), tuple(watches), tuple(titles.get(w.tool) for w in watches),
+                 datetime.date.today())  # "last at 19:00" says "on Nov 28" the day after
+        if shown == self._shown:
             return
-        self._shown = panels
+        self._shown = shown
         while (child := self._column.takeAt(0)) is not None:
             if (widget := child.widget()) is not None:
                 if isinstance(widget, PanelSection) and not widget.toggle.isChecked():
@@ -122,9 +150,28 @@ class PanelsPane(QFrame):
                     self._folded.discard(widget.panel.id)
                 widget.setParent(None)  # gone at once, not when the loop deletes it
                 widget.deleteLater()
+        if watches:
+            rows = [self._watch_row(w, w.about or titles.get(w.tool, w.tool)) for w in watches]
+            self._column.addWidget(PanelSection(Panel(WATCHES, "Watches"),
+                                                WATCHES in self._folded, rows))
         for panel in panels:
             self._column.addWidget(PanelSection(panel, panel.id in self._folded))
         self._column.addStretch(1)
+
+    def _watch_row(self, watch: WatchInfo, text: str) -> PaneRow:
+        stop = None
+        if not watch.kept:
+            stop = QToolButton(objectName="watchStop")
+            stop.setIcon(theme.icon("stop", theme.current().muted, 14))
+            stop.setToolTip("Stop watching")
+            stop.setAccessibleName(f"Stop watching: {text}")
+            stop.setCursor(Qt.CursorShape.PointingHandCursor)
+            stop.clicked.connect(lambda: (stop.setEnabled(False), self._on_stop(watch.id)))
+        return PaneRow(None, text, watch_detail(watch), tip=text, action=stop)
+
+    def watch_rows(self) -> list[PaneRow]:
+        return [row for s in self.findChildren(PanelSection) if s.panel.id == WATCHES
+                for row in s.rows]
 
     def sections(self) -> dict[str, list[str]]:
         """Each section's rows, by its title."""

@@ -134,3 +134,11 @@ def test_panels_cross_the_channel():
     said = PanelsChanged((Panel("0:follows", "Bilibili", (PanelRow("Nature Notes", "birds"),),
                                 note="Following 1"),))
     assert from_json(json.loads(json.dumps(to_json(said)))) == said
+
+
+def test_watches_cross_the_channel():
+    from kaden.api import WatchesChanged, WatchInfo
+
+    said = WatchesChanged((WatchInfo("w3", "Monitor", "daily clock", False, 2, 1795976903.0),
+                           WatchInfo("w1", "BiliWatchMessages", None, True, 0, None)))
+    assert from_json(json.loads(json.dumps(to_json(said)))) == said

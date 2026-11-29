@@ -1869,6 +1869,7 @@ class RuntimeSnapshot:
     tool_titles: Mapping[str, str] = field(default_factory=dict)
     tool_icons: Mapping[str, str] = field(default_factory=dict)  # ToolSpec.icon, likewise
     panels: Sequence[Panel] = ()  # the Tools modules' (Tools.panels, PanelsChanged)
+    watches: Sequence[WatchInfo] = ()  # the open conversation's (WatchesChanged)
 
 
 # Runtime events. TextDelta / ReasoningDelta / ToolCallDelta are reused from Core's stream.
@@ -2014,6 +2015,26 @@ class PanelsChanged:
 
 
 @dataclass(frozen=True, slots=True)
+class WatchInfo:
+    """A standing watch of the open conversation (ToolSpec.watch), for frontends to show."""
+
+    id: str  # w1, w2, ...: what stop_watch and TaskStop take
+    tool: str  # its tool's name
+    about: str | None  # what the call said it watches (Monitor's description)
+    kept: bool  # a Tools module keeps it (Tools.standing_watches): not the user's to stop
+    fired: int  # times it fired since this runtime started
+    last_fired_at: float | None  # when it last did, since then
+
+
+@dataclass(frozen=True, slots=True)
+class WatchesChanged:
+    """The open conversation's watches changed (RuntimeSnapshot.watches): one started,
+    ended or fired, or another conversation opened. All of them, oldest first."""
+
+    watches: Sequence[WatchInfo]
+
+
+@dataclass(frozen=True, slots=True)
 class ToolTitles:
     """The offered tools' titles or icons changed (RuntimeSnapshot.tool_titles, tool_icons):
     a listing found a tool server's tools, at a request or soon after a conversation opened
@@ -2102,6 +2123,7 @@ type RuntimeEvent = (
     | ToolFinished
     | ToolTitles
     | PanelsChanged
+    | WatchesChanged
     | ModelRetry
     | ModelSelected
     | SettingsChanged
@@ -2159,7 +2181,8 @@ class RuntimeAPI(Protocol):
     send (without files) answers it in the person's words: their message follows its
     result. set_plan_mode is valid
     in any state with a conversation open (NOT_STARTED raises). cancel_operation is valid in any state while the call is running
-    and raises RuntimeStateError otherwise.
+    and raises RuntimeStateError otherwise. stop_watch is valid in any state with a
+    conversation open.
     stop is a no-op in IDLE, STOPPED and FAILED unless operations are outstanding, in
     which case it performs a full Stop.
 
@@ -2303,6 +2326,11 @@ class RuntimeAPI(Protocol):
 
     async def cancel_operation(self, call_id: CallId) -> None:
         """User-initiated cancel of one running call, with Stop's grace and abandon rules."""
+
+    async def stop_watch(self, watch_id: str) -> None:
+        """The user ends one of the open conversation's watches (RuntimeSnapshot.watches),
+        and a notice in the conversation tells the agent. KeyError for an id it does not
+        have; ValueError for one a Tools module keeps (WatchInfo.kept)."""
 
     async def rename_conversation(self, conversation_id: ConversationId, title: str) -> None:
         """An empty (or whitespace-only) title clears it, so an automatic title follows."""

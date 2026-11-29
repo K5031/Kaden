@@ -30,7 +30,7 @@ know no tool by name, so a module had no way to show anything of its own.
   snapshot (the life's, a sub-session's) has its panels.
 - **Whose panels a view shows: those of the runtime it shows**, in a pane of their own
   (`desktop.panels.PanelsPane`): a **Tools** button in the header while the view's
-  runtime has any, in a chat or in Continuous's view, opens it beside the conversation,
+  runtime has any (or watches: [watches the user sees](2026-11-29-watches-the-user-sees.md)), in a chat or in Continuous's view, opens it beside the conversation,
   one pane at a time with Made ([what it made](2026-11-29-what-it-made.md)). A collapsible section per panel (`PanelSection`): its
   icon (`Panel.icon`, one of `TOOL_ICONS`), title and note in a header that folds it, its
   rows under it; folding is kept by the panel's id while the app runs, and two of one

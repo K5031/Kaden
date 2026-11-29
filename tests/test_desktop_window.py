@@ -3820,6 +3820,55 @@ async def test_made_while_it_wakes_waits_for_it(make, qapp, tmp_path):
     window.close()
 
 
+async def test_the_tools_pane_lists_its_watches_and_stops_one(make, qapp):
+    """(.agents/notes/implemented/2026-11-29-watches-the-user-sees.md)"""
+    from kaden.api import ToolOutput, ToolSpec
+
+    news: asyncio.Queue[str] = asyncio.Queue()
+
+    async def wait_for_news(c: Any, ctx: Any) -> ToolOutput:
+        return ToolOutput(await news.get())
+
+    tools = FakeTools()
+    tools.add(ToolSpec("news", "Waits for news", {"type": "object", "properties": {}}, True,
+                       watch=True), wait_for_news)
+    h: Harness = await make(tools=tools)
+    h.core.add(Step(calls=[call("news", {"description": "bird news"})]), Step(text="ok"),
+               Step(text="Lyrebirds!"))
+    await h.start()
+    window, _, _ = await open_window(h)
+    assert not window.tools_button.isVisibleTo(window)
+    await h.turn("tell me when there is bird news")
+    await eventually(lambda: window.tools_button.isVisibleTo(window))
+    window.tools_button.click()
+    pane = window.panels_pane
+    await eventually(lambda: pane.sections() == {"Watches": ["bird news"]})
+    [row] = pane.watch_rows()
+    assert row.detail == "Not fired yet"
+    await news.put("Lyrebirds copy chainsaws")
+    await eventually(lambda: pane.watch_rows()
+                     and pane.watch_rows()[0].detail.startswith("Fired once, last at "))
+    pane.watch_rows()[0].action.click()  # its stop button
+    await eventually(lambda: not window.tools_button.isVisibleTo(window))
+    assert h.runtime.snapshot().watches == ()
+    window.close()
+
+
+def test_a_watchs_line_says_how_often_and_when_it_fired():
+    import datetime
+
+    from kaden.api import WatchInfo
+    from kaden.frontends.desktop.panels import watch_detail
+
+    evening = datetime.datetime(2026, 11, 28, 19, 0).timestamp()
+    next_morning = datetime.datetime(2026, 11, 29, 9, 30).timestamp()
+    clock = WatchInfo("w3", "Monitor", "daily clock", False, 2, evening)
+    assert watch_detail(clock, now=evening + 60) == "Fired 2 times, last at 19:00"
+    assert watch_detail(clock, now=next_morning) == "Fired 2 times, last on Nov 28 at 19:00"
+    inbox = WatchInfo("w1", "BiliWatchMessages", None, True, 0, None)
+    assert watch_detail(inbox) == "Not fired yet · kept by its tools"
+
+
 async def test_a_chats_modules_show_their_panels_in_a_pane_of_their_own(make, qapp):
     """What a Tools module keeps, beside the chat: a Tools button while there is one, a
     pane with a section per panel that opens and closes on its title."""

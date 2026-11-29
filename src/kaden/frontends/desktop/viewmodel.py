@@ -81,6 +81,8 @@ from kaden.api import (
     ToolTitles,
     UsageSnapshot,
     UsageUpdated,
+    WatchesChanged,
+    WatchInfo,
 )
 from kaden.api import Text as TextBlock
 from kaden.frontends.common import (
@@ -426,6 +428,7 @@ class ConversationModel:
         self.titles: dict[str, str] = {}  # the tools' titles by name (ToolSpec.title)
         self.icons: dict[str, str] = {}  # and their icons (ToolSpec.icon)
         self.panels: tuple[Panel, ...] = ()  # the Tools modules' (Tools.panels)
+        self.watches: tuple[WatchInfo, ...] = ()  # the conversation's (WatchesChanged)
         self._tools: dict[str, ToolItem] = {}
         self._cards: set[str] = set()  # calls shown as the card or the checklist, not as steps
         self._stream: list[AssistantItem | ToolItem] = []  # not yet committed
@@ -484,6 +487,7 @@ class ConversationModel:
         self.icons.clear()
         self.icons.update(snapshot.tool_icons)
         self.panels = tuple(snapshot.panels)
+        self.watches = tuple(snapshot.watches)
         self.prompts = {prompt.id: prompt for prompt in snapshot.prompts}
         self.plan_mode = snapshot.plan_mode
         self.card = None
@@ -598,6 +602,9 @@ class ConversationModel:
                 self.learn_titles(titles, icons)
             case PanelsChanged(panels=panels):
                 self.panels = tuple(panels)
+                self.on_change(StatusChanged())
+            case WatchesChanged(watches=watches):
+                self.watches = tuple(watches)
                 self.on_change(StatusChanged())
             case PromptOpened(prompt=prompt):
                 self.prompts[prompt.id] = prompt
@@ -1108,7 +1115,8 @@ REFUSAL_MESSAGES = {Refusal.BUSY: BUSY_MESSAGE, Refusal.BUDGET: BUDGET_MESSAGE}
 
 def user_message(error: Exception) -> str:
     """A refused command as the user should read it."""
-    text = str(error) or type(error).__name__
+    text = str(error.args[0] if isinstance(error, KeyError) and error.args else error)
+    text = text or type(error).__name__
     if isinstance(error, InstanceLockedError):
         return f"{text}."
     if isinstance(error, RuntimeStateError):
@@ -1269,6 +1277,9 @@ class Controller:
 
     def cancel(self, call_id: str) -> None:
         self.command(self.runtime.cancel_operation(call_id))
+
+    def stop_watch(self, watch_id: str) -> None:
+        self.command(self.runtime.stop_watch(watch_id))
 
     def respond(self, prompt_id: str, reply: Any) -> None:
         """Answer something that waits on the person (RuntimeAPI.respond)."""

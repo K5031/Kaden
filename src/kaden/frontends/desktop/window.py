@@ -636,7 +636,7 @@ class MainWindow(QMainWindow):
         beside.setSpacing(0)
         beside.addWidget(self.conversation, 1)
         beside.addWidget(self.made)
-        self.panels_pane = PanelsPane()
+        self.panels_pane = PanelsPane(lambda watch_id: self.controller.stop_watch(watch_id))
         self.panels_pane.hide()
         beside.addWidget(self.panels_pane)
         column.addLayout(beside, 1)
@@ -1558,17 +1558,19 @@ class MainWindow(QMainWindow):
             self._enter_life(view)
 
     def show_panels(self, on: bool) -> None:
-        """Open or close the pane of what the view's Tools modules keep; one pane at a
-        time, so Made closes."""
+        """Open or close the pane of what the view's Tools modules keep and what its
+        conversation watches; one pane at a time, so Made closes."""
         if on:
             self.made_button.setChecked(False)
-        self.panels_pane.setVisible(on and bool(self.model.panels))
+        self.panels_pane.setVisible(on and bool(self.model.panels or self.model.watches))
         if self.panels_pane.isVisibleTo(self):
-            self.panels_pane.show_panels(self.model.panels)
+            self.panels_pane.show_panels(self.model.panels, self.model.watches,
+                                         self.model.titles)
 
     def _show_panels_button(self) -> None:
-        """The Tools button while the view's runtime has panels; their pane follows them."""
-        has = bool(self.model.panels)
+        """The Tools button while the view's runtime has panels or watches; their pane
+        follows them."""
+        has = bool(self.model.panels or self.model.watches)
         self.tools_button.setVisible(has)
         if not has:
             self.tools_button.setChecked(False)

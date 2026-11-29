@@ -118,6 +118,8 @@ from kaden.api import (
     Usage,
     UsageReport,
     UsageUpdated,
+    WatchesChanged,
+    WatchInfo,
     attachment_text,
     foreground_timeout,
 )
@@ -448,10 +450,16 @@ class _Firing:
     delivered: asyncio.Event = field(default_factory=asyncio.Event)
 
 
+def _watch_about(watch: watch_files.Watch) -> str | None:
+    """What the call said it watches (Monitor's description)."""
+    about = watch.arguments.get("description")
+    return about if isinstance(about, str) and about else None
+
+
 def _watch_label(watch: watch_files.Watch) -> str:
     """Its tool, with what the call said it watches (Monitor's description)."""
-    about = watch.arguments.get("description")
-    return f"{watch.name}: {about}" if isinstance(about, str) and about else watch.name
+    about = _watch_about(watch)
+    return f"{watch.name}: {about}" if about else watch.name
 
 
 def _watches_prompt(watches: Sequence[watch_files.Watch]) -> str:
@@ -559,6 +567,10 @@ class Runtime:
         self._watches: list[watch_files.Watch] | None = None
         self._watch_tasks: dict[str, asyncio.Task[None]] = {}
         self._fired: list[_Firing] = []
+        # Since this runtime started: how often each watch fired, and when last.
+        self._watch_counts: dict[str, tuple[int, float]] = {}
+        self._said_after_turn: list[str] = []  # notices kept until the turn under way ends
+        self._watches_shown: tuple[WatchInfo, ...] = ()  # as WatchesChanged last said
         self._confirms: dict[str, _Firing] = {}
         self._keeping: asyncio.Task[None] | None = None
         self._keep_again = False  # a check was asked for while one ran
@@ -653,6 +665,7 @@ class Runtime:
             tool_titles=dict(self._titles),
             tool_icons=dict(self._icons),
             panels=self._all_panels(),
+            watches=self._watch_infos(),
         )
 
     async def list_models(self) -> Sequence[ModelInfo]:
@@ -777,11 +790,14 @@ class Runtime:
     async def _leave(self) -> None:
         """What belongs to the open conversation stays with it: its proposals are
         withdrawn, its watch tasks end (it keeps the watches, for when it is back), the
-        messages waiting to be saved are saved into it, and the firings it holds are let
-        go unconfirmed, so their watches see them again."""
+        messages waiting to be saved are saved into it (and its kept notices), and the
+        firings it holds are let go unconfirmed, so their watches see them again."""
         await self._withdraw_proposals()
         await self._end_watch_tasks()
         self._known_ops.clear()  # nothing runs: start() refuses while something does
+        if self._conversation is not None:
+            await self._say_kept_notices()
+        self._said_after_turn.clear()
         if self._conversation is not None and (self._inbox or self._backlog):
             try:
                 await self._deliver_inbox()
@@ -909,6 +925,30 @@ class Runtime:
             op.request_cancel()
         self._update_state()
         self._stop_task = asyncio.create_task(self._finish_stop())
+
+    async def stop_watch(self, watch_id: str) -> None:
+        if self._conversation is None:
+            raise RuntimeStateError("no conversation is open", Refusal.NOT_STARTED)
+        watch = next((w for w in self._watch_list() if w.id == watch_id), None)
+        if watch is None:
+            raise KeyError(f"no watch {watch_id}")
+        if watch.kept:
+            raise ValueError(f"watch {watch_id} is kept by its tools")
+        await self._drop_watch(watch, by="user")
+        # Into the conversation now, out of a life's view: the agent reads it at its next
+        # turn, which this does not start. A turn under way gets it once it ends.
+        self._said_after_turn.append(f"The user stopped watch {watch.id} "
+                                     f"({_watch_label(watch)}).")
+        if not self._cycle_active and not self._stopping:
+            await self._say_kept_notices()
+
+    async def _say_kept_notices(self) -> None:
+        notices, self._said_after_turn = self._said_after_turn, []
+        for text in notices:
+            try:
+                await self._notice(text, hidden=self._duty_running())
+            except _AppendFailed:
+                logger.warning("a notice could not be written: %s", text)
 
     async def cancel_operation(self, call_id: CallId) -> None:
         op = self._ops.get(call_id)
@@ -1762,6 +1802,7 @@ class Runtime:
             self._log.decision("cycle_end", state=self._base)
             if not self._stopping:
                 await self._flush_outside_cycle()
+                await self._say_kept_notices()
             # Wherever the turn ended, a message queued during it starts the next one,
             # unless it could not be sent now either (send): Stop keeps it, and nothing
             # starts while an append fails or the budget is exhausted.
@@ -2550,6 +2591,21 @@ class Runtime:
             return []
         return [w for w in self._watches if w.conversation_id == self._conversation.id]
 
+    def _watch_infos(self) -> tuple[WatchInfo, ...]:
+        infos = []
+        for w in self._watch_list():
+            fired, last = self._watch_counts.get(w.id, (0, None))
+            infos.append(WatchInfo(w.id, w.name, _watch_about(w), w.kept, fired, last))
+        return tuple(infos)
+
+    def _watches_changed(self) -> None:
+        """Tell frontends the open conversation's watches, when they differ from what they
+        were last told."""
+        infos = self._watch_infos()
+        if infos != self._watches_shown:
+            self._watches_shown = infos
+            self._emit(WatchesChanged(infos))
+
     async def _save_watches(self) -> None:
         """Written whole, one write at a time, in order; one under way is finished even
         when its caller is cancelled, and shutdown waits for it (_end_watch_tasks)."""
@@ -2593,6 +2649,7 @@ class Runtime:
         self._watches.append(watch)
         await self._save_watches()
         self._log.decision("watch_started", watch=watch.id, name=name, kept=kept)
+        self._watches_changed()
         self._run_watch(watch)
         return watch
 
@@ -2604,13 +2661,15 @@ class Runtime:
         await self._drop_watch(watch)
         return ToolStatus.OK, f"Stopped watch {watch_id}: it watches no more."
 
-    async def _drop_watch(self, watch: watch_files.Watch) -> None:
+    async def _drop_watch(self, watch: watch_files.Watch, *, by: str = "model") -> None:
         assert self._watches is not None
         if (task := self._watch_tasks.pop(watch.id, None)) is not None:
             task.cancel()
         self._watches.remove(watch)
+        self._watch_counts.pop(watch.id, None)
         await self._save_watches()
-        self._log.decision("watch_ended", watch=watch.id)
+        self._log.decision("watch_ended", watch=watch.id, by=by)
+        self._watches_changed()
 
     def _run_watch(self, watch: watch_files.Watch) -> None:
         if watch.id not in self._watch_tasks:
@@ -2648,6 +2707,7 @@ class Runtime:
             # the tool servers to start.
             self._listing = asyncio.create_task(self._offered_tools())
             self._listing.add_done_callback(_log_listing_failure)
+        self._watches_changed()  # this conversation's
         self._keep_standing_soon()
         task = self._keeping
         if task is not None:
@@ -2688,7 +2748,7 @@ class Runtime:
         kept = [w for w in self._watch_list() if w.kept]
         for watch in kept:
             if (watch.name, watch.arguments, watch.as_user) not in named:
-                await self._drop_watch(watch)
+                await self._drop_watch(watch, by="tools")
         if named:
             await self._offered_tools()
         running = [(w.name, w.arguments, w.as_user) for w in self._watch_list() if w.kept]
@@ -2719,7 +2779,7 @@ class Runtime:
             if output.is_error and not output.retry:
                 self._watch_tasks.pop(watch.id, None)
                 if watch in (self._watches or []):
-                    await self._drop_watch(watch)
+                    await self._drop_watch(watch, by="itself")
                 self._fire(watch, f"[Watch {watch.id}, {_watch_label(watch)}] ended: {said}",
                            None)
                 return
@@ -2733,6 +2793,9 @@ class Runtime:
                 await asyncio.sleep(delay)
                 continue
             delay, told = 0.0, False
+            fired, _ = self._watch_counts.get(watch.id, (0, 0.0))  # what it saw, not its errors
+            self._watch_counts[watch.id] = (fired + 1, time.time())
+            self._watches_changed()
             firing = self._fire(watch, f"[Watch {watch.id}, {_watch_label(watch)}] {said}",
                                 output.confirm, output.release)
             # Looked at again only once that is in the conversation and confirmed: until
