@@ -64,10 +64,11 @@ def write_settings(path: Path, settings: Mapping[str, Any]) -> None:
 
 async def spawn(command: Sequence[str], data_dir: Path, *, cwd: Path,
                 conversation_id: str | None = None, env: Mapping[str, str] | None = None,
-                on_event: Callable[[EventEnvelope | None], None] | None = None
-                ) -> RemoteRuntime:
-    """Start `command` as a headless Kaden in `data_dir`, on `conversation_id` if given."""
-    args = [*command, "--headless", "--data-dir", str(data_dir)]
+                on_event: Callable[[EventEnvelope | None], None] | None = None,
+                flags: Sequence[str] = ()) -> RemoteRuntime:
+    """Start `command` as a headless Kaden in `data_dir`, on `conversation_id` if given,
+    with the launcher's `flags` (--subagents, --unattended)."""
+    args = [*command, "--headless", *flags, "--data-dir", str(data_dir)]
     if conversation_id is not None:
         args += ["--conversation", conversation_id]
     process = await asyncio.create_subprocess_exec(

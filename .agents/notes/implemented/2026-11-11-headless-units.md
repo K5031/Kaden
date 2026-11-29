@@ -52,7 +52,8 @@ process and knows nothing of ranks, teams or other units (SPEC 10.2).
   enums as values, so a new field needs no protocol code.
 - **Prompts are answered over the channel.** The frontend declares
   `interactive_permissions=True`: a permission prompt (`PromptOpened`) goes out as an event and the
-  client answers with `respond`.
+  client answers with `respond`. With `--unattended` it declares none, and `--subagents`
+  hosts sub-sessions ([subagents for Continuous](2026-11-29-subagents-for-continuous.md)).
 - **Launch options:** `--conversation` starts in that conversation; a client starts a
   new one with `start` and gives it its task with `send`, as the desktop app does its
   sub-sessions ([no duty mode](2026-11-28-no-duty-mode.md)). A conversation that cannot

@@ -238,6 +238,8 @@ class Launch:
     maintenance_model: str | None = None
     permissions: str | None = None
     headless: bool = False
+    subagents: bool = False
+    unattended: bool = False
     show_config: bool = False
 
 
@@ -256,6 +258,12 @@ def parse_args(argv: Sequence[str] | None = None) -> Launch:
                         help="tool permission policy (default: auto)")
     parser.add_argument("--headless", action="store_true",
                         help="be driven by another program: JSON-RPC on stdin and stdout")
+    parser.add_argument("--subagents", action="store_true",
+                        help="with --headless: offer the Agent tool; its subagents run "
+                             "unattended")
+    parser.add_argument("--unattended", action="store_true",
+                        help="with --headless: nobody answers prompts; what would ask is "
+                             "refused or goes unanswered")
     parser.add_argument("--show-config", action="store_true",
                         help="print the effective config as TOML and exit")
     return Launch(**vars(parser.parse_args(argv)))
@@ -369,7 +377,8 @@ def load_config(args: Launch, *, launcher: str = WINDOW,
         modules[kind], running[kind] = ModuleSpec(target), chosen[kind]
     want = restart.frontend if restart is not None else chosen["frontend"]
     if args.headless:
-        running["frontend"], modules["frontend"] = None, ModuleSpec(HEADLESS_FACTORY)
+        flags = {k: True for k in ("subagents", "unattended") if getattr(args, k)}
+        running["frontend"], modules["frontend"] = None, ModuleSpec(HEADLESS_FACTORY, flags)
     else:
         running["frontend"], modules["frontend"] = choose_frontend(want, modules["frontend"],
                                                                    launcher)

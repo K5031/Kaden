@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import functools
 import json
 import logging
 import math
@@ -273,6 +274,9 @@ class _MemoryContext:
     def progress(self, text: str) -> None:
         pass
 
+    def charge(self, usd: float) -> None:
+        pass  # Memory tools spend nothing beyond Kaden's own inference
+
 
 class _AppendFailed(Exception):
     pass
@@ -449,6 +453,9 @@ class _WatchContext:
 
     def progress(self, text: str) -> None:
         pass
+
+    def charge(self, usd: float) -> None:
+        pass  # a watch's calls are read-only checks that spend nothing of their own
 
 
 class Runtime:
@@ -1097,6 +1104,9 @@ class Runtime:
         """Open `prompt` and wait for its reply. In a life, whose user may be away from the
         computer (talking to it elsewhere), one left unanswered for life_prompt_timeout_s
         closes by itself: _NO_ANSWER."""
+        if not self._frontend.interactive_permissions:  # nobody to put it before
+            self._log.decision("prompt_unanswerable", prompt_id=prompt.id, kind=prompt.kind)
+            return _NO_ANSWER
         answered = self._open_prompt(prompt)
         duty = self._conversation.duty if self._conversation is not None else None
         if duty is None:
@@ -1111,6 +1121,8 @@ class Runtime:
             return _NO_ANSWER
 
     def _no_answer(self) -> str:
+        if not self._frontend.interactive_permissions:
+            return "Nobody can answer here: you work unattended."
         return (f"No answer in {duties.span(self._config.life_prompt_timeout_s)}: the user "
                 "may be away from the computer.")
 
@@ -2021,6 +2033,15 @@ class Runtime:
         self._budget.charge(usage, cost_of(usage, info), own_time=self._own_time)
         self._emit(UsageUpdated(self._budget.snapshot()))
 
+    def _charge_call(self, usd: float, *, own_time: bool) -> None:
+        """What a tool call spent beyond Kaden's inference (ToolContext.charge); `own_time`:
+        the call was started in a life's own time."""
+        if usd <= 0:
+            return
+        self._budget.charge(Usage(cost_usd=usd), usd, own_time=own_time)
+        self._log.decision("call_charged", usd=usd, own_time=own_time)
+        self._emit(UsageUpdated(self._budget.snapshot()))
+
     # ── Maintenance ──────────────────────────────────────────────────────
 
     async def _note_versions(self) -> dict[tuple[str, float], str]:
@@ -2847,6 +2868,8 @@ class Runtime:
             return f"{proposed.name!r} {what}. Propose a call of an action tool."
         if error := self._validate(proposed, self._specs):
             return f"The proposed call: {error}"
+        if not self._frontend.interactive_permissions:
+            return "Nobody can approve a proposal here: you work unattended."
         spec = self._specs[proposed.name]
         decided = self._open_prompt(Prompt(call.id, PromptKind.PROPOSAL, reason, proposed,
                                            {"reason": reason, "card": card,
@@ -2931,7 +2954,8 @@ class Runtime:
             self._budget.begin_activity()
         self._watch_duration()
         assert self._conversation is not None
-        ctx = Context(op, self._conversation.id, confined)
+        ctx = Context(op, self._conversation.id, confined,
+                      functools.partial(self._charge_call, own_time=self._own_time))
         self._emit(ToolStarted(call))
         op.supervisor = asyncio.create_task(self._supervise(op, ctx, execute))
         self._update_state()

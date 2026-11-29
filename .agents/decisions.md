@@ -1318,3 +1318,17 @@ model the provider no longer lists stops the life from starting, with the start 
 shown; it is changed back under the gear, which reads only life.json. No fallback to the
 chats' model: the life would quietly run on, and cost, another model than the one chosen.
 
+
+## Continuous's subagents
+
+The life's headless process runs with `--subagents` and hosts `SubSessions(unattended=True)`;
+its children run with `--unattended`, in `<life folder>/sessions/`, on the life's settings
+(its base prompt, compaction window and own saved answers included), as a chat's helper
+runs on the chats'. `day_left` is the life's `budget_remaining["max_cost_usd_per_day"]`;
+it holds back helpers of a turn the user started too, since a tool call does not know
+whose turn it is in. A child stopped because the day is spent is "stopped" with failure
+"the day's amount is spent", said in the call's result; a child stopped while it starts
+stays stopped rather than failed. Each charge is logged as `call_charged` (usd, own_time).
+A helper's default model is the life's `Duty.model` when it has one (its own time's,
+cheaper), else the conversation's, in the user's turns too. Only the day caps helpers;
+`max_cost_usd` counts them without capping.

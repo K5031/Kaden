@@ -9,6 +9,11 @@ answered with respond. A refusal is an error whose data names the exception ("ty
 for a RuntimeStateError, why ("reason", an api.Refusal). Closing stdin quits. Nothing else
 is written to stdout: the process's own stdout is pointed at stderr, and its stdin at
 /dev/null, so no library or subprocess can write to or read from the channel.
+
+With `--subagents` it hosts sub-sessions (kaden.frontends.sessions) as the desktop app
+does, unattended: nothing here can show them, so their children run with `--unattended`,
+which declares no interactive permissions, and what they spend is charged to the call
+that waits on them. Continuous runs this way (kaden.frontends.life).
 """
 
 from __future__ import annotations
@@ -20,7 +25,7 @@ import json
 import logging
 import os
 import sys
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from typing import IO, Any
 
 from kaden.api import (
@@ -29,9 +34,12 @@ from kaden.api import (
     InstancePaths,
     Refusal,
     RuntimeAPI,
+    RuntimeSnapshot,
     RuntimeStateError,
     StartOptions,
+    Tools,
 )
+from kaden.frontends.sessions import SubSessions
 from kaden.frontends.wire import COMMANDS, command_args, to_json
 
 logger = logging.getLogger(__name__)
@@ -59,12 +67,19 @@ async def _call(runtime: RuntimeAPI, method: str, args: dict[str, Any]) -> Any:
 
 
 def factory(options: dict[str, Any], paths: InstancePaths | None) -> HeadlessFrontend:
-    """Options: start, conversation_id, model (as for every frontend)."""
+    """Options: start, conversation_id, model (as for every frontend); subagents (host
+    unattended sub-sessions; needs paths), unattended (no interactive permissions)."""
     start = None
     if options.get("start"):
         start = StartOptions(conversation_id=options.get("conversation_id"),
                              model=options.get("model"))
-    return HeadlessFrontend(start=start)
+    sessions = None
+    if options.get("subagents"):
+        if paths is None:
+            raise ValueError("subagents need the instance's data folder")
+        sessions = SubSessions(paths.data_dir, unattended=True)
+    return HeadlessFrontend(start=start, sessions=sessions,
+                            unattended=bool(options.get("unattended")))
 
 
 factory.display_name = "Headless (for programs)"  # type: ignore[attr-defined]
@@ -73,8 +88,10 @@ factory.kind = "terminal"  # type: ignore[attr-defined]
 
 class HeadlessFrontend(Frontend):
     def __init__(self, *, start: StartOptions | None = None, stdin: IO[bytes] | None = None,
-                 stdout: IO[bytes] | None = None) -> None:
+                 stdout: IO[bytes] | None = None, sessions: SubSessions | None = None,
+                 unattended: bool = False) -> None:
         self.start = start
+        self.sessions, self.unattended = sessions, unattended
         self._stdin, self._stdout = stdin, stdout
         self._write_lock = asyncio.Lock()
         self._writer: asyncio.StreamWriter | None = None
@@ -82,9 +99,17 @@ class HeadlessFrontend(Frontend):
 
     @property
     def info(self) -> FrontendInfo:
-        return FrontendInfo("headless", interactive_permissions=True)
+        return FrontendInfo("headless", interactive_permissions=not self.unattended)
+
+    def tools(self) -> Sequence[Tools]:
+        return [self.sessions] if self.sessions is not None else []
 
     async def run(self, runtime: RuntimeAPI) -> None:
+        if (sessions := self.sessions) is not None:  # what of its runtime they follow
+            sessions.list_models = runtime.list_models
+            sessions.current_model = lambda: _own_model(runtime.snapshot())
+            sessions.day_left = lambda: runtime.snapshot().usage.budget_remaining.get(
+                "max_cost_usd_per_day")
         stdin, stdout = self._stdin, self._stdout
         if stdin is None or stdout is None:
             stdin, stdout = _claim_stdio()
@@ -213,6 +238,14 @@ class HeadlessFrontend(Frontend):
             with contextlib.suppress(ConnectionError):
                 self._writer.write(data)
                 await self._writer.drain()
+
+
+def _own_model(snapshot: RuntimeSnapshot) -> str | None:
+    """The model a subagent runs on by default: a life's own (Duty.model, its cheaper one),
+    else the conversation's."""
+    conversation = snapshot.conversation
+    duty = conversation.duty if conversation is not None else None
+    return (duty.model if duty is not None else None) or snapshot.model
 
 
 def _claim_stdio() -> tuple[IO[bytes], IO[bytes]]:

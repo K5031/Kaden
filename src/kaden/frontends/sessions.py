@@ -12,6 +12,13 @@ result. Its permission prompts wait for the user, who answers them where the chi
 open. Each child's record (session.json) keeps it listed after a
 restart; opening a child that is not running starts it again on its conversation.
 
+Unattended (a host that shows no children: kaden.frontends.headless), nobody answers a
+child: it runs with `--unattended`, so its prompts are refused or go unanswered at once.
+What it spends is charged to the call that waits on it (ToolContext.charge), as it goes:
+nobody else talks to it, so that is all it spends. Where the host gives `day_left` (a
+life's daily amount), a child starts with at most what is left of it, none starts once it
+is spent, and those running stop once their charges spend it.
+
 With `isolation: "worktree"` a child works in its own git worktree of the conversation's
 repository, on a new branch (kaden.frontends.worktrees). When it ends, the worktree is
 removed if it has no changes, and kept with its branch if it has.
@@ -126,6 +133,22 @@ MESSAGE = ToolSpec(
     timeout=math.inf,
 )
 
+# In an unattended host's Agent description, in place of what only a user could do.
+ATTENDED = ("The user can open and talk to each. Once the call has returned, you get a "
+            "notice whenever it stops working. ")
+UNATTENDED = ("Nobody answers it: give it all it needs in `prompt`, as nobody can tell "
+              "it more while it works. What needs approval is refused and its questions "
+              "go unanswered, so it skips that and says in its reply what it could not "
+              "do. ")
+BILLED = "Each is billed apart from this conversation."
+CHARGED = ("What each spends comes out of your own spending, your daily amount where you "
+           "have one: it may spend at most what is left of the day, and none starts once "
+           "the day is spent.")
+# budget_usd's description, unattended: the day, not the user's limit per sub-session.
+UNATTENDED_BUDGET = ("The most it may spend, in US dollars. Leave it out unless the task "
+                     "calls for a limit; it never gets more than what is left of your day.")
+DAY_SPENT = "the day's amount is spent"
+
 STATE_LABELS = {"starting": "Starting", "working": "Working", "idle": "Ready",
                 "done": "Done", "failed": "Failed", "stopped": "Stopped"}
 NOTE_CHARS = 400  # of a child's last reply in a notice to its parent
@@ -156,6 +179,10 @@ class SubSession:
     titles: dict[str, str] = field(default_factory=dict, compare=False)  # its tools'
     returncode: int | None = field(default=None, compare=False)
     awaited: int = field(default=0, compare=False)  # parent calls waiting on it
+    # Unattended: the calls waiting on it, the first of which its spending is charged to,
+    # and what it spent while none did, charged to the next.
+    payers: list[ToolContext] = field(default_factory=list, compare=False, repr=False)
+    uncharged: float = field(default=0.0, compare=False)
     # Its manager's RuntimeAPI for it while its process runs: how it is now is read there.
     live: RemoteRuntime | None = field(default=None, compare=False, repr=False)
     _changed: asyncio.Event | None = field(default=None, compare=False, repr=False)
@@ -248,9 +275,11 @@ class SubSession:
 
 class SubSessions(Tools):
     def __init__(self, data_dir: Path,
-                 command: Sequence[str] = (sys.executable, "-m", "kaden")) -> None:
+                 command: Sequence[str] = (sys.executable, "-m", "kaden"), *,
+                 unattended: bool = False) -> None:
         self.data_dir = data_dir
         self.command = list(command)
+        self.unattended = unattended
         self.listeners: list[Callable[[], None]] = []  # told of every change
         self.sessions = self._load()
         self._viewers: dict[str, int] = {}
@@ -263,6 +292,9 @@ class SubSessions(Tools):
         # frontend gives them from its runtime (its list_models, its snapshot's model).
         self.list_models: Callable[[], Awaitable[Sequence[ModelInfo]]] | None = None
         self.current_model: Callable[[], str | None] | None = None
+        # Unattended: what is left of the parent's day (Budget.max_cost_usd_per_day), from
+        # its runtime; None, or a None from it: no daily amount.
+        self.day_left: Callable[[], float | None] | None = None
         self._closing: set[asyncio.Task[None]] = set()
         self._ending: dict[str, asyncio.Task[None]] = {}  # a child's _ended, while it runs
         self._git = asyncio.Lock()  # one worktree added or removed at a time
@@ -305,10 +337,11 @@ class SubSessions(Tools):
         if not self._viewers[session.id] and not session.running:
             self._close(session)
 
-    def stop(self, session: SubSession) -> None:
-        """Stop a child: the frontend's Stop, and TaskStop on a call that waits for it."""
+    def stop(self, session: SubSession, why: str | None = None) -> None:
+        """Stop a child: the frontend's Stop, and TaskStop on a call that waits for it.
+        `why`: said in the result of a call that waits for it."""
         if session.running:
-            self._set(session, state="stopped")
+            self._set(session, state="stopped", failure=why)
         self._close(session)
 
     async def resume(self, session: SubSession) -> None:
@@ -346,6 +379,12 @@ class SubSessions(Tools):
 
     async def list_tools(self) -> Sequence[ToolSpec]:
         start = START
+        if self.unattended:
+            properties = start.parameters["properties"]
+            start = replace(start, description=start.description.replace(
+                ATTENDED, UNATTENDED).replace(BILLED, CHARGED), parameters={
+                **start.parameters, "properties": {**properties, "budget_usd": {
+                    **properties["budget_usd"], "description": UNATTENDED_BUDGET}}})
         if self.limit_usd is not None:
             start = replace(start, description=(
                 f"{start.description} Each may spend up to ${self.limit_usd:g} unless you "
@@ -432,10 +471,15 @@ class SubSessions(Tools):
 
     async def execute(self, call: ToolCall, ctx: ToolContext) -> ToolOutput:
         args = call.arguments
+        left = self._day_left()
+        if left is not None and left <= 0:
+            return ToolOutput(f"Not sent: {DAY_SPENT}. Try again tomorrow.", is_error=True)
         if call.name == START.name:
             budget = args.get("budget_usd", self.limit_usd)
             if budget is not None and self.limit_usd is not None:
                 budget = min(budget, self.limit_usd)
+            if left is not None:
+                budget = left if budget is None else min(budget, left)
             model = None
             if "model" in args:
                 info = await self._model(args["model"], budget)
@@ -463,6 +507,9 @@ class SubSessions(Tools):
                 return ToolOutput(f"There is no subagent {args['to']!r}.", is_error=True)
             if session.child_conversation_id is None:
                 return ToolOutput(f"Sub-session {session.id} never started.", is_error=True)
+        if self.unattended:  # from its start until its process has quit, if it does
+            session.payers.append(ctx)
+            self._charge(session, 0.0)
         try:
             if call.name == START.name:
                 await self._launch(session)
@@ -474,6 +521,20 @@ class SubSessions(Tools):
         except asyncio.CancelledError:  # the call was cancelled, wherever it had got to
             self.stop(session)
             raise
+        finally:
+            if ctx in session.payers:
+                session.payers.remove(ctx)
+
+    @staticmethod
+    def _charge(session: SubSession, usd: float) -> None:
+        """Charge what it spent to the first call waiting on it, or keep it for the next."""
+        session.uncharged += usd
+        if session.payers and session.uncharged > 0:
+            session.payers[0].charge(session.uncharged)
+            session.uncharged = 0.0
+
+    def _day_left(self) -> float | None:
+        return self.day_left() if self.unattended and self.day_left is not None else None
 
     async def aclose(self) -> None:
         for session in self.sessions:
@@ -509,11 +570,14 @@ class SubSessions(Tools):
             live = await self._spawn(session, resume=False)
             session.child_conversation_id = (await live.start(StartOptions())).id
             await live.attach()
+            if session.state == "stopped":  # while it started
+                return
             self._set(session, state="working")
             await live.send(session.task)
         except (OSError, RuntimeError, RuntimeStateError, ValueError) as e:
-            channel = session.live.channel if session.live is not None else None
-            self._set(session, state="failed", failure=self._why(e, channel))
+            if session.state != "stopped":  # not stopped while it started
+                channel = session.live.channel if session.live is not None else None
+                self._set(session, state="failed", failure=self._why(e, channel))
             self._close(session)
 
     def _work_folder(self, session: SubSession) -> Path | None:
@@ -564,7 +628,8 @@ class SubSessions(Tools):
                 self.command, session.data_dir,
                 cwd=self._work_folder(session) or session.data_dir,
                 conversation_id=session.child_conversation_id if resume else None,
-                on_event=functools.partial(self._event, session))
+                on_event=functools.partial(self._event, session),
+                flags=("--unattended",) if self.unattended else ())
         return live
 
     async def _wait(self, session: SubSession, ctx: ToolContext) -> ToolOutput:
@@ -600,7 +665,8 @@ class SubSessions(Tools):
                         + (f". Its final reply:\n{session.report}" if session.report
                            else " without a reply."))
             case "stopped":
-                return f"Sub-session {session.id} was stopped."
+                return (f"Sub-session {session.id} was stopped"
+                        + (f": {session.failure}." if session.failure else "."))
         return f"Sub-session {session.id} failed: {session.failure}"
 
     def _event(self, session: SubSession, envelope: EventEnvelope | None) -> None:
@@ -624,7 +690,15 @@ class SubSessions(Tools):
                         lines = block.text.strip().splitlines()
                         session.step = lines[0][:120] if lines else None
             case UsageUpdated(snapshot=usage):
-                session.spent = usage.usage.cost_usd or 0.0
+                spent = usage.usage.cost_usd or 0.0
+                if self.unattended and spent > session.spent:
+                    self._charge(session, spent - session.spent)
+                session.spent = spent
+                left = self._day_left()
+                if left is not None and left <= 0:  # together, they spent the day
+                    for other in self.sessions:
+                        if other.running:
+                            self.stop(other, DAY_SPENT)
             case Failure(message=message):
                 session.failure = message
             case StateChanged():

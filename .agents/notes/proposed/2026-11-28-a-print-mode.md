@@ -12,13 +12,11 @@ agent that has only a shell. Claude Code covers that case with print mode: `clau
 "task"` runs non-interactively and prints the result
 (https://code.claude.com/docs/en/headless).
 
-The user wants Ahri (Continuous) to hand work to Kaden agents this way, from its shell,
-rather than through subagents ([subagents on the agent's own
-judgment](../implemented/2026-11-28-subagents-on-their-own.md) keeps those to the chats): Ahri runs
-unattended, and a subagent waiting on a prompt would wait until the user came back. Two
-things stand in the way besides the command: a Kaden started from a shell pays for
-itself, outside the daily amount of the life that started it, and nothing bounds how deep
-such Kadens may start others.
+Continuous hands work to subagents with the chats' `Agent` tool ([subagents for
+Continuous](../implemented/2026-11-29-subagents-for-continuous.md)); a script, a cron
+job or another agent with only a shell still has no way in. Two things stand in the way
+besides the command: a Kaden started from a shell pays for itself, outside the limits of
+the Kaden that started it, and nothing bounds how deep such Kadens may start others.
 
 ## Proposal
 
@@ -31,9 +29,10 @@ such Kadens may start others.
   limit.
 - **Nobody answers.** Print mode runs a frontend of its own that declares no interactive
   permissions (`FrontendInfo.interactive_permissions=False`, which makes the runtime deny
-  what would prompt; no frontend sets it today). AskUserQuestion, ExitPlanMode and the
+  what would prompt). AskUserQuestion, ExitPlanMode and the
   other prompts are answered as unanswerable, as Stop ends them, so the agent goes on
-  without; the reply says what it could not do.
+  without; the reply says what it could not do. `--unattended` does this today for the
+  life's subagents; print mode implies it.
 - **The parent's limits pass down**, by environment, as the permission ceiling does
   (`KADEN_PERMISSION_CEILING`): a Kaden started by a tool of another Kaden gets the
   parent's ceiling, at most the parent's spending left (its budget, or a life's daily
@@ -49,9 +48,9 @@ such Kadens may start others.
 
 ## Alternatives considered
 
-- **Subagents for Ahri** (the `Agent` tool, hosted by the app). Its children show in the
-  app, but their prompts wait for a user who is away, and it needs the app to host a
-  headless child's children.
+- **The `Agent` tool only.** What the life uses ([subagents for
+  Continuous](../implemented/2026-11-29-subagents-for-continuous.md)), but only a Kaden
+  can call it; a script or another program's agent cannot.
 - **A script over `--headless`.** Works today with no change, but each agent writes its
   own JSON-RPC client, and the spending escapes the parent's limits all the same.
 - **The fleet manager (KFM).** The place for ranks, verification and escalation between

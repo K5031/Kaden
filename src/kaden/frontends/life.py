@@ -56,7 +56,12 @@ UNSAID = "Who you are beyond that is yours to find out."  # when the user says n
 # Its base prompt, in place of the work chats' (an assistant's) and the user's
 # instructions for them: who it is comes from its life (Life.who).
 PROMPT = ("You have a life of your own on this computer, and tools to live it: its shell, "
-          "files, the web. The user can see the files in your folder.\n" + TOOL_FACTS)
+          "files, the web. The user can see the files in your folder. Self-contained "
+          "side work (a search across many pages, reading something long, independent "
+          "parts at once) you can hand to a helper with Agent, on a cheaper model for "
+          "searching and reading, and keep only its reply in mind; it is paid from your "
+          "daily amount too, so not for what a few steps of your own would do.\n"
+          + TOOL_FACTS)
 # Its shortest wait between turns, and the furthest ahead a time it chooses to wake at may
 # be (Rest, a due time in its plan). Nothing else of Kaden's wakes it.
 PACE_S = (60.0, 86_400.0)
@@ -156,7 +161,8 @@ class Life:
         env = {k: v for k, v in os.environ.items() if k != PERMISSION_CEILING_ENV}
         live = self._live = await child.spawn(
             self.command, self.folder, cwd=self.home,
-            conversation_id=self.conversation_id, env=env, on_event=self._event)
+            conversation_id=self.conversation_id, env=env, on_event=self._event,
+            flags=("--subagents",))  # its own, unattended (kaden.frontends.headless)
         try:
             if self.conversation_id is None:
                 self.conversation_id = (await live.start(StartOptions())).id

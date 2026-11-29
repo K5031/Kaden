@@ -14,11 +14,13 @@ from kaden.api import ToolCall, ToolOutput, ToolResult, ToolSpec, ToolStatus
 class Context:
     """ToolContext handed to Tools.execute. progress() is safe from any thread."""
 
-    def __init__(self, op: Operation, conversation_id: str, confined: bool = False):
+    def __init__(self, op: Operation, conversation_id: str, confined: bool = False,
+                 charge: Callable[[float], None] = lambda usd: None):
         self.call_id = op.call.id
         self.conversation_id = conversation_id
         self.confined = confined
         self._op = op
+        self._charge = charge
         self._loop = asyncio.get_running_loop()
         self._thread = threading.get_ident()
 
@@ -27,6 +29,12 @@ class Context:
             self._op.report_progress(text)
         else:
             self._loop.call_soon_threadsafe(self._op.report_progress, text)
+
+    def charge(self, usd: float) -> None:
+        if threading.get_ident() == self._thread:
+            self._charge(usd)
+        else:
+            self._loop.call_soon_threadsafe(self._charge, usd)
 
 
 class Operation:

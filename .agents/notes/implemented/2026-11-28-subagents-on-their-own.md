@@ -42,10 +42,8 @@ choosing a cheaper model, not from a default.
   sub-session's record.
 - **Limits stay as they are:** the user's limit per sub-session, `budget_usd`, the
   permission ceiling, and prompts that wait for the user where the child is open.
-- **Not for Continuous.** Only the desktop app offers `Agent`, to the chats it hosts; a
-  life runs unattended, so its subagents' prompts would wait for a user who is away. A
-  life is to hand work to Kaden from its shell instead ([a print
-  mode](../proposed/2026-11-28-a-print-mode.md)).
+- **Continuous has them too,** from its own process, unattended and charged to its day
+  ([subagents for Continuous](2026-11-29-subagents-for-continuous.md)).
 
 ## Alternatives considered
 
@@ -65,8 +63,8 @@ choosing a cheaper model, not from a default.
 - Side work a subagent does well no longer fills the conversation or waits on a card.
 - **Cost the user did not approve.** Each subagent starts its own context and is billed
   apart from the conversation; a few on the conversation's model can cost more than the
-  work saved. The user's limit per sub-session caps each, not how many, and a child's
-  spending is not counted against the parent's budget.
+  work saved. The user's limit per sub-session caps each, not how many, and in the chats a
+  child's spending is not counted against the parent's budget.
 - **Too eager or too shy** rests on the description's wording. The evaluations
   (`evals/`) run Kaden headless, where no frontend offers `Agent`, so none measures it;
   one needs the runner to host `SubSessions` first.

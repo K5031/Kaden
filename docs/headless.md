@@ -11,6 +11,8 @@ kaden --headless --data-dir ~/units/writer
 | Option | Does |
 |---|---|
 | `--headless` | Use stdin and stdout for the program, as below |
+| `--unattended` | Nobody answers prompts: a call that needs permission is refused, a question or plan goes unanswered, a proposal is refused, and the agent goes on without |
+| `--subagents` | Offer the `Agent` tool, as the desktop app's chats have it; its subagents run with `--unattended`, and what they spend counts toward this Kaden's (its daily amount too, where it has one) |
 | `--data-dir`, `--config`, `--conversation`, `--model`, `--maintenance-model`, `--permissions` | See [Starting](using-kaden.md#starting) |
 
 To give it work, `start` a conversation and `send` the task, as the desktop app does for
@@ -84,7 +86,7 @@ or `kaden` for what Kaden itself wrote for the agent (a reminder, a life's wake-
 background results). Its `text` is exactly what was written. To tell the agent something
 that is not the user's words, use `notify` with a `text` instead of `send`.
 
-**Prompts reach the program.** Whatever waits on you comes as `PromptOpened` with a
+**Prompts reach the program** (none, with `--unattended`). Whatever waits on you comes as `PromptOpened` with a
 `prompt`: its `id`, `kind`, a one-line `text`, the tool `call` it is about and the kind's
 `details`. Answer it with `respond(prompt_id, reply)`; `PromptClosed` follows (also,
 with `reply` null, when it ended unanswered). The snapshot lists the open ones as

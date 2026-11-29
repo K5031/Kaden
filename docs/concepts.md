@@ -67,6 +67,13 @@ closed it.
   them just because time passed.
 - **They don't wait long on you.** A permission or a question they put to you closes by
   itself after 3 minutes without an answer, and they go on without it.
+- **They hand work to subagents,** as your chats do (see [Sub-sessions](#sub-sessions)):
+  a helper with its own context takes self-contained side work, on their cheaper model
+  unless they choose another, and they get its final reply. Nobody answers a helper: what needs your permission is
+  refused and its questions go unanswered, so it says in its reply what it could not do.
+  What helpers spend counts toward their daily amount: one starts with at most what is
+  left of the day, none starts once it is spent, and those working stop then. Their
+  helpers don't show in the app yet; the step that waits for one shows what it is doing.
 - **You can see what they are up to.** The line next to their name says what they are
   doing: Thinking, the step under way (say, "Search the web for fox legends"), Waiting for
   you, or Resting. **Files** next to it opens their folder: they know you can see it, and
@@ -92,8 +99,8 @@ closed it.
   not pause them. Closing the window keeps Kaden running in the tray; only Quit stops
   them.
 - **Their own time costs at most a daily amount**, US$1 unless you change it (the gear
-  in their view), on your cheaper model (Settings → Model for memory upkeep). Talking
-  with you does not count toward it, and is answered with your chosen model. Choose a
+  in their view), on your cheaper model (Settings → Model for memory upkeep), their
+  helpers included. Talking with you does not count toward it, and is answered with your chosen model. Choose a
   model of their own under the gear, and it runs all they do instead: replies, their own
   time and their memory's upkeep. Once a day's share is spent, they rest until the next day and
   still answer you. Your spending limit in Settings covers it too.

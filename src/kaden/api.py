@@ -1189,6 +1189,12 @@ class ToolContext(Protocol):
         from any thread. An empty string is a silent heartbeat: liveness only, nothing
         displayed."""
 
+    def charge(self, usd: float) -> None:
+        """Count what the call spends beyond Kaden's own inference (a subagent's, as it
+        goes) in the instance's usage, as inference is: toward max_cost_usd, and toward
+        max_cost_usd_per_day when the call was started in a life's own time. Safe to call
+        from any thread."""
+
 
 @dataclass(frozen=True, slots=True)
 class ToolOutput:
@@ -2321,8 +2327,10 @@ class RuntimeAPI(Protocol):
 @dataclass(frozen=True, slots=True)
 class FrontendInfo:
     name: str
-    # False -> the runtime never sends PermissionRequested; calls that would prompt
-    # are refused (see PermissionPolicy) instead of blocking on an absent user.
+    # False -> the runtime puts no prompt before the person instead of blocking on an
+    # absent user: calls that would ask for permission are refused (see PermissionPolicy),
+    # AskUserQuestion and ExitPlanMode are answered as unanswerable at once, and proposals
+    # (propose, a wrap_up option with a call) are refused.
     interactive_permissions: bool = True
     # "terminal" (run by kaden in a terminal) or "window" (run by the window launcher,
     # which a double-clicked app starts; it needs a display).
