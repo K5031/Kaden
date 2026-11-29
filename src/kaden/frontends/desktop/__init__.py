@@ -70,6 +70,7 @@ class DesktopFrontend(Frontend):
         from kaden.frontends.desktop.window import (
             MainWindow,
             load_look,
+            load_suggest,
             load_themes,
             load_view,
             load_voice,
@@ -105,6 +106,7 @@ class DesktopFrontend(Frontend):
             if await load_voice_at_start(self.zoom_file):
                 window.voice.load_at_start = True
                 controller.command(window.voice.preload())
+            window.suggest_next = await load_suggest(self.zoom_file)
         server = (await single.listen(self.data_dir, window.bring_forward)
                   if self.data_dir is not None else None)
         closed = asyncio.Event()
@@ -131,7 +133,8 @@ class DesktopFrontend(Frontend):
             if self.zoom_file is not None:
                 await save_look(self.zoom_file, window.voice.voice,
                                 life=window.showing_life,
-                                load_voice=window.voice.load_at_start)
+                                load_voice=window.voice.load_at_start,
+                                suggest=window.suggest_next)
 
     async def _hand_over(self, data_dir: Path) -> None:
         """Another Kaden has the data folder: bring its window forward, or, when none

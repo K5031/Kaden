@@ -457,8 +457,9 @@ class SettingsDialog(QDialog):
 
     def __init__(self, parent: QWidget, runtime: RuntimeAPI, controller: Controller,
                  settings: Settings, models: Sequence[ModelInfo], spent: float,
-                 sessions: SubSessions | None = None, *, voice: VoiceMode | None = None
-                 ) -> None:
+                 sessions: SubSessions | None = None, *, voice: VoiceMode | None = None,
+                 suggest: tuple[bool, Callable[[bool], None]] | None = None) -> None:
+        """`suggest`: whether a chat suggests the user's next message, and what sets it."""
         super().__init__(parent)
         self.runtime, self.controller, self.settings = runtime, controller, settings
         self.sessions = sessions
@@ -559,6 +560,12 @@ class SettingsDialog(QDialog):
         if voice is not None:
             self.load_voice.setChecked(voice.load_at_start)
             self.load_voice.toggled.connect(lambda on: setattr(voice, "load_at_start", on))
+        # A guess at the user's next message after a reply in a chat (the window's setting).
+        self.suggest = Switch()
+        self.suggest.setEnabled(suggest is not None)
+        if suggest is not None:
+            self.suggest.setChecked(suggest[0])
+            self.suggest.toggled.connect(suggest[1])
         self.pages: dict[str, QWidget] = {
             "General": _page(
                 "General", self.startup_error,
@@ -574,6 +581,9 @@ class SettingsDialog(QDialog):
                 _setting("Voice", "When you talk with Kaden.", voice_row),
                 _setting("Load voice at start", "Ready at the first click. Uses memory while "
                          "Kaden runs.", self.load_voice),
+                _setting("Suggest my next message", "After a reply in a chat, a guess in the "
+                         "message box; Tab takes it. One small call to the memory upkeep "
+                         "model each time.", self.suggest),
                 text_label(AT_RESTART, selectable=False, role="small")),
             "Spending": _page(
                 "Spending", _setting("Spending limit (US$)", f"Kaden stops when it reaches it. "

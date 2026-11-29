@@ -168,6 +168,9 @@ class SetupRuntime:
     async def stop_watch(self, watch_id: str) -> None:
         self._refuse()
 
+    async def suggest(self) -> str:
+        self._refuse()
+
     async def rename_conversation(self, conversation_id: ConversationId, title: str) -> None:
         self._refuse()
 

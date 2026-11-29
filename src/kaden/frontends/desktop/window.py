@@ -186,11 +186,12 @@ async def load_themes(folder: Path) -> None:
 
 
 async def save_look(path: Path, voice: str = DEFAULT_VOICE, *, life: bool = False,
-                    load_voice: bool = False) -> None:
+                    load_voice: bool = False, suggest: bool = False) -> None:
     """Remember the zoom and the theme in use, the voice chosen, whether the life's view
-    was open (so the app opens on it again), and whether voice loads at start."""
+    was open (so the app opens on it again), whether voice loads at start, and whether
+    a chat suggests the user's next message."""
     look = json.dumps({"zoom": theme.zoom(), "theme": theme.choice(), "voice": voice,
-                       "life": life, "load_voice": load_voice})
+                       "life": life, "load_voice": load_voice, "suggest": suggest})
     await asyncio.to_thread(path.write_text, look, encoding="utf-8")
 
 
@@ -211,6 +212,11 @@ async def load_view(path: Path) -> bool:
 async def load_voice_at_start(path: Path) -> bool:
     """Whether the user wants voice loaded when Kaden starts."""
     return await _saved(path, "load_voice")
+
+
+async def load_suggest(path: Path) -> bool:
+    """Whether the user wants their next message suggested in a chat."""
+    return await _saved(path, "suggest")
 
 
 
@@ -534,6 +540,10 @@ class MainWindow(QMainWindow):
         box.addLayout(composer)
         self._pasted: Path | None = None  # the folder pasted pictures are saved in
         self._pasting = asyncio.Lock()  # one saved at a time: each gets its own name
+        self.suggest_next = False  # the user's setting (desktop.json "suggest")
+        # The conversation whose next message is to be guessed, and whether its turn began.
+        self._suggesting: tuple[str, bool] | None = None
+        self._suggested: tuple[Controller, str | None] | None = None  # whose guess shows
         self._icons: tuple[Any, ...] | None = None  # what the icons were last painted for
         self.setAcceptDrops(True)  # files can be dropped anywhere on the window
         self.input = MessageBox()
@@ -1046,6 +1056,7 @@ class MainWindow(QMainWindow):
 
     def _refresh_status(self) -> None:
         model = self.model
+        self._offer_suggestion()
         self._show_duty()
         self._show_panels_button()  # the view's modules' panels, whichever view it is
         known = () if self._models is None or isinstance(self._models, str) else self._models
@@ -1655,7 +1666,50 @@ class MainWindow(QMainWindow):
         if text or files:
             self.input.clear()
             self.attachments.clear()
-            self.controller.send(text, files, spoken=self.voice.spoken)
+            self.controller.send(text, files, spoken=self.voice.spoken,
+                                 refused=lambda: setattr(self, "_suggesting", None))
+            conversation = self.model.conversation
+            # Once the turn this starts has run and ended, its next message is guessed.
+            self._suggesting = ((conversation.id, False) if self.suggest_next
+                                and conversation is not None and not self.showing_life
+                                else None)
+
+    def _offer_suggestion(self) -> None:
+        """With the setting on, after the user's turn in a chat has run and ended: the
+        maintenance model's guess at their next message, as the empty message box's grey
+        text (MessageBox.suggestion). Dropped if anything newer comes first."""
+        model, controller = self.model, self.controller
+        conversation = model.conversation.id if model.conversation is not None else None
+        if self.input.suggestion and (model.busy or self.showing_life
+                                      or self._suggested != (controller, conversation)):
+            self.input.set_suggestion("")  # another turn, chat or view: not its guess
+        if self._suggesting is None:
+            return
+        if self.showing_life or conversation != self._suggesting[0]:
+            self._suggesting = None
+            return
+        if model.busy:
+            self._suggesting = (conversation, True)
+            return
+        if not self._suggesting[1]:
+            return  # the turn has not begun yet
+        self._suggesting = None
+        if model.state in (AgentState.STOPPED, AgentState.FAILED):
+            return  # cut short or failed: nothing to go on from
+
+        async def ask() -> None:
+            try:
+                guess = await controller.runtime.suggest()
+            except Exception:  # noqa: BLE001 - a guess is never worth an error
+                return
+            now = self.model.conversation
+            if (self.controller is controller and now is not None
+                    and now.id == conversation and not self.model.busy
+                    and self.input.document().isEmpty()):
+                self._suggested = (controller, conversation)
+                self.input.set_suggestion(guess)
+
+        controller.command(ask())
 
     def _paste_image(self, image: QImage) -> None:
         """A picture pasted from the clipboard: saved as a file, then attached like one."""
@@ -1772,7 +1826,9 @@ class MainWindow(QMainWindow):
                 models = []
             spent = self.runtime.snapshot().usage.usage.cost_usd or 0.0
             dialog = SettingsDialog(self, self.runtime, self.home, settings, models, spent,
-                                    self.sessions, voice=self.voice)
+                                    self.sessions, voice=self.voice,
+                                    suggest=(self.suggest_next,
+                                             lambda on: setattr(self, "suggest_next", on)))
             self._dialog = dialog
             self.memory_dialog, self.mcp_dialog = dialog.memory, dialog.servers
             if page is not None:

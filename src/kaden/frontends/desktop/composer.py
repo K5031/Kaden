@@ -33,7 +33,9 @@ THUMBNAIL = 56  # px: a picture waiting above the message box
 
 
 class MessageBox(QPlainTextEdit):
-    """Enter sends; Shift+Enter starts a new line. Grows with its text up to a few lines."""
+    """Enter sends; Shift+Enter starts a new line. Grows with its text up to a few lines.
+    A suggested next message shows in place of the hint while it is empty; Tab takes it,
+    typing drops it."""
 
     submitted = Signal()
     focus_changed = Signal(bool)
@@ -46,6 +48,9 @@ class MessageBox(QPlainTextEdit):
         super().__init__()
         self.setFrameShape(QFrame.Shape.NoFrame)
         self._hint = ""
+        self.suggestion = ""
+        self.textChanged.connect(lambda: self.set_suggestion("") if self.suggestion
+                                 and not self.document().isEmpty() else None)
         self.document().documentLayout().documentSizeChanged.connect(self._fit)
         self._fit()
 
@@ -58,9 +63,14 @@ class MessageBox(QPlainTextEdit):
     def placeholderText(self) -> str:
         return self._hint
 
+    def set_suggestion(self, text: str) -> None:
+        self.suggestion = text
+        self.viewport().update()
+
     def paintEvent(self, event: QPaintEvent) -> None:
         super().paintEvent(event)
-        if not self._hint or not self.document().isEmpty():
+        shown = f"{self.suggestion}   Tab" if self.suggestion else self._hint
+        if not shown or not self.document().isEmpty():
             return
         caret = self.cursorRect()
         left = caret.x() + max(self.cursorWidth(), 1) + 1  # a pixel's gap after the cursor
@@ -69,7 +79,7 @@ class MessageBox(QPlainTextEdit):
         width = self.viewport().width() - left
         painter.drawText(QRect(left, caret.y(), width, caret.height()),
                          Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-                         self.fontMetrics().elidedText(self._hint, Qt.TextElideMode.ElideRight,
+                         self.fontMetrics().elidedText(shown, Qt.TextElideMode.ElideRight,
                                                        width))
 
     def _fit(self, *_: object) -> None:
@@ -83,6 +93,11 @@ class MessageBox(QPlainTextEdit):
         enter = event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter)
         if enter and not event.modifiers() & Qt.KeyboardModifier.ShiftModifier:
             self.submitted.emit()
+            return
+        if (event.key() == Qt.Key.Key_Tab and self.suggestion
+                and self.document().isEmpty()):
+            text, self.suggestion = self.suggestion, ""
+            self.insertPlainText(text)
             return
         super().keyPressEvent(event)
 

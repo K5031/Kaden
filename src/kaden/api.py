@@ -2181,8 +2181,8 @@ class RuntimeAPI(Protocol):
     send (without files) answers it in the person's words: their message follows its
     result. set_plan_mode is valid
     in any state with a conversation open (NOT_STARTED raises). cancel_operation is valid in any state while the call is running
-    and raises RuntimeStateError otherwise. stop_watch is valid in any state with a
-    conversation open.
+    and raises RuntimeStateError otherwise. stop_watch and suggest are valid in any
+    state with a conversation open.
     stop is a no-op in IDLE, STOPPED and FAILED unless operations are outstanding, in
     which case it performs a full Stop.
 
@@ -2326,6 +2326,12 @@ class RuntimeAPI(Protocol):
 
     async def cancel_operation(self, call_id: CallId) -> None:
         """User-initiated cancel of one running call, with Stop's grace and abandon rules."""
+
+    async def suggest(self) -> str:
+        """The maintenance model's guess at the user's next message in the open
+        conversation, from its last messages: one line, or "" when it has none worth
+        offering or the budget is spent. Counted as maintenance; changes nothing in the
+        conversation. Raises RuntimeStateError (NOT_STARTED) before start()."""
 
     async def stop_watch(self, watch_id: str) -> None:
         """The user ends one of the open conversation's watches (RuntimeSnapshot.watches),

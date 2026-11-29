@@ -2249,6 +2249,94 @@ async def test_the_chosen_voice_is_kept_with_the_look(tmp_path):
     assert await window_module.load_voice_at_start(saved) is False
     await window_module.save_look(saved, voice="Bella", load_voice=True)
     assert await window_module.load_voice_at_start(saved) is True
+    assert await window_module.load_suggest(saved) is False  # off by default
+    await window_module.save_look(saved, voice="Bella", suggest=True)
+    assert await window_module.load_suggest(saved) is True
+
+
+def guessing(guess: str) -> Any:
+    """The maintenance model answering a suggestion with `guess`, other upkeep with
+    nothing."""
+    from kaden.runtime.orchestrator import SUGGEST_SYSTEM
+
+    return lambda request: Step(text=guess if request.system == SUGGEST_SYSTEM else "")
+
+
+def suggested(h: Harness) -> int:
+    from kaden.runtime.orchestrator import SUGGEST_SYSTEM
+
+    return sum(r.system == SUGGEST_SYSTEM for r in h.core.requests)
+
+
+async def test_a_chat_suggests_the_next_message_when_asked_to_and_tab_takes_it(make, qapp):
+    """(.agents/notes/implemented/2026-11-29-suggested-next-messages.md)"""
+    h: Harness = await make()
+    h.core.maintenance = guessing("Run the tests")
+    h.core.add(Step(text="Fixed. Shall I run the tests?"), Step(text="Fine."))
+    await h.start()
+    window, controller, _ = await open_window(h)
+    window.show()
+    assert window.suggest_next is False  # off by default
+    window.input.setPlainText("hi")
+    window._send()
+    await eventually(lambda: not controller.model.busy and widgets(window, AssistantBubble))
+    await asyncio.sleep(0.05)
+    assert suggested(h) == 0 and window.input.suggestion == ""
+    window.suggest_next = True
+    window.input.setPlainText("fix the parser")
+    window._send()
+    await eventually(lambda: window.input.suggestion == "Run the tests")
+    QTest.keyClick(window.input, Qt.Key.Key_Tab)
+    assert window.input.toPlainText() == "Run the tests" and window.input.suggestion == ""
+    window.input.clear()
+    window.input.set_suggestion("Run the tests")
+    QTest.keyClick(window.input, Qt.Key.Key_N)  # typing drops it
+    assert window.input.suggestion == "" and window.input.toPlainText() == "n"
+    window.input.clear()
+    window.input.setPlainText("and the docs")
+    window._send()
+    await eventually(lambda: window.input.suggestion == "Run the tests")
+    window.open_conversation(None)  # a new chat: not that chat's guess
+    await eventually(lambda: window.input.suggestion == "")
+    window.close()
+
+
+async def test_ambients_view_never_suggests(make, qapp):
+    h: Harness = await make()
+    await h.start()
+    them: Harness = await make()
+    them.core.maintenance = guessing("Good night")
+    them.core.add(Step(text="Sleep well?"))
+    await them.start()
+    controller = Controller(h.runtime, ConversationModel())
+    window = MainWindow(h.runtime, controller, life=FakeLife(them.runtime))
+    asyncio.create_task(controller.run())
+    await eventually(lambda: controller.caught_up(h.runtime.snapshot().seq))
+    window.suggest_next = True
+    window.continuous_switch.click()
+    await eventually(lambda: window.showing_life)
+    window.input.setPlainText("night")
+    window._send()
+    await eventually(lambda: them.runtime.snapshot().state == AgentState.IDLE
+                     and len(them.core.requests) > 0)
+    await asyncio.sleep(0.1)
+    assert suggested(them) == 0 and window.input.suggestion == ""
+    window.close()
+
+
+async def test_suggestions_are_turned_on_in_settings(make, qapp):
+    h: Harness = await make()
+    await h.start()
+    window, controller, _ = await open_window(h)
+    from kaden.frontends.desktop.settings import SettingsDialog
+
+    dialog = SettingsDialog(window, h.runtime, controller, await h.runtime.settings(), [], 0.0,
+                            suggest=(window.suggest_next,
+                                     lambda on: setattr(window, "suggest_next", on)))
+    assert not dialog.suggest.isChecked()
+    dialog.suggest.click()
+    assert window.suggest_next is True
+    window.close()
 
 
 async def test_the_voice_is_chosen_in_settings(make, qapp):
