@@ -142,8 +142,8 @@ or you switch conversations.
 
 ### Proposals
 
-When the agent has an idea of its own (tidying a folder, handing a side task to a
-sub-session), it proposes it instead of doing it. A card shows what it would do and why,
+When the agent has an idea of its own you may not want (tidying a folder, a follow-up
+message), it proposes it instead of doing it. A card shows what it would do and why,
 with **Approve** and **Dismiss**. The agent carries on meanwhile. Approve runs exactly that step, without asking again, and the agent is
 told the result; Dismiss tells it you said no. Proposals still open when you quit, stop the
 agent or switch conversations are withdrawn.

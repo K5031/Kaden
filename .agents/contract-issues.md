@@ -960,3 +960,10 @@ was used.
   commands, not file contents or search text), and drop the bare-name match for a data
   folder with a common name. Then decide whether keys and Kaden's data ask on every path
   (SPEC.md and the docs updated to say so) or only where they do now (the docs narrowed).
+
+### P10 (S) Proposals were for any idea of the agent's own, subagents included
+- **Status:** Resolved (2026-11-29): the agent starts subagents on its own judgment ([subagents on the agent's own judgment](notes/implemented/2026-11-28-subagents-on-their-own.md)); a proposal is for its own idea the user may not want.
+- **Where:** SPEC.md 6.5 and the sub-sessions paragraph (section 3); `api.py` `propose`'s description.
+- **Problem:** `propose` was for "your own idea, not something the user asked for", which a subagent the agent judges useful is, while `Agent` now says to start one on its own judgment: the model got both instructions.
+- **Assumed:** a proposal is for an idea of the agent's the user may not want (a cleanup, a message to someone); side work it delegates is not one.
+- **Proposed fix:** as resolved: SPEC.md and `propose`'s description say so.

@@ -14,7 +14,7 @@ agent that has only a shell. Claude Code covers that case with print mode: `clau
 
 The user wants Ahri (Continuous) to hand work to Kaden agents this way, from its shell,
 rather than through subagents ([subagents on the agent's own
-judgment](2026-11-28-subagents-on-their-own.md) keeps those to the chats): Ahri runs
+judgment](../implemented/2026-11-28-subagents-on-their-own.md) keeps those to the chats): Ahri runs
 unattended, and a subagent waiting on a prompt would wait until the user came back. Two
 things stand in the way besides the command: a Kaden started from a shell pays for
 itself, outside the daily amount of the life that started it, and nothing bounds how deep

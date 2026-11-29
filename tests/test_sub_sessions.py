@@ -912,3 +912,69 @@ def test_a_step_started_since_the_snapshot_has_the_time_it_started():
                             queued_messages=())
     snap = _applied(taken, EventEnvelope(1, ToolStarted(ToolCall("c1", "Bash", {}))))
     assert abs(snap.operations[0].started_at - time.time()) < 5
+
+
+async def test_the_agent_starts_one_on_its_own_judgment_and_is_told_the_models(tmp_path):
+    """As Claude Code's: when a subagent pays, not only when the user asked; the models a
+    call may name are in the description, as Claude Code's are in its schema."""
+    sessions = SubSessions(tmp_path)
+    [start, _] = await sessions.list_tools()
+    assert "propose it (propose) instead" not in start.description
+    assert "your own judgment" in start.description
+    assert "model" not in start.parameters["properties"]  # nobody to list them
+    sessions.list_models = ScriptedCore([]).list_models
+    [start, _] = await sessions.list_tools()
+    model = start.parameters["properties"]["model"]
+    assert model["type"] == "string"
+    assert "fake-1 (Fake One)" in model["description"]
+    assert "fake-2 (Fake Two)" in model["description"]
+
+
+async def test_a_child_runs_on_the_model_the_call_names_else_the_conversations(
+        make, tmp_path, child_env):
+    """Without `model`, the model the conversation runs on now, not the saved default;
+    with one, that one, its maintenance model the parent's."""
+    h, sessions = await parent(make, tmp_path, [
+        Step(calls=[
+            call("Agent", {"description": "Same", "prompt": "Same", "run_in_background": True}, id="a"),
+            call("Agent", {"description": "Named", "prompt": "Named", "run_in_background": True,
+                           "model": "Fake One"}, id="b")]),
+        Step(text="Started.")],
+        [{"hang": True}])
+    sessions.list_models = h.runtime.list_models
+    sessions.current_model = lambda: h.runtime.snapshot().model
+    await h.runtime.select_model("fake-2")  # in the menu: not saved
+    await h.turn("Go")
+    await eventually(lambda: len(sessions.sessions) == 2 and all(
+        c.snapshot is not None and c.snapshot.model for c in sessions.sessions), timeout=30)
+    models = {c.task: c.snapshot.model for c in sessions.sessions}
+    assert models == {"Same": "fake-2", "Named": "fake-1"}
+    named = next(c for c in sessions.sessions if c.task == "Named")
+    settings = tomllib.loads((named.data_dir / "settings.toml").read_text())
+    assert settings["maintenance_model"] == "fake-2"  # the parent's: its main model's
+    for child in sessions.sessions:
+        sessions.stop(child)
+
+
+async def test_a_model_the_child_could_not_start_on_is_refused_before_it_starts(tmp_path):
+    from kaden.api import ToolCall
+
+    sessions = SubSessions(tmp_path)
+    sessions.list_models = ScriptedCore([]).list_models
+
+    async def ask(**args: Any) -> Any:
+        return await sessions.execute(ToolCall("c", "Agent", {
+            "description": "Task", "prompt": "Task", **args}), _Ctx())
+
+    unknown = await ask(model="gpt-9")
+    assert unknown.is_error and "gpt-9" in unknown.content and "fake-2" in unknown.content
+    unpriced = await ask(model="fake-2", budget_usd=1)  # a limit needs its prices
+    assert unpriced.is_error and "prices" in unpriced.content
+
+    async def offline() -> Any:
+        raise ConnectionError("offline")
+
+    sessions.list_models = offline
+    failed = await ask(model="fake-1")
+    assert failed.is_error and "leave out" in failed.content
+    assert not sessions.sessions

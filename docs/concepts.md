@@ -109,9 +109,10 @@ it started still runs: one left running a server or a watcher keeps working, and
 step waits, until it or you stop it. The agent either waits for it or lets it run in the background while
 the conversation goes on. Several can run at once.
 
-- **You decide on the agent's own ideas.** When you asked for the work, the sub-session
-  starts at once. When it is the agent's idea, it is a
-  [proposal](using-kaden.md#proposals) you approve or dismiss.
+- **The agent starts one when it pays,** as Claude Code's does: a search across many
+  files, reading a large output, independent parts done at once. It may run one on a
+  cheaper model for searching and reading. Each is billed apart from your conversation,
+  up to your limit per sub-session if you set one (Settings → Spending).
 - **It does not go on by itself.** Once its turn has ended, it waits: if it needs
   something, it says so in its reply, and the agent answers it or gives it more to do.
 - **The agent hears back.** When a sub-session stops working (it is done, or answered you)

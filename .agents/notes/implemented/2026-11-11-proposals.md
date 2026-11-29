@@ -4,8 +4,8 @@ Status: implemented — the agent proposes any tool call; the user approves or d
 
 ## Problem
 
-The agent sometimes has an idea the user did not ask for: a side task worth handing to a
-sub-session, a cleanup, a follow-up message. Doing it unasked oversteps; asking in prose
+The agent sometimes has an idea the user did not ask for and may not want: a cleanup, a
+follow-up message to someone. Doing it unasked oversteps; asking in prose
 leaves the user to type "yes", and nothing holds the agent to doing exactly what was
 agreed. The Claude app solves this with cards: the agent proposes, the user clicks, and
 only then does the work start.
@@ -62,9 +62,10 @@ waits on it.
 
 ### Sub-sessions
 
-- `Agent` has no mode of its own: when the user asked, the agent calls it; when it
-  is its own idea, it proposes it, and the card shows the task (see also [subagents on the
-  agent's own judgment](../proposed/2026-11-28-subagents-on-their-own.md)).
+- `Agent` has no mode of its own: the agent starts a subagent on its own judgment
+  when one pays ([subagents on the agent's own
+  judgment](2026-11-28-subagents-on-their-own.md)), and proposes one only as it would
+  any other call it is unsure the user wants.
 
 Choices are in `.agents/decisions.md` (Proposals).
 
@@ -87,8 +88,8 @@ Choices are in `.agents/decisions.md` (Proposals).
   approved; new tools need nothing to support it.
 - `Agent` and the sub-session states are simpler.
 - **Approval fatigue.** An agent that proposes everything is as tiring as one that asks in
-  prose; the tool's description asks it to propose only its own ideas, not what the user
-  asked for.
+  prose; the tool's description asks it to propose only its own ideas the user may not
+  want, not what the user asked for, nor side work it hands to a subagent.
 - **Lost on quit, stop and switching.** Pending proposals end with the process, with Stop
   and when another conversation opens.
 - Every request carries one more tool schema (about 150 tokens).

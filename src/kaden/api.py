@@ -960,8 +960,9 @@ BUILTIN_TOOLS: Mapping[str, ToolSpec] = {
     # A proposal is an operation with the propose call's id, and a PROPOSAL prompt.
     "propose": ToolSpec(
         "propose",
-        "Propose a tool call that is your own idea, not something the user asked for: the "
-        "user sees it with your reason and approves or dismisses it. It returns at once; "
+        "Propose a tool call that is your own idea and that the user may not want, rather "
+        "than making it (a cleanup, a message to someone): the user sees it with your "
+        "reason and approves or dismisses it. It returns at once; "
         "carry on or end your turn. If approved, exactly this call runs and you are woken "
         "with its result; if dismissed, you are woken with that. Call tools the user asked "
         "for directly instead.",

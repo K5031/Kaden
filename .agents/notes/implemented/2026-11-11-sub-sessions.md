@@ -29,14 +29,13 @@ listing and peeking are trivial. In Kaden the user-facing host is the frontend.
 `kaden.frontends.sessions.SubSessions`, a Tools module with no UI code, which the
 desktop app creates and offers. It offers:
 
-- `Agent(description, prompt, run_in_background, budget_usd, isolation)`, Claude Code's
+- `Agent(description, prompt, run_in_background, model, budget_usd, isolation)`, Claude Code's
   subagent tool ([all of Claude Code's tools](2026-11-22-all-of-claude-codes-tools.md)):
   starts a child, a separate Kaden agent with its own context, in the conversation's
-  work folder, with `prompt` as its first message, titled `description`. The agent calls it when the
-  user asked for the work; when it is its own idea it proposes the call
-  ([proposals](2026-11-11-proposals.md)), as the Claude app asks before a session the agent
-  proposes (see also [subagents on the agent's own
-  judgment](../proposed/2026-11-28-subagents-on-their-own.md)). The call waits for the
+  work folder, with `prompt` as its first message, titled `description`. The agent calls it on
+  its own judgment when a subagent pays, on the model the call names or the
+  conversation's ([subagents on the agent's own
+  judgment](2026-11-28-subagents-on-their-own.md)). The call waits for the
   child, or with `run_in_background` runs in the background, and returns the child's last reply, whole, once it is done: its turn has
   ended and no background work of its own still runs. A child that needs something says
   so in that reply ([no duty mode](2026-11-28-no-duty-mode.md)).

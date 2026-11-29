@@ -86,6 +86,9 @@ class DesktopFrontend(Frontend):
             zoom, look = await load_look(self.zoom_file)
             theme.set_theme(app, look)
             theme.set_zoom(app, zoom)
+        if self.sessions is not None:
+            self.sessions.list_models = runtime.list_models  # the models a subagent may use
+            self.sessions.current_model = lambda: runtime.snapshot().model
         controller = Controller(runtime, ConversationModel())
         window = MainWindow(runtime, controller, self.zoom_file, self.sessions,
                             life=self.life,

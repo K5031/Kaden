@@ -27,7 +27,7 @@ import logging
 import math
 import shutil
 import sys
-from collections.abc import Callable, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Any
@@ -40,6 +40,7 @@ from kaden.api import (
     Failure,
     Message,
     MessageCommitted,
+    ModelInfo,
     PromptKind,
     ReasoningDelta,
     Refusal,
@@ -66,6 +67,7 @@ from kaden.frontends.child import STOP_GRACE_S
 from kaden.frontends.common import tool_sentence
 from kaden.frontends.remote import Channel, RemoteRuntime
 from kaden.frontends.worktrees import GitError, Worktree
+from kaden.runtime.budget import has_prices
 
 logger = logging.getLogger(__name__)
 
@@ -92,8 +94,10 @@ START = ToolSpec(
     "`isolation: \"worktree\"` it works in its own git worktree of the repository, on a "
     "new branch, so its changes do not collide with yours or other subagents'; a worktree "
     "it left unchanged is removed when it ends, and the result names the path and branch "
-    "of one it changed. Start one when the user asked for the work; when it is your own "
-    "idea, propose it (propose) instead.",
+    "of one it changed. Start one on your own judgment when it pays: self-contained work "
+    "whose steps this conversation does not need, such as a search across many files, "
+    "reading a large output, or independent parts done at once; not what a few calls do. "
+    "Each is billed apart from this conversation.",
     {"type": "object",
      "properties": {
          "description": {"type": "string", "minLength": 1},
@@ -145,6 +149,7 @@ class SubSession:
     title: str | None = None  # the user's name for it; None: its task
     archived: bool = False
     budget_usd: float | None = None  # its own spending limit; None: none
+    model: str | None = None  # the one its call named; None: the conversation's
     worktree: Worktree | None = None  # with isolation "worktree"
     step: str | None = field(default=None, compare=False)  # what it is doing now
     messages: list[Message] = field(default_factory=list, compare=False)
@@ -237,7 +242,7 @@ class SubSession:
         """What session.json keeps."""
         return {**{k: getattr(self, k) for k in (
             "id", "task", "conversation_id", "state", "report", "failure", "spent",
-            "child_conversation_id", "title", "archived", "budget_usd")},
+            "child_conversation_id", "title", "archived", "budget_usd", "model")},
             "worktree": asdict(self.worktree) if self.worktree is not None else None}
 
 
@@ -254,6 +259,10 @@ class SubSessions(Tools):
                          default=0) + 1
         self._next = max(self._next, self._read_issued() + 1)
         self.limit_usd = self._read_limit()
+        # The models a call may name, and the one the conversation runs on now: the
+        # frontend gives them from its runtime (its list_models, its snapshot's model).
+        self.list_models: Callable[[], Awaitable[Sequence[ModelInfo]]] | None = None
+        self.current_model: Callable[[], str | None] | None = None
         self._closing: set[asyncio.Task[None]] = set()
         self._ending: dict[str, asyncio.Task[None]] = {}  # a child's _ended, while it runs
         self._git = asyncio.Lock()  # one worktree added or removed at a time
@@ -336,12 +345,44 @@ class SubSessions(Tools):
     # ── Tools ─────────────────────────────────────────────────────────────
 
     async def list_tools(self) -> Sequence[ToolSpec]:
-        if self.limit_usd is None:
-            return (START, MESSAGE)
-        start = replace(START, description=(
-            f"{START.description} Each may spend up to ${self.limit_usd:g} unless you give "
-            "it less."))
+        start = START
+        if self.limit_usd is not None:
+            start = replace(start, description=(
+                f"{start.description} Each may spend up to ${self.limit_usd:g} unless you "
+                "give it less."))
+        try:
+            models = await self.list_models() if self.list_models is not None else ()
+        except Exception:  # noqa: BLE001 - offline, say: offered without the choice
+            models = ()
+        if models:
+            names = ", ".join(f"{m.id} ({m.name})" for m in models)
+            start = replace(start, parameters={**start.parameters, "properties": {
+                **start.parameters["properties"],
+                "model": {"type": "string", "description": (
+                    f"The model it runs on, by id or name: {names}. Leave it out for "
+                    "this conversation's. A cheaper one suits searching and reading, this "
+                    "conversation's work that needs its judgment.")}}})
         return (start, MESSAGE)
+
+    async def _model(self, name: str, budget: float | None) -> ModelInfo | str:
+        """The model a call names, or why the child could not start on it."""
+        try:
+            models = await self.list_models() if self.list_models is not None else ()
+        except Exception as e:  # noqa: BLE001 - offline, say
+            return f"The models could not be listed ({e}); leave out model to use this " \
+                   "conversation's."
+        wanted = name.strip().casefold()
+        info = next((m for m in models
+                     if wanted in (m.id.casefold(), m.name.casefold())), None)
+        if info is None:
+            return (f"There is no model {name!r}. The models: "
+                    f"{', '.join(m.id for m in models) or 'none listed'}.")
+        if info.context_window is None:
+            return f"Model {info.id!r} has no known context window; choose another."
+        if budget is not None and not has_prices(info):
+            return (f"Model {info.id!r} has no prices, which a spending limit needs; "
+                    "choose another.")
+        return info
 
     async def set_limit(self, usd: float | None) -> None:
         """The user's limit per sub-session: what one gets unless the agent gives it less.
@@ -395,6 +436,12 @@ class SubSessions(Tools):
             budget = args.get("budget_usd", self.limit_usd)
             if budget is not None and self.limit_usd is not None:
                 budget = min(budget, self.limit_usd)
+            model = None
+            if "model" in args:
+                info = await self._model(args["model"], budget)
+                if isinstance(info, str):
+                    return ToolOutput(info, is_error=True)
+                model = info.id
             worktree = None
             if args.get("isolation") == "worktree":
                 if self._folder is None:
@@ -408,7 +455,7 @@ class SubSessions(Tools):
                     return ToolOutput(f"Isolation \"worktree\" needs a git repository: "
                                       f"{e}.", is_error=True)
             session = await self._new(args["prompt"], budget, ctx.conversation_id,
-                                      args.get("description"), worktree)
+                                      args.get("description"), worktree, model)
         else:
             session = next((s for s in self.of(ctx.conversation_id, include_archived=True)
                             if s.id == args["to"]), None)
@@ -439,12 +486,14 @@ class SubSessions(Tools):
     # ── Children ──────────────────────────────────────────────────────────
 
     async def _new(self, task: str, budget: float | None, conversation_id: str,
-                   title: str | None = None, worktree: Worktree | None = None) -> SubSession:
+                   title: str | None = None, worktree: Worktree | None = None,
+                   model: str | None = None) -> SubSession:
         session_id = str(self._next)
         self._next += 1
         folder = self.data_dir / "sessions" / f"{conversation_id[:8]}-{session_id}"
         session = SubSession(session_id, task, conversation_id, folder, budget_usd=budget,
-                             title=(title or "").strip() or None, worktree=worktree)
+                             title=(title or "").strip() or None, worktree=worktree,
+                             model=model)
 
         def make() -> None:
             folder.mkdir(parents=True)
@@ -477,6 +526,16 @@ class SubSessions(Tools):
         settings = child.settings_of(self.data_dir, folder)
         # Only its own limit, if it has one: not the parent's.
         settings["budget"] = {} if budget is None else {"max_cost_usd": budget}
+        # Its model: the one its call named, else the conversation's now (the menu's
+        # choice is not saved). With another than the parent's, its maintenance model
+        # stays the parent's, which without one of its own is the parent's main model.
+        current = self.current_model() if self.current_model is not None else None
+        if current is not None:
+            settings["model"] = current
+        if session.model is not None and session.model != settings.get("model"):
+            settings["maintenance_model"] = (settings.get("maintenance_model")
+                                             or settings.get("model") or "")
+            settings["model"] = session.model
         if (work_folder := self._work_folder(session)) is not None:
             settings["work_folder"] = str(work_folder)
         child.write_settings(folder / "settings.toml", settings)
