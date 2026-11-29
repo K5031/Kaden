@@ -863,10 +863,66 @@ async def test_steps_fold_into_one_line_until_opened(make, qapp):
     assert len(cards) == 2 and not any(card.isVisible() for card in cards)
     group.toggle.click()
     assert all(card.isVisible() for card in cards)
-    assert not cards[0].state.isVisible() and cards[1].state.text().startswith("failed")
+    assert not cards[0].state.isVisible()
+    # Failed: said in its words and a mark, the label in the tooltip, not said again.
+    assert cards[1].title.text() == "Couldn't open the page"
+    assert cards[1].state.text() == "•" and cards[1].state.toolTip().startswith("failed")
     reply = widgets(window, AssistantBubble)[0]
     layout = window.conversation.items_layout
     assert layout.indexOf(reply) == layout.indexOf(group) + 1  # the reply stays outside
+    window.close()
+
+
+async def test_the_same_step_twice_in_a_row_is_one_line_with_its_count(make, qapp):
+    h: Harness = await make()
+    h.tools.instant("recall", "nothing")
+    h.core.add(Step(calls=[call("recall", {"query": "a", "step_summary": "Check memory"}),
+                           call("recall", {"query": "b", "step_summary": "Check memory"}),
+                           call("recall", {"query": "c", "step_summary": "Check memory"})]),
+               Step(text="Nothing there."))
+    await h.start()
+    window, controller, _ = await open_window(h)
+    window.show()
+    controller.send("go")
+    await eventually(lambda: widgets(window, AssistantBubble) and not controller.model.busy)
+    await eventually(lambda: controller.caught_up(h.runtime.snapshot().seq))
+    (group,) = groups(window)
+    group.toggle.click()
+    shown = [card for card in widgets(window, ToolCard) if card.isVisible()]
+    assert len(shown) == 1
+    [card] = shown
+    assert card.title.text() == "Checked memory" and card.count.text() == "×3"
+    card.toggle.click()
+    parts = card.details.toPlainText().split("────")  # each call's, under one line
+    assert [part.strip()[0] for part in parts] == ["a", "b", "c"]
+    window.close()
+
+
+async def test_steps_that_end_while_another_runs_become_one_line(make, qapp):
+    """Merged as they end, not only once something new comes; different tools with the
+    same words stay apart."""
+    h: Harness = await make()
+    h.tools.gated("wait")
+    h.tools.hanging("hang")
+    h.tools.instant("look", "nothing")
+    h.core.add(Step(calls=[call("wait", {"q": "a", "step_summary": "Check memory"}),
+                           call("wait", {"q": "b", "step_summary": "Check memory"}),
+                           call("look", {"q": "c", "step_summary": "Check memory"}),
+                           call("hang", {"step_summary": "Sleep"})]))
+    await h.start()
+    window, controller, _ = await open_window(h)
+    window.show()
+    controller.send("go")
+    await eventually(lambda: groups(window) and len(widgets(window, ToolCard)) == 4)
+    groups(window)[0].toggle.click()
+    h.tools.gates["wait"].set()
+
+    def shown() -> list[tuple[str, str]]:
+        qapp.processEvents()
+        return [(card.title.text(), card.count.text() if card.count.isVisible() else "")
+                for card in widgets(window, ToolCard) if card.isVisible()]
+
+    await eventually(lambda: shown()[:2] == [("Checked memory", "×2"), ("Checked memory", "")])
     window.close()
 
 

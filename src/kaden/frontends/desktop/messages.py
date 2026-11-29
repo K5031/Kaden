@@ -633,34 +633,43 @@ def _rail(head: QHBoxLayout) -> tuple[QLabel, RailMark]:
 
 
 class ToolCard(QFrame):
-    """One row: the tool, what it works on, its state; details unfold below."""
+    """One line in a group: the tool, what it works on, its state; details unfold below.
+    The same step done again right after it is this line too (`repeats`), counted."""
 
     def __init__(self, item: ToolItem, cancel: Callable[[str], None]) -> None:
         super().__init__()
         self.item = item
+        self.repeats: list[ToolItem] = []  # the same step again, after this one
         self.setObjectName("tool")
         self.ticking = QTimer(self, interval=1000)  # its seconds, while it runs
         self.ticking.timeout.connect(lambda: self.state.setText(self.item.state_label))
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(10, 6, 8, 6)
-        layout.setSpacing(4)
+        layout.setContentsMargins(12, 8, 12, 8)
+        layout.setSpacing(6)
         head = QHBoxLayout()
-        head.setSpacing(8)
-        # As Claude draws a step: a small arrow, then its words, muted, in a rounded row.
+        head.setSpacing(6)
+        # As Claude draws a step: its words, muted, what is notable right after them, then
+        # a chevron; a line in its group's box.
         self.toggle = QToolButton(checkable=True, objectName="stepArrow")
-        self.toggle.setArrowType(Qt.ArrowType.RightArrow)
         self.toggle.setToolTip("Details")
         self.toggle.setAccessibleName("Details")
+        self.toggle.setIconSize(QSize(12, 12))
         self.toggle.toggled.connect(self._toggle)
         self.title = ElidedLabel()
         self.title.setProperty("tone", "muted")
+        # As wide as its words, down to cut short ("…") where the line is narrower.
+        self.title.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
+        self.title.setMinimumWidth(1)
+        self.count = text_label(wrap=False, selectable=False, tone="muted", role="small")
         self.state = text_label(wrap=False, selectable=False)
         self.cancel = QPushButton("Cancel")
         self.cancel.setAccessibleName("Cancel this task")
         self.cancel.clicked.connect(lambda: cancel(self.item.call_id))
-        head.addWidget(self.toggle)
-        head.addWidget(self.title, 1)
+        head.addWidget(self.title)
+        head.addWidget(self.count)
         head.addWidget(self.state)
+        head.addWidget(self.toggle)
+        head.addStretch(1)
         head.addWidget(self.cancel)
         layout.addLayout(head)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -679,7 +688,19 @@ class ToolCard(QFrame):
         layout.addWidget(self.progress)
         layout.addLayout(self._picture_row)
         layout.addWidget(self.details)
+        self._painted: theme.Palette | None = None
+        self._toggle(False)
         self.refresh()
+
+    def changeEvent(self, event: QEvent) -> None:
+        super().changeEvent(event)
+        if restyled(self, event):
+            self._toggle(self.toggle.isChecked())
+
+    def set_repeats(self, repeats: Sequence[ToolItem]) -> None:
+        if list(repeats) != self.repeats:
+            self.repeats = list(repeats)
+            self.refresh()
 
     def refresh(self) -> None:
         item = self.item
@@ -687,7 +708,13 @@ class ToolCard(QFrame):
         self.title.setText(item.summary)
         self.title.setToolTip(f"{item.name}: {item.detail}"
                               + (f" ({item.state_label}{duration})" if item.status else ""))
-        self.state.setText(item.state_label + duration)
+        self.count.setText(f"×{1 + len(self.repeats)}")
+        self.count.setVisible(bool(self.repeats))
+        # A failure is said by its words ("Couldn't ...") and a mark; its label is the
+        # mark's tooltip.
+        failed = item.status is ToolStatus.ERROR
+        self.state.setText("•" if failed else item.state_label + duration)
+        self.state.setToolTip(item.state_label + duration if failed else "")
         self.state.setVisible(item.status is not ToolStatus.OK)
         theme.mark(self.state, "tone", TOOL_TONES.get(item.status, "muted")
                    if item.status is not None else "muted")
@@ -695,8 +722,10 @@ class ToolCard(QFrame):
         _tick_while(self.ticking, item.running)
         self.progress.setText(item.progress)
         self.progress.setVisible(bool(item.progress) and item.status is None)
-        self.details.setPlainText(f"{item.detail}\n\n{item.content}".strip())
-        self.setAccessibleName(f"Tool {item.name}, {item.state_label}")
+        self.details.setPlainText("\n\n────\n\n".join(
+            f"{step.detail}\n\n{step.content}".strip() for step in (item, *self.repeats)))
+        times = f", {1 + len(self.repeats)} times" if self.repeats else ""
+        self.setAccessibleName(f"Tool {item.name}{times}, {item.state_label}")
         if item.pictures != self._shown:
             self._show_pictures(item.pictures)
 
@@ -708,7 +737,9 @@ class ToolCard(QFrame):
             self._picture_row.addWidget(label)
 
     def _toggle(self, shown: bool) -> None:
-        self.toggle.setArrowType(Qt.ArrowType.DownArrow if shown else Qt.ArrowType.RightArrow)
+        self._painted = theme.current()
+        self.toggle.setIcon(theme.icon("unfolded" if shown else "folded",
+                                       self._painted.muted, 12))
         self.details.setVisible(shown)
 
 
@@ -780,9 +811,14 @@ class StepGroup(QFrame):
         self.body = QFrame(objectName="stepsBody")
         self.steps = QVBoxLayout(self.body)
         self.steps.setContentsMargins(0, 0, 0, 0)
-        self.steps.setSpacing(4)
+        self.steps.setSpacing(0)
+        # Its steps in a box under its words: past the time and mark on the timeline.
+        box = QHBoxLayout()
+        box.setContentsMargins(WHEN_WIDTH + RAIL_WIDTH + 2 * head.spacing() if timed else 0,
+                               0, 0, 0)
+        box.addWidget(self.body)
         self.body.hide()
-        layout.addWidget(self.body)
+        layout.addLayout(box)
 
     def set_members(self, widgets: Sequence[QWidget]) -> None:
         """Its steps in order; the view says which of them show (ConversationView._arrange)."""
@@ -792,6 +828,14 @@ class StepGroup(QFrame):
 
     def members(self) -> list[QWidget]:
         return [w for i in range(self.steps.count()) if (w := self.steps.itemAt(i).widget())]
+
+    def rule_lines(self) -> None:
+        """A line between its shown steps, none above the first (the box's edge is)."""
+        first = True
+        for widget in self.members():
+            if not widget.isHidden():
+                theme.mark(widget, "first", first)
+                first = False
 
     def refresh(self) -> None:
         steps = [w.item for w in self.members() if isinstance(w, ToolCard)]

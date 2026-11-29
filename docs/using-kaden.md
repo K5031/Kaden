@@ -27,7 +27,8 @@ where the tool asks for one, such as a command ("List the files"), else what the
 does ("Read notes.md", or the name a tool server gives its tool), with the exact input
 below it. The steps between two replies, and the agent's thinking between them, fold
 into one line that shows the step under way, then the last step and any that failed
-("Read main.py · 1 failed"); click it to see them all.
+("Read main.py · 1 failed"); click it to see them all, the same step done again
+right after counted on one line ("Checked memory ×2").
 
 ### Talking with Kaden
 

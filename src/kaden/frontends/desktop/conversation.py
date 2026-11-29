@@ -53,6 +53,7 @@ from kaden.frontends.desktop.viewmodel import (
     ToolItem,
     Updated,
     UserItem,
+    repeats,
     step_segments,
 )
 from kaden.frontends.desktop.widgets import COLUMN_WIDTH, Detail, detach, discard, place, text_label
@@ -142,6 +143,8 @@ class ConversationView(QScrollArea):
                         self._arrange_soon()  # a reply now: out of the group
                     else:
                         group.refresh()
+                    if isinstance(item, ToolItem) and item.status is not None:
+                        self._arrange_soon()  # ended: maybe one line with the step before
             case Removed(item=item):
                 if (widget := self._widgets.pop(id(item), None)) is not None:
                     detach(widget)
@@ -224,8 +227,16 @@ class ConversationView(QScrollArea):
         self._arrange_pending = False
         groups: dict[int, StepGroup] = {}
         gap = STEP_GAP_S if self.model.days else None  # a life's wakes: lines of their own
+        folded: set[int] = set()  # steps shown as the line of the same step before them
         for index, segment in enumerate(step_segments(self.model.items, gap_s=gap)):
             if isinstance(segment, list):
+                runs = {id(run[0]): run[1:] for run in repeats(segment)}
+                folded.update(id(item) for again in runs.values() for item in again)
+                for item in segment:
+                    if isinstance(item, ToolItem):
+                        card = self._widgets[id(item)]
+                        assert isinstance(card, ToolCard)
+                        card.set_repeats(runs.get(id(item), ()))
                 key = id(next(item for item in segment if isinstance(item, ToolItem)))
                 group = self._groups.get(key) or StepGroup(
                     self.controller.cancel, timed=self.controller.model.days)
@@ -237,7 +248,9 @@ class ConversationView(QScrollArea):
                 place(self.items_layout, index, self._widgets[id(segment)])
         for item in self.model.items:
             self._widgets[id(item)].setVisible(
-                not isinstance(item, AssistantItem) or item.shown)
+                (not isinstance(item, AssistantItem) or item.shown) and id(item) not in folded)
+        for group in groups.values():
+            group.rule_lines()
         for key, group in self._groups.items():
             if key not in groups:
                 detach(group)

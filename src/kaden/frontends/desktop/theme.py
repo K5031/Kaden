@@ -441,10 +441,11 @@ QFrame#user {{ background: {c.bubble}; border-radius: 14px; }}
 QFrame#user QLabel {{ color: {c.text}; }}
 QFrame#user:disabled {{ background: transparent; border: 1px dashed {c.line}; }}
 QFrame#user QLabel:disabled {{ color: {c.muted}; }}
-QFrame#tool {{ background: {c.card}; border: none; border-radius: 8px; }}
+QFrame#tool {{ background: transparent; border: none; border-top: 1px solid {c.line}; }}
+QFrame#tool[first="true"] {{ border-top: none; }}
 QToolButton#stepArrow {{ background: transparent; border: none; padding: 0; }}
 QFrame#stepsHeader {{ background: transparent; }}
-QFrame#stepsBody {{ background: transparent; border: none; }}
+QFrame#stepsBody {{ background: transparent; border: 1px solid {c.line}; border-radius: 10px; }}
 QFrame#tool QPlainTextEdit {{ background: {c.bg}; }}
 QFrame#prompt {{ background: {c.bg}; border: 1px solid {c.line};
     border-left: 3px solid {c.accent}; }}
@@ -617,10 +618,16 @@ def icon(kind: str, color: str, size: int = 16) -> QIcon:
             painter.drawEllipse(centre, s * 0.34, s * 0.34)
             painter.drawEllipse(centre, s * 0.14, s * 0.34)
             painter.drawLine(QPointF(s * 0.16, s * 0.5), QPointF(s * 0.84, s * 0.5))
-        case "memory":  # a book
-            painter.setPen(QPen(QColor(color), size / 12))
-            painter.drawRoundedRect(QRectF(s * 0.22, s * 0.16, s * 0.56, s * 0.68), 2, 2)
-            painter.drawLine(QPointF(s * 0.34, s * 0.16), QPointF(s * 0.34, s * 0.84))
+        case "memory":  # an open book: two pages from its spine
+            painter.setPen(QPen(QColor(color), size / 12, Qt.PenStyle.SolidLine,
+                                Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+            for side in (-1, 1):
+                page = QPainterPath(QPointF(s * 0.5, s * 0.3))
+                page.quadTo(s * (0.5 + side * 0.18), s * 0.2, s * (0.5 + side * 0.38), s * 0.24)
+                page.lineTo(s * (0.5 + side * 0.38), s * 0.76)
+                page.quadTo(s * (0.5 + side * 0.18), s * 0.72, s * 0.5, s * 0.82)
+                painter.drawPath(page)
+            painter.drawLine(QPointF(s * 0.5, s * 0.3), QPointF(s * 0.5, s * 0.82))
         case "command":  # a prompt, >_
             path = QPainterPath(QPointF(s * 0.22, s * 0.3))
             path.lineTo(s * 0.42, s * 0.5)

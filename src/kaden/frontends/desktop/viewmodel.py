@@ -205,8 +205,14 @@ class ToolItem:
 
     @property
     def summary(self) -> str:
-        """The call's sentence, in the past tense once it succeeded."""
-        return past_tense(self.sentence) if self.status is ToolStatus.OK else self.sentence
+        """The call's sentence, in the past tense once it succeeded; once it failed, what
+        it could not do."""
+        sentence = self.sentence
+        if self.status is ToolStatus.OK:
+            return past_tense(sentence)
+        if self.status is ToolStatus.ERROR and past_tense(sentence) != sentence:
+            return f"Couldn't {sentence[0].lower()}{sentence[1:]}"  # a verb Kaden knows
+        return sentence
 
     @property
     def detail(self) -> str:
@@ -324,10 +330,32 @@ def step_segments(items: Sequence[Item], *, gap_s: float | None = None) -> list[
     return segments
 
 
+def repeats(segment: Sequence[Item]) -> list[list[ToolItem]]:
+    """The runs of a group's steps that are one line: the same tool, words and ending,
+    one after another (thinking not shown between them), each ended and without pictures."""
+    runs: list[list[ToolItem]] = []
+    run: list[ToolItem] = []
+    for item in segment:
+        if isinstance(item, AssistantItem) and not item.shown:
+            continue
+        if (isinstance(item, ToolItem) and item.status is not None and not item.pictures
+                and run and (run[-1].name, run[-1].summary, run[-1].status)
+                == (item.name, item.summary, item.status)):
+            run.append(item)
+            continue
+        if len(run) > 1:
+            runs.append(run)
+        run = ([item] if isinstance(item, ToolItem) and item.status is not None
+               and not item.pictures else [])
+    if len(run) > 1:
+        runs.append(run)
+    return runs
+
+
 def group_heading(steps: Sequence[ToolItem]) -> tuple[str, str, ToolItem | None]:
     """A group's title, its state, and the step still under way (None when all ended)."""
-    title, state, active = group_title([
-        (s.summary, s.problem,
+    title, state, active = group_title([  # a failure's words: the state says it failed
+        (s.sentence if s.status is ToolStatus.ERROR else s.summary, s.problem,
          s.state_label if s.status is None and s.phase is not Phase.NOT_RUN else None)
         for s in steps])
     return title, state, None if active is None else steps[active]

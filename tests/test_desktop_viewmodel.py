@@ -1160,3 +1160,14 @@ def test_a_step_knows_its_tools_icon():
     assert step.icon == "web"
     model.apply(ToolTitles({}, {"look": "read"}))  # a listing found it changed
     assert step.icon == "read"
+
+
+def test_a_failed_step_says_what_it_could_not_do():
+    from kaden.frontends.desktop.viewmodel import Phase, ToolItem
+
+    item = ToolItem("c1", "recall", '{"step_summary": "Check memory"}', phase=Phase.DONE,
+                    status=ToolStatus.ERROR)
+    assert item.summary == "Couldn't check memory"
+    for words in ("github: create issue", "Weather lookup", "Checking memory"):
+        item.arguments = json.dumps({"step_summary": words})
+        assert item.summary == words  # not a verb Kaden knows: as written, the mark says it
