@@ -812,13 +812,8 @@ class StepGroup(QFrame):
         self.steps = QVBoxLayout(self.body)
         self.steps.setContentsMargins(0, 0, 0, 0)
         self.steps.setSpacing(0)
-        # Its steps in a box under its words: past the time and mark on the timeline.
-        box = QHBoxLayout()
-        box.setContentsMargins(WHEN_WIDTH + RAIL_WIDTH + 2 * head.spacing() if timed else 0,
-                               0, 0, 0)
-        box.addWidget(self.body)
         self.body.hide()
-        layout.addLayout(box)
+        layout.addWidget(self.body)  # as wide as the replies, on the timeline too
 
     def set_members(self, widgets: Sequence[QWidget]) -> None:
         """Its steps in order; the view says which of them show (ConversationView._arrange)."""

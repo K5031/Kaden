@@ -913,16 +913,15 @@ async def test_steps_that_end_while_another_runs_become_one_line(make, qapp):
     window, controller, _ = await open_window(h)
     window.show()
     controller.send("go")
-    await eventually(lambda: groups(window) and len(widgets(window, ToolCard)) == 4)
-    groups(window)[0].toggle.click()
+    await eventually(lambda: len(widgets(window, ToolCard)) == 4)
     h.tools.gates["wait"].set()
 
-    def shown() -> list[tuple[str, str]]:
+    def lines() -> list[tuple[str, str]]:  # the group's lines, whether it is open or not
         qapp.processEvents()
-        return [(card.title.text(), card.count.text() if card.count.isVisible() else "")
-                for card in widgets(window, ToolCard) if card.isVisible()]
+        return [(card.title.text(), card.count.text() if not card.count.isHidden() else "")
+                for card in widgets(window, ToolCard) if not card.isHidden()]
 
-    await eventually(lambda: shown()[:2] == [("Checked memory", "×2"), ("Checked memory", "")])
+    await eventually(lambda: lines()[:2] == [("Checked memory", "×2"), ("Checked memory", "")])
     window.close()
 
 
