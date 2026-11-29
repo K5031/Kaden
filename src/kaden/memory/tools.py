@@ -208,7 +208,7 @@ def _format_hits(hits: Sequence[ArchiveHit]) -> str:
 
 def _line(conversation_id: str, m: Message, *, mark: bool = False) -> str:
     when = datetime.fromtimestamp(m.created_at, UTC).isoformat(timespec="seconds")
-    who = m.role if m.role is not Role.USER or m.from_user else "notice"  # Kaden's own
+    who = m.role if m.role is not Role.USER or m.is_request else "notice"  # Kaden's own
     return (f"{'→ ' if mark else ''}[{conversation_id}/{m.id} {who} {when}] "
             f"{_render(m)[:HIT_PREVIEW_CHARS]}")
 

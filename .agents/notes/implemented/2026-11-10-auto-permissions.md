@@ -1,6 +1,6 @@
 # Agent Note: Automatic permission handling
 
-Status: implemented — a quick AI review allows the calls that fit what the user asked, and asks about the rest
+Status: implemented — a quick AI review allows the calls that fit what the user asked, and refuses the rest with its reason
 
 ## Problem
 
@@ -17,14 +17,14 @@ everything.
 ### A permission level: automatic
 
 `PermissionPolicy.AUTO`, the loosest level and the default, shown as "Decide
-automatically, ask me only when unsure". Strictness order: deny, ask, allow read-only,
+automatically, ask me in chat when unsure". Strictness order: deny, ask, allow read-only,
 allow workspace, auto.
 
 - A confined call runs, as under `allow_workspace`. A call covered by a conversation grant
   runs.
 - Every other call is **reviewed**: one request decides whether it runs without asking.
-  "Allow" runs it; anything else opens the usual prompt, with the reviewer's reason in
-  the permission prompt's `reason`. With a non-interactive frontend that call is refused.
+  "Allow" runs it; anything else refuses it at once with the reviewer's reason, and no
+  prompt opens ([Auto refuses instead of asking](2026-11-29-auto-refuses-instead-of-asking.md)).
 
 ### The review
 
@@ -53,7 +53,7 @@ allow workspace, auto.
   keys and for Kaden's data.
 - The answer is `ALLOW` or `ASK` on the first line and a short reason on the second.
   Anything else, a model error or an exhausted budget counts as `ASK`, with a reason
-  saying so: the review fails closed.
+  saying so: the review fails closed, and the call is refused.
 - Stop cancels a running review; the call is not started.
 - The outcome is logged (`permission_review`, and the permission record with
   `by: "review"`), without the reason text; an allowed call emits
@@ -61,8 +61,8 @@ allow workspace, auto.
 
 ### Frontends
 
-Prompts end with "Why it asks: …" when there is a reason (`frontends.common.request_note`).
-Settings lists the new level first. Loosening to it is confirmed like any loosening.
+Prompts of the other levels end with "Why it asks: …" when there is a reason, such as a
+protected path (`frontends.common.request_note`). Settings lists the new level first. Loosening to it is confirmed like any loosening.
 
 Choices and limits are listed in `.agents/decisions.md` (Automatic permissions).
 
@@ -88,8 +88,8 @@ Choices and limits are listed in `.agents/decisions.md` (Automatic permissions).
 ## Consequences
 
 - Most calls outside the folder that the user plainly asked for run without a prompt; the
-  prompts that remain say why they ask.
-- **The reviewer can be wrong both ways.** A wrong "ask" costs a click; a wrong "allow"
+  refusals say why.
+- **The reviewer can be wrong both ways.** A wrong "ask" costs a reply in chat; a wrong "allow"
   runs something unwanted. The sandbox still contains the confined calls, and the rules
   ask for anything hard to undo.
 - **Cost.** One small request per call that reaches outside the folder. With no

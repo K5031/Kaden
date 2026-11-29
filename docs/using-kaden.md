@@ -110,9 +110,11 @@ In the list of steps, such a result names what it returned (`[image: chart.png]`
 ## Approving actions
 
 When the agent wants to use a tool that the permission level does not allow on its own,
-Kaden asks. The question starts with what the agent says the step does ("Remove the old
-build folder"), followed by its exact input. That sentence is the agent's own words: if it
-doesn't match the input, trust the input.
+Kaden asks. At the Auto level it never does: what the automatic check does not allow is
+refused, and the agent asks you in its reply if it needs it (see
+[Permissions](settings.md#permissions)). The question starts with what the agent says the
+step does ("Remove the old build folder"), followed by its exact input. That sentence is
+the agent's own words: if it doesn't match the input, trust the input.
 
 | Answer | Effect |
 |---|---|
@@ -298,7 +300,7 @@ Ask the agent to look at your screen ("what does this error on my screen mean?")
 takes a screenshot of your whole desktop and sees it, also when you talk to it.
 
 - **It asks first**, like any action outside the work folder. At the permission level
-  Auto it looks without asking when your message asks for it.
+  Auto it looks when your message asks for it, and otherwise does not.
 - **Everything on screen is sent to the model**: close what you do not want it to see.
 - **It only looks.** It cannot click or type on your desktop.
 - **On Linux** it asks your desktop for the picture (GNOME, KDE and others, through the

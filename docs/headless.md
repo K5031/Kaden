@@ -82,9 +82,15 @@ work from `thinking` until it is `idle` again; in `finishing` its answer is comp
 Kaden saves what it learned.
 
 **A message says who wrote it.** A `Message` with role `user` has an `author`: `user`,
-or `kaden` for what Kaden itself wrote for the agent (a reminder, a life's wake-up,
-background results). Its `text` is exactly what was written. To tell the agent something
-that is not the user's words, use `notify` with a `text` instead of `send`.
+`kaden` for what Kaden itself wrote for the agent (a reminder, a life's wake-up,
+background results), or `launcher` for your program's own requests (below). Its `text` is
+exactly what was written. To tell the agent something that is not the user's words, use
+`notify` with a `text` instead of `send`.
+
+**Your program's requests are not the user's.** If your program, not a person, writes the
+task, pass `for_user` with `send`: a list of what the user wrote (newest last), or `[]`.
+The message is then the launcher's, and the automatic permission check counts those words,
+not your text, as what the user asked. This is how a sub-session gets its task.
 
 **Prompts reach the program** (none, with `--unattended`). Whatever waits on you comes as `PromptOpened` with a
 `prompt`: its `id`, `kind`, a one-line `text`, the tool `call` it is about and the kind's

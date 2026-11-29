@@ -56,7 +56,11 @@ How a child runs:
   ([duty](../rejected/2026-11-11-duties.md)): it does not go on by itself after its turn,
   as Claude Code's subagents do not.
 - A permission prompt in the child waits for the user, as in the parent; the parent's call
-  keeps waiting meanwhile. A life's children, which nobody opens, run unattended instead
+  keeps waiting meanwhile. Under the automatic level none opens: the child is refused and
+  says so in its reply ([Auto refuses instead of asking](2026-11-29-auto-refuses-instead-of-asking.md)).
+  The task and every SendMessage are the parent agent's (`Author.LAUNCHER`), carrying what
+  the user wrote in the parent conversation; the child's review counts that, never the
+  parent's text. A life's children, which nobody opens, run unattended instead
   ([subagents for Continuous](2026-11-29-subagents-for-continuous.md)).
 - Cancelling the call (Stop, `TaskStop`) stops the child; closing the
   parent stops every child that is working. A child that is done or stopped is closed

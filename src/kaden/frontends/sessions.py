@@ -52,6 +52,7 @@ from kaden.api import (
     ReasoningDelta,
     Refusal,
     Role,
+    RuntimeAPI,
     RuntimeSnapshot,
     RuntimeStateError,
     SettingsUpdate,
@@ -74,6 +75,7 @@ from kaden.frontends.child import STOP_GRACE_S
 from kaden.frontends.common import tool_sentence
 from kaden.frontends.remote import Channel, RemoteRuntime
 from kaden.frontends.worktrees import GitError, Worktree
+from kaden.runtime import review
 from kaden.runtime.budget import has_prices
 
 logger = logging.getLogger(__name__)
@@ -95,7 +97,9 @@ START = ToolSpec(
     "done: its turn has ended and nothing it started in the background still runs, so do "
     "not ask it to leave a server or other long-running work going (stop one with "
     "TaskStop on the call that waits for it). If it needs something from you, it says so "
-    "in that reply. With `run_in_background` you get on with other work and are told the "
+    "in that reply. Its permission check counts only what the user wrote here, never "
+    "your words: when it needs the user's OK, ask the user, then send it a message. "
+    "With `run_in_background` you get on with other work and are told the "
     "outcome when it ends; several can run at once. The user can open and talk to each. "
     "Once the call has returned, you get a notice whenever it stops working. With "
     "`isolation: \"worktree\"` it works in its own git worktree of the repository, on a "
@@ -239,7 +243,7 @@ class SubSession:
         none (its turn ended without text). Kaden's own notices in between (a send-back,
         background results) do not count as messages it was sent."""
         for message in reversed(self.messages):
-            if message.from_user:
+            if message.is_request:
                 return ""
             texts = [b.text.strip() for b in message.blocks
                      if isinstance(b, Text) and b.text.strip()]
@@ -273,6 +277,15 @@ class SubSession:
             "worktree": asdict(self.worktree) if self.worktree is not None else None}
 
 
+def user_words(runtime: RuntimeAPI) -> Callable[[str], Awaitable[Sequence[str]]]:
+    """SubSessions.user_words from the parent's runtime: what the user wrote in a
+    conversation, as its own permission review reads it."""
+    async def words(conversation_id: str) -> Sequence[str]:
+        return review.user_requests(await runtime.history(conversation_id,
+                                                          limit=review.HISTORY))
+    return words
+
+
 class SubSessions(Tools):
     def __init__(self, data_dir: Path,
                  command: Sequence[str] = (sys.executable, "-m", "kaden"), *,
@@ -296,6 +309,10 @@ class SubSessions(Tools):
         # Unattended: what is left of the parent's day (Budget.max_cost_usd_per_day), from
         # its runtime; None, or a None from it: no daily amount.
         self.day_left: Callable[[], float | None] | None = None
+        # What the user wrote in a parent conversation (review.user_requests), from the
+        # frontend's runtime: sent with each message to a child, whose permission review
+        # counts it, never the parent agent's own words. None: none (the child counts none).
+        self.user_words: Callable[[str], Awaitable[Sequence[str]]] | None = None
         self._closing: set[asyncio.Task[None]] = set()
         self._ending: dict[str, asyncio.Task[None]] = {}  # a child's _ended, while it runs
         self._git = asyncio.Lock()  # one worktree added or removed at a time
@@ -517,7 +534,8 @@ class SubSessions(Tools):
             else:
                 live, _ = await self._running(session)
                 self._set(session, state="working", failure=None)
-                await live.send(args["message"])
+                await live.send(args["message"],
+                                for_user=await self._words(session.conversation_id))
             return await self._wait(session, ctx)
         except asyncio.CancelledError:  # the call was cancelled, wherever it had got to
             self.stop(session)
@@ -565,6 +583,9 @@ class SubSessions(Tools):
         self._set(session)
         return session
 
+    async def _words(self, conversation_id: str) -> Sequence[str]:
+        return await self.user_words(conversation_id) if self.user_words is not None else ()
+
     async def _launch(self, session: SubSession) -> None:
         self._set(session, state="starting")
         try:
@@ -574,7 +595,7 @@ class SubSessions(Tools):
             if session.state == "stopped":  # while it started
                 return
             self._set(session, state="working")
-            await live.send(session.task)
+            await live.send(session.task, for_user=await self._words(session.conversation_id))
         except (OSError, RuntimeError, RuntimeStateError, ValueError) as e:
             if session.state != "stopped":  # not stopped while it started
                 channel = session.live.channel if session.live is not None else None

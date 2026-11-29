@@ -75,8 +75,8 @@ kaden
 The [desktop app](desktop-app.md) opens on a new chat. Each chat works in one folder, its
 **work folder**: click **Choose folder** and pick one made for it, such as
 `~/kaden-work`. By default the agent does what it likes inside that folder, and a quick
-automatic check decides about anything outside it, asking you when it is unsure (see
-[Permissions](settings.md#permissions)).
+automatic check decides about anything outside it; what it does not allow, the agent
+asks you about in its reply (see [Permissions](settings.md#permissions)).
 
 Type a message and press Enter. The agent can run commands, work with files and search the
 web; when it wants to do something it should not decide alone, it asks you first.

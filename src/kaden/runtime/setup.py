@@ -150,7 +150,7 @@ class SetupRuntime:
         self._refuse()
 
     async def send(self, text: str, files: Sequence[str] = (), *,
-                   spoken: bool = False) -> None:
+                   spoken: bool = False, for_user: Sequence[str] | None = None) -> None:
         self._refuse()
 
     async def notify(self, text: str) -> None:

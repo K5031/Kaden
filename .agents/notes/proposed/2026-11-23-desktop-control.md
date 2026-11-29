@@ -129,8 +129,9 @@ pixels and the tool maps them back. `screenshot` stays the way to look first.
 - A second instance's call while one holds the lock fails with "in use".
 - Stop ends the turn and releases the lock and the portal session; without Stop both are
   released `IDLE_S` after the last action.
-- Under Auto, the first action of a conversation prompts, and after "Allow for this
-  conversation" no later action prompts or is reviewed.
+- Under Auto, an action is reviewed and refused unless the user asked for it
+  ([Auto refuses instead of asking](../implemented/2026-11-29-auto-refuses-instead-of-asking.md));
+  at a level that asks, after "Allow for this conversation" no later action prompts.
 - On KDE (the user's desktop), the portal asks once and not again after a restart.
 
 ## Risks

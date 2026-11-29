@@ -86,7 +86,7 @@ set with `[memory]` in [config.toml](#configtoml). Kaden comes with two:
 
 | Level | The agent |
 |---|---|
-| Decide automatically, ask me only when unsure | Works freely in its work folder; a quick automatic check decides about anything outside it, and asks you when it is unsure (the default) |
+| Decide automatically, ask me in chat when unsure | Works freely in its work folder; a quick automatic check decides about anything outside it. What the check does not allow is not done, and the agent tells you in its reply if it needs it (the default) |
 | Work freely in the work folder, ask before anything else | Reads and changes files in its work folder and runs commands there without asking; asks before anything outside it |
 | Read freely, ask before changes | Reads, lists and searches files anywhere on its own; asks before commands and changes |
 | Ask me before every action | Asks before every tool call |
@@ -95,10 +95,17 @@ set with `[memory]` in [config.toml](#configtoml). Kaden comes with two:
 **Deciding automatically.** When the agent wants to do something outside its work folder
 (run a command outside the sandbox, read a file elsewhere, push to GitHub), Kaden first
 asks the model for memory upkeep whether it fits what you asked for. It runs without
-asking when it clearly does and is easy to undo, or only reads. Kaden asks you when it
+asking when it clearly does and is easy to undo, or only reads. The check says no when it
 deletes or overwrites something you did not mention, sends data anywhere, publishes,
-spends money, changes system settings, or when the check is unsure; the question then
-says why. If the check fails or the spending limit is reached, Kaden asks too.
+spends money, changes system settings, or when the check is unsure. If the check fails or
+the spending limit is reached, the answer is no too.
+
+- **Nothing waits for you.** At this level Kaden never shows a permission question, as
+  Claude Code's auto mode doesn't: an action the check does not allow is refused at once,
+  the step shows as declined with the reason, and the agent goes on with what it can. If it
+  needs that action, it says so in its reply. Answer in your own words ("yes, push it"):
+  its next try is checked again, and the check now sees your answer. This holds in Ambient
+  and in sub-sessions too.
 
 - The check sees your messages and the action, not what the agent read, so a web page or
   a file cannot talk it into allowing something.
@@ -118,7 +125,8 @@ says why. If the check fails or the spending limit is reached, Kaden asks too.
 - Each check is a small request to your provider and counts toward the spending limit. Set
   a cheap **Model for memory upkeep** to keep it cheap.
 - It can be wrong. Choose "Work freely in the work folder, ask before anything else" to
-  decide everything outside the folder yourself.
+  decide everything outside the folder yourself, with a question for each action. Only
+  those levels offer **Always allow** (below).
 
 **Saved answers.** When Kaden asks, **Always allow** keeps your answer for every
 conversation: calls like it run without asking from then on. **Never allow**, under ▾

@@ -22,7 +22,7 @@ The user settings, in the terms a settings screen shows (`api.Settings`):
 | API key | A password field, for the chosen provider | The OS keychain, under the key's variable name |
 | Model, maintenance model | A list with names and prices (`list_models()`) | `model`, `maintenance_model` |
 | Spending limit | "$10 in total", with spending so far (`snapshot().usage`) | `Budget` |
-| Permissions | "Decide automatically, ask me only when unsure" and the stricter levels | `PermissionPolicy` |
+| Permissions | "Decide automatically, ask me in chat when unsure" and the stricter levels | `PermissionPolicy` |
 | Instructions | A text box, prefilled with the built-in prompt | `system_prompt` |
 | Folder for new chats | Not a field: the desktop app asks per chat | `work_folder`, handed to the Tools per conversation ([folders per conversation](2026-11-10-folder-per-conversation.md)) |
 | Memory, Tools, Interface | A list of the installed modules | The Memory, Tools and Frontend modules |

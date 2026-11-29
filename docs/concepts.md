@@ -66,8 +66,10 @@ closed it.
   work finishing, or a time they chose themselves (up to a day ahead). Kaden never wakes
   them just because time passed. A time in their plan that came while Kaden was closed
   wakes them once when Kaden starts again; a rest they chose ends when Kaden closes.
-- **They don't wait long on you.** A permission or a question they put to you closes by
-  itself after 3 minutes without an answer, and they go on without it.
+- **They don't wait long on you.** At the Auto level no permission waits: what the
+  automatic check does not allow is refused and they go on. At the levels that ask, a
+  permission, and at every level a question they put to you, closes by itself after 3 minutes without an answer, and they go
+  on without it.
 - **They hand work to subagents,** as your chats do (see [Sub-sessions](#sub-sessions)):
   a helper with its own context takes self-contained side work, on their cheaper model
   unless they choose another, and they get its final reply. Nobody answers a helper: what needs your permission is
@@ -138,8 +140,10 @@ the conversation goes on. Several can run at once.
   sub-session gets that much unless the agent gives it less, and never more; it is not
   counted in your own limit. To change or remove one sub-session's limit, even after it
   ran out, right-click it: **Change spending limit…** (0 for none), then **Resume** it.
-- **It asks you for approvals.** A step that needs your OK waits for you, as in your own
-  conversation; the sidebar says the sub-session needs your approval. If it needs a
+- **It asks you for approvals** at the levels that ask: a step that needs your OK waits
+  for you, as in your own conversation; the sidebar says the sub-session needs your
+  approval. At the Auto level no approval waits: what the check does not allow is refused.
+  Its check goes by what you wrote in your chat, never by what the agent told it. If it needs a
   decision, its reply says so, and the agent can answer it or ask you.
 - **You can open it.** The desktop app lists each conversation's sub-sessions under it in
   the sidebar. Click one to open it in place of the conversation: its messages and steps,

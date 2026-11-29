@@ -39,7 +39,7 @@ from kaden.api import (
     StartOptions,
     Tools,
 )
-from kaden.frontends.sessions import SubSessions
+from kaden.frontends.sessions import SubSessions, user_words
 from kaden.frontends.wire import COMMANDS, command_args, to_json
 
 logger = logging.getLogger(__name__)
@@ -109,6 +109,7 @@ class HeadlessFrontend(Frontend):
         if (sessions := self.sessions) is not None:  # what of its runtime they follow
             sessions.list_models = runtime.list_models
             sessions.current_model = lambda: _own_model(runtime.snapshot())
+            sessions.user_words = user_words(runtime)
             sessions.day_left = lambda: runtime.snapshot().usage.budget_remaining.get(
                 "max_cost_usd_per_day")
         stdin, stdout = self._stdin, self._stdout

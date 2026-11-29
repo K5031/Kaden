@@ -176,6 +176,7 @@ async def test_a_life_hands_work_to_a_subagent_and_gets_its_reply(tmp_path, chil
     data = tmp_path / "data"
     data.mkdir()
     (data / "config.toml").write_text(tomli_w.dumps({
+        "runtime": {"permissions": "ask"},
         "core": {"factory": "tests.fakes.core:factory", "options": {"script": [
             {"calls": [{"name": "Agent", "arguments": {
                 "description": "Find the legend", "prompt": "Find the fox legend"}}]},
@@ -183,7 +184,7 @@ async def test_a_life_hands_work_to_a_subagent_and_gets_its_reply(tmp_path, chil
     life = Life(data, pace_s=(0.05, 30))
     try:
         await life.start()
-        # Its own call to Agent asks the user, under auto, as in the chats: say yes.
+        # Its own call to Agent asks the user, at a level that asks, as in the chats: say yes.
         asked = await eventually(lambda: life.snapshot and life.snapshot.prompts, timeout=20)
         await life.runtime.respond(asked[0].id, Decision.ALLOW_ONCE)
 

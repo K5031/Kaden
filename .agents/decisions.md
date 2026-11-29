@@ -639,14 +639,16 @@ Design: [Agent Note](notes/implemented/2026-11-10-auto-permissions.md).
 
 | Choice | Value |
 |---|---|
-| Order in `_gate` | DENY, grants, read-only (ALLOW_READ_ONLY), confined (ALLOW_WORKSPACE and AUTO), review (AUTO), then prompt or non-interactive refusal |
+| Order in `_gate` | DENY, grants, read-only (ALLOW_READ_ONLY), confined (ALLOW_WORKSPACE and AUTO), review (AUTO, whose "no" refuses with `review.refusal`), then prompt or non-interactive refusal |
 | Review request | Maintenance model, `REVIEW_PROMPT` (runtime/review.py) as system prompt, one USER message, no tools, `maintenance=True`, at most 1 024 output tokens |
-| What it sees | Text of the messages the user wrote (`Message.from_user`; none of Kaden's notices) among the newest 200, newest first up to 16 000 characters; the work folder; tool name, description and arguments (cut at 4 000 characters) |
-| Answer | First line `ALLOW` or `ASK` (case and `*`, `` ` ``, `.` ignored), second line the reason (300 characters); anything else asks |
+| What it sees | Text of the messages the user wrote (`Message.from_user`; none of Kaden's notices or a launcher's messages) among the newest 200, after the launcher's user words (`RuntimeAPI.send`'s `for_user`), newest first up to 16 000 characters; the work folder; tool name, description and arguments (cut at 4 000 characters) |
+| Answer | First line `ALLOW` or `ASK` (case and `*`, `` ` ``, `.` ignored), second line the reason (300 characters); anything else is refused (`review.refusal`) |
 | Protected paths | `review.protected` ([Agent Note](notes/implemented/2026-11-27-protected-paths.md)) on each string of the arguments whose name holds a place word (`path`, `file`, `dir`, `folder`, `cwd`, `uri`, `dst`, … ) or a command word (`command`, `cmd`), nested ones too, of calls that are not read-only: the data folder (absolute forms, and its path below the home folder as segments: `.kaden`, `.kaden/life`), then shell startup files and git's own files (`PROTECTED_PATHS` for a path, anything in `.git`; `PROTECTED_IN_COMMANDS` for a command, only `.git/config` and `.git/hooks`, so reads like `ls .git` are not counted). Such a call takes no shortcut in `_gate`; under auto the review decides it |
-| Failures | Exhausted budget (checked first), any exception from the request: ask, with a reason saying Kaden could not check. No transient retries |
+| Failures | Exhausted budget (checked first), any exception from the request: refused, with a reason saying Kaden could not check. No transient retries |
 | Stop | The review is raced against Stop with the grace period; the call is then not started |
-| Log | `permission_review` with call id and `allow`; the permission record says `by: "review"`. The reason is not logged |
+| Log | `permission_review` with call id and `allow`; the permission record (`ALLOW_ONCE` or `DENY`) says `by: "review"`. The reason is not logged |
+| Launcher words | `RuntimeAPI.send(for_user=...)` keeps the list in the runtime, replaced by the next such message and cleared when another conversation opens; not stored, so a sub-session started again on its conversation has none until the parent sends it a message. `SubSessions.user_words` reads the parent conversation's newest `review.HISTORY` messages through the frontend's runtime |
+| Refusal text | `review.refusal`: the reason, then Claude Code's auto-mode advice in Kaden's words (go on without it, no other way to the same effect, say what and why in the reply, try again once the user agrees), and that a level that asks exists |
 
 ## Memory notes
 

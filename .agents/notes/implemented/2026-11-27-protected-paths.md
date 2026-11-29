@@ -60,14 +60,14 @@ classifier decides them.
 - **Keep secrets asking, outside the work folder only.** Stricter than Claude Code; the
   user chose to match it and to ask less.
 - **Protect reads of Kaden's data folder too.** Claude Code does not protect reads of its
-  own config; the review still asks for them under the automatic level.
+  own config; under the automatic level the review still refuses them unless the user asked.
 
 ## Consequences
 
 - Fewer prompts: a read of `.env` or `~/.ssh` is never asked about without a check, and
   Continuous's writing about its "life" is never mistaken for Kaden's data.
 - A secret the agent reads goes to the AI provider unless the user said "never allow";
-  under the automatic level, the review asks for keys outside the work folder.
+  under the automatic level, the review refuses reading keys outside the work folder.
 - A write to `.git`, a startup file or Kaden's data folder inside the work folder is
   reviewed or asked about.
 - A command that changes a protected file without naming it (`git commit` writing

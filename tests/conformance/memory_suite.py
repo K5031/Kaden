@@ -419,6 +419,24 @@ class MemoryConformance:
         assert "tok0003" in str(titler.calls[0]["messages"]) and "tok0001" not in str(
             titler.calls[0]["messages"])
 
+    async def test_a_launchers_message_is_a_request_but_not_the_users(
+            self, open_memory: MemoryFactory):
+        """A sub-session's task (Author.LAUNCHER) keeps its author, and is its
+        conversation's preview and what its title is made of."""
+        memory = open_memory()
+        conv = await memory.create_conversation()
+        task = Message("t", Role.USER, (Text("tok0001 Find the legend"),), 1.0,
+                       Author.LAUNCHER)
+        await memory.append(conv.id, [task])
+        await memory.aclose()
+        reopened = open_memory()
+        [kept] = await reopened.history(conv.id)
+        assert kept == task and kept.is_request and not kept.from_user
+        [listed] = await reopened.list_conversations()
+        assert listed.preview == "tok0001 Find the legend"
+        titler = FakeCompletion(render=lambda _kept, _text: "Legend")
+        assert await self.maintain(reopened, conv.id, titler)
+
     async def test_opaque_block_round_trips_unchanged(self, open_memory: MemoryFactory):
         memory = open_memory()
         conv = await memory.create_conversation(title="test")

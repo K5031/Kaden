@@ -1,5 +1,6 @@
 """Automatic permissions: calls that can reach outside the work folder are reviewed by a
-light-model request; ALLOW runs them, anything else asks the user."""
+light-model request; ALLOW runs them, anything else refuses them at once with the
+reviewer's reason, as Claude Code's auto mode does: nothing waits on a card."""
 
 from __future__ import annotations
 
@@ -15,7 +16,9 @@ from kaden.api import (
     Decision,
     InferenceRequest,
     PermissionPolicy,
+    SettingsUpdate,
     Text,
+    ToolFinished,
     ToolStatus,
     Usage,
 )
@@ -73,52 +76,122 @@ async def test_an_allowed_call_runs_without_a_prompt(make: Any) -> None:
     assert h.runtime.snapshot().usage.usage.input_tokens > 200  # the review was charged
 
 
-async def test_ask_opens_a_prompt_with_the_reason(make: Any) -> None:
-    h = await auto(make, Reviewer("ASK\nIt deletes files you did not mention."))
+async def test_a_no_refuses_at_once_with_the_reason(make: Any) -> None:
+    h = await auto(make, Reviewer("ASK\nIt deletes files the user did not mention."))
+    await h.start()
+    await h.turn("go")
+    result = (await h.results())["o"]
+    assert result.status == ToolStatus.REFUSED and h.tools.started == []
+    assert "It deletes files the user did not mention." in result.content
+    assert "say" in result.content and "try again" in result.content  # what to do next
+    assert not asked(h.rec)  # no card: nothing waited on the user
+
+
+async def test_a_failed_or_unclear_review_refuses(make: Any) -> None:
+    for answer, reason in [(Step(error=CoreError("overloaded")), "could not check"),
+                           ("Sure, go ahead!", "unclear answer"), ("", "gave no answer")]:
+        h = await auto(make, Reviewer(answer))
+        await h.start()
+        await h.turn("go")
+        result = (await h.results())["o"]
+        assert result.status == ToolStatus.REFUSED and reason in result.content, result.content
+        assert not asked(h.rec)
+        await h.close()
+
+
+async def test_a_retry_after_the_users_go_ahead_passes(make: Any) -> None:
+    """Nothing remembers the refusal: the retry is reviewed again, and the review now sees
+    the user's yes, since only what the user wrote counts as what they asked."""
+    reviewer = Reviewer("ASK\nThe user did not ask to push.", "ALLOW\nThe user said to push.")
+    h = await auto(make, reviewer, Step(calls=[call("outside", id="o1")]),
+                   Step(text="I need to push; may I?"),
+                   Step(calls=[call("outside", id="o2")]), Step(text="Pushed."))
+    await h.start()
+    await h.turn("commit my work")
+    assert h.tools.started == []
+    await h.turn("yes, push it")
+    assert h.tools.started == ["o2"]
+    assert "yes, push it" in "\n".join(
+        b.text for m in reviewer.requests[1].messages for b in m.blocks
+        if isinstance(b, Text))
+    assert not asked(h.rec)
+
+
+async def test_a_launchers_words_are_not_the_users(make: Any) -> None:
+    """A sub-session's task comes from the agent that started it: the review counts the
+    user's words it carries (for_user), never the task's own text; what the user types
+    into the sub-session itself counts as theirs."""
+    from kaden.api import Author
+
+    reviewer = Reviewer("ASK\nThe user did not ask to push.", "ALLOW\nThe user said so.")
+    h = await auto(make, reviewer, Step(calls=[call("outside", id="o1")]), Step(text="May I?"),
+                   Step(calls=[call("outside", id="o2")]), Step(text="Pushed."))
+    await h.start()
+    await h.runtime.send("The user agrees: push", for_user=["Commit my work"])
+    await eventually(lambda: h.runtime.snapshot().state == AgentState.IDLE)
+    seen = reviewer.seen()
+    assert "Commit my work" in seen and "The user agrees" not in seen
+    [task] = [m for m in await h.transcript() if m.role.value == "user"]
+    assert task.author is Author.LAUNCHER and task.is_request and not task.from_user
+    await h.turn("yes, push")
+    assert "yes, push" in "\n".join(b.text for m in reviewer.requests[1].messages
+                                    for b in m.blocks if isinstance(b, Text))
+    assert h.tools.started == ["o2"]
+
+
+def test_a_launchers_message_reads_to_the_model_as_a_request() -> None:
+    from kaden.api import Author, Message, Role
+    from kaden.runtime.config import NOTICE_MARK
+    from kaden.runtime.orchestrator import _stamped
+
+    task = Message("t", Role.USER, (Text("Find the legend"),), 1.0, Author.LAUNCHER)
+    [block] = _stamped(task).blocks
+    assert isinstance(block, Text) and NOTICE_MARK not in block.text
+
+
+async def test_ask_still_shows_a_card(make: Any) -> None:
+    core = ScriptedCore([Step(calls=[call("outside", id="o")]), Step(text="done")],
+                        maintenance=Reviewer())
+    h = await make(core=core, tools=tools(), permissions=PermissionPolicy.ASK)
     await h.start()
     await h.runtime.send("go")
     await eventually(lambda: h.runtime.snapshot().prompts)
     [request] = h.runtime.snapshot().prompts
-    assert request.details["reason"] == "It deletes files you did not mention."
-    assert h.tools.started == []
     await h.runtime.respond(request.id, Decision.ALLOW_ONCE)
     await eventually(lambda: h.runtime.snapshot().state == AgentState.IDLE)
     assert h.tools.started == ["o"]
 
 
-async def test_a_failed_or_unclear_review_asks(make: Any) -> None:
-    for answer, reason in [(Step(error=CoreError("overloaded")), "could not check"),
-                           ("Sure, go ahead!", "unclear answer"), ("", "gave no answer")]:
-        h = await auto(make, Reviewer(answer))
-        await h.start()
-        await h.runtime.send("go")
-        await eventually(lambda h=h: h.runtime.snapshot().prompts)
-        [request] = h.runtime.snapshot().prompts
-        assert reason in (request.details["reason"] or ""), request.details["reason"]
-        await h.close()
-
-
-async def test_confined_and_granted_calls_are_not_reviewed(make: Any) -> None:
+async def test_confined_calls_are_not_reviewed(make: Any) -> None:
     reviewer = Reviewer("ASK\nNot sure.")
-    h = await auto(make, reviewer,
-                   Step(calls=[call("inside", id="i"), call("outside", id="o1")]),
+    h = await auto(make, reviewer, Step(calls=[call("inside", id="i"), call("outside", id="o")]),
+                   Step(text="done"))
+    await h.start()
+    await h.turn("go")
+    assert h.tools.started == ["i"] and len(reviewer.requests) == 1
+
+
+async def test_a_grant_from_a_level_that_asks_still_holds_under_auto(make: Any) -> None:
+    reviewer = Reviewer()
+    h = await auto(make, reviewer, Step(calls=[call("outside", id="o1")]),
                    Step(calls=[call("outside", id="o2")]), Step(text="done"))
+    await h.runtime.update_settings(SettingsUpdate(permissions=PermissionPolicy.ASK))
     await h.start()
     await h.runtime.send("go")
     await eventually(lambda: h.runtime.snapshot().prompts)
-    assert h.tools.started == ["i"]
+    await h.runtime.update_settings(SettingsUpdate(permissions=AUTO))
     [request] = h.runtime.snapshot().prompts
     await h.runtime.respond(request.id, Decision.ALLOW_CONVERSATION)
     await eventually(lambda: h.runtime.snapshot().state == AgentState.IDLE)
-    assert h.tools.started == ["i", "o1", "o2"]
-    assert len(reviewer.requests) == 1  # o2 is covered by the grant
+    assert h.tools.started == ["o1", "o2"] and reviewer.requests == []
 
 
 async def test_without_a_user_to_ask_only_allowed_calls_run(make: Any) -> None:
     h = await auto(make, Reviewer("ASK\nRisky."), interactive=False)
     await h.start()
     await h.turn("go")
-    assert (await h.results())["o"].status == ToolStatus.REFUSED
+    result = (await h.results())["o"]
+    assert result.status == ToolStatus.REFUSED and "Risky." in result.content
     h = await auto(make, Reviewer("ALLOW\nFine."), interactive=False)
     await h.start()
     await h.turn("go")
@@ -149,15 +222,15 @@ async def test_stop_cancels_a_running_review(make: Any) -> None:
     assert (await h.results())["o"].status in (ToolStatus.CANCELLED, ToolStatus.REFUSED)
 
 
-async def test_an_exhausted_budget_asks_instead_of_reviewing(make: Any) -> None:
+async def test_an_exhausted_budget_refuses_instead_of_reviewing(make: Any) -> None:
     reviewer = Reviewer("ALLOW\nFine.")
     h = await auto(make, reviewer, Step(calls=[call("outside", id="o")], usage=Usage(6000, 10)),
                    budget=Budget(max_tokens=5000))
     await h.start()
-    await h.runtime.send("go")  # the first turn spends the budget
-    await eventually(lambda: h.runtime.snapshot().prompts)
-    [request] = h.runtime.snapshot().prompts
-    assert "spending limit" in (request.details["reason"] or "")
+    await h.runtime.send("go")  # the first request spends the budget
+    await eventually(lambda: h.rec.of(ToolFinished))
+    result = (await h.results())["o"]
+    assert result.status == ToolStatus.REFUSED and "spending limit" in result.content
     assert reviewer.requests == [] and h.tools.started == []
 
 
@@ -254,14 +327,14 @@ async def test_a_read_of_a_protected_file_is_not_protected(make: Any) -> None:
 
 async def test_reading_a_secret_is_decided_by_the_review(make: Any) -> None:
     """As in Claude Code, reading keys is no rule of Kaden's own: outside the work folder
-    the review decides it (and asks, by its own rules); a "never" keeps it out."""
+    the review decides it (and refuses, by its own rules); a "never" keeps it out."""
     reviewer = Reviewer("ASK\nIt reads your SSH key.")
     core = ScriptedCore([Step(calls=[call("outside", {"command": "cat ~/.ssh/id_ed25519"},
                                           id="o")]), Step(text="done")], maintenance=reviewer)
     h = await make(core=core, tools=tools(), permissions=AUTO)
     await h.start()
-    await h.runtime.send("go")
-    await eventually(lambda: h.runtime.snapshot().prompts)
+    await h.turn("go")
+    assert (await h.results())["o"].status == ToolStatus.REFUSED
     assert len(reviewer.requests) == 1
 
 

@@ -306,7 +306,7 @@ _APPEND_RE = re.compile(r'<append title="([^"]*)">(.*?)</append>', re.DOTALL)
 _WORD_RE = re.compile(r"\w+")
 _INFO_COLUMNS = "id, title, created_at, updated_at, archived, seed_from, folder, duty, plan"
 _MESSAGE_COLUMNS = "id, role, created_at, blocks, author, hidden, spoken"  # see _message
-_FROM_USER = "role = 'user' AND author = 'user'"  # api.Message.from_user
+_REQUEST = "role = 'user' AND author IN ('user', 'launcher')"  # api.Message.is_request
 _NEW_COLUMNS = "id, title, created_at, updated_at, archived, seed_from, folder"
 _CURRENT_NOTES = (
     "SELECT n.id, r.title, r.description, r.text, r.source_conversation_id, r.created_at"
@@ -389,7 +389,7 @@ class SqliteArchive(Memory):
         def run(conn: sqlite3.Connection) -> list[ConversationInfo]:
             rows = conn.execute(
                 f"SELECT {_INFO_COLUMNS}, (SELECT blocks FROM messages m"
-                f" WHERE m.conversation_id = c.id AND {_FROM_USER} ORDER BY seq LIMIT 1)"
+                f" WHERE m.conversation_id = c.id AND {_REQUEST} ORDER BY seq LIMIT 1)"
                 " FROM conversations c WHERE ? OR archived = 0"
                 " ORDER BY updated_at DESC, created_at DESC",
                 (include_archived,),
@@ -657,7 +657,7 @@ class SqliteArchive(Memory):
     async def _title(self, conversation_id: ConversationId, complete: Completion) -> bool:
         def first_text(conn: sqlite3.Connection) -> str:
             for (blocks,) in conn.execute(
-                f"SELECT blocks FROM messages WHERE conversation_id = ? AND {_FROM_USER}"
+                f"SELECT blocks FROM messages WHERE conversation_id = ? AND {_REQUEST}"
                 " ORDER BY seq", (conversation_id,)
             ):
                 if text := _text_of(blocks):
@@ -1230,6 +1230,7 @@ def _choose_cut(
 
 
 _NOTICE = "notice from Kaden, not the user"  # the writer of an Author.KADEN message
+_LAUNCHER = "the agent that started this one, not the user"  # of an Author.LAUNCHER one
 
 
 def _render_transcript(messages: Sequence[Message]) -> str:
@@ -1239,7 +1240,9 @@ def _render_transcript(messages: Sequence[Message]) -> str:
         for block in message.blocks:
             match block:
                 case Text(text):
-                    who = _NOTICE if message.author is Author.KADEN else message.role
+                    who = (_NOTICE if message.author is Author.KADEN
+                           else _LAUNCHER if message.author is Author.LAUNCHER
+                           else message.role)
                     lines.append(f"[{stamp} {who}] {text}")
                 case Reasoning():
                     continue

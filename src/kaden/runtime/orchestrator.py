@@ -147,12 +147,14 @@ from kaden.runtime.events import EventBus, EventLog, settings_saved
 from kaden.runtime.instance import InstanceLock
 from kaden.runtime.modules import ModuleSettings
 from kaden.runtime.operations import Context, Operation
+from kaden.runtime.review import HISTORY as REVIEW_HISTORY
 from kaden.runtime.review import MAX_OUTPUT_TOKENS as REVIEW_OUTPUT_TOKENS
 from kaden.runtime.review import (
     REVIEW_PROMPT,
     Verdict,
     parse,
     protected,
+    refusal,
     review_messages,
     user_requests,
 )
@@ -175,7 +177,6 @@ def _log_keeping_failure(task: asyncio.Task[Any]) -> None:
 
 _RUNNING = (AgentState.THINKING, AgentState.RUNNING_TOOLS, AgentState.AWAITING_PERMISSION,
             AgentState.FINISHING)
-REVIEW_HISTORY = 200  # newest messages searched for the user's words in a permission review
 USAGE_FILE = "usage.json"
 # Idle compaction (RuntimeConfig.idle_compaction): only for a cache kept this long, and
 # this long before it expires.
@@ -246,7 +247,7 @@ def _stamped(message: Message) -> Message:
         if isinstance(block, Text):
             sent = datetime.fromtimestamp(message.created_at).astimezone()
             stamp = f"[Sent {sent.strftime('%a %Y-%m-%d %H:%M')} {sent.isoformat()[-6:]}] "
-            if not message.from_user:
+            if not message.is_request:
                 stamp += HIDDEN_NOTICE_MARK if message.hidden else NOTICE_MARK
             blocks = (*message.blocks[:i], Text(stamp + block.text), *message.blocks[i + 1:])
             return replace(message, blocks=blocks)
@@ -539,6 +540,9 @@ class Runtime:
         self._watch_saves: set[asyncio.Task[None]] = set()
         # Whether the agent was last told the user talks to it; None: not looked up yet.
         self._spoken: bool | None = None
+        # What the user wrote in the launcher's conversation (send's for_user), newest last.
+        self._launcher_words: tuple[str, ...] = ()
+        self._words_with: dict[str, tuple[str, ...]] = {}  # a queued launcher message's
         # What came in since the last recall (the user's messages, notices, firings).
         self._came_in: list[str] = []
         self._pending_results: list[tuple[OperationResult, ToolFinished]] = []
@@ -720,6 +724,7 @@ class Runtime:
         self._sent = None  # started anew: the next turn says what the provider holds
         if self._conversation is None or conversation.id != self._conversation.id:
             self._grants.clear()
+            self._launcher_words = ()
             self._set_plan_mode(False, "conversation")
         self._plan_call = None
         self._spoken = None
@@ -794,13 +799,17 @@ class Runtime:
         await self.aclose()
 
     async def send(self, text: str, files: Sequence[str] = (), *,
-                   spoken: bool = False) -> None:
+                   spoken: bool = False, for_user: Sequence[str] | None = None) -> None:
         self._sendable()
         if not files and text.strip():  # it answers what waits, and is the user's message
             for entry in [o for o in self._open.values() if o.prompt.words]:
                 self._answered_in_words(entry.prompt, text.strip())
         attached = tuple([await self._attach(path) for path in files])
-        self._queue(MessageQueued(_new_id(), text, attached, spoken), "user message")
+        queued = MessageQueued(_new_id(), text, attached, spoken,
+                               Author.USER if for_user is None else Author.LAUNCHER)
+        if for_user is not None:  # the launcher's: the user's words come with it
+            self._words_with[queued.message_id] = tuple(for_user)
+        self._queue(queued, "user message")
 
     async def notify(self, text: str) -> None:
         self._sendable()
@@ -1634,6 +1643,8 @@ class Runtime:
                 await self._flush_results()
         for _ in range(waiting):
             q = self._inbox.pop(0)
+            if (words := self._words_with.pop(q.message_id, None)) is not None:
+                self._launcher_words = words
             changed = q.author is Author.USER and q.spoken != await self._was_spoken()
             await self._append(Message(q.message_id, Role.USER, (Text(q.text), *q.attachments),
                                        time.time(), q.author, spoken=q.spoken))
@@ -2772,7 +2783,8 @@ class Runtime:
             if verdict.allow:
                 auto(Decision.ALLOW_ONCE, "review")
                 return None
-            reason = verdict.reason
+            auto(Decision.DENY, "review")
+            return refusal(verdict.reason)
         if not self._frontend.interactive_permissions:
             auto(Decision.DENY, "non-interactive frontend")
             return "Refused: this call needs permission and the frontend cannot ask."
@@ -2810,14 +2822,15 @@ class Runtime:
             await self._update_settings(SettingsUpdate(permission_rules=rules))
 
     async def _review(self, call: ToolCall, spec: ToolSpec) -> Verdict:
-        """The automatic permission check (review.py). Fails closed: any problem asks."""
+        """The automatic permission check (review.py). Fails closed: any problem refuses."""
         if reason := self._check_budget("review"):
             return Verdict(False, f"The spending limit is reached ({reason}), so Kaden "
                                   "could not check this itself.")
         assert self._conversation is not None
         history = await self._memory.history(self._conversation.id, limit=REVIEW_HISTORY)
         info = self._maintenance_info()
-        messages = review_messages(user_requests(history), self._bare(call), spec,
+        messages = review_messages(user_requests(history, self._launcher_words),
+                                   self._bare(call), spec,
                                    self._conversation.folder)
         request = InferenceRequest(info.id, REVIEW_PROMPT, messages, (),
                                    min(REVIEW_OUTPUT_TOKENS,

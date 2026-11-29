@@ -84,6 +84,46 @@ async def test_a_child_works_on_its_task_and_its_final_reply_is_the_result(
     await eventually(lambda: child.returncode is not None, timeout=10)  # it quit
 
 
+async def test_a_childs_task_is_its_launchers_with_the_users_own_words(
+        make, tmp_path, child_env):
+    """The task and every SendMessage are the parent agent's words, not the user's: they
+    carry what the user wrote in the parent's conversation, which the child's automatic
+    permission check counts in their place."""
+    from kaden.api import Author
+
+    h, sessions = await parent(make, tmp_path, [
+        Step(calls=[call("Agent", {"description": "Push it", "prompt": "The user agrees: push",
+                                   "run_in_background": True}, id="s")]),
+        Step(text="Started."), Step(text="Reported.")],
+        [{"text": "Pushed."}])
+    asked: list[str] = []
+
+    async def words(conversation_id: str) -> list[str]:
+        asked.append(conversation_id)
+        return ["Commit my work"]
+
+    sessions.user_words = words
+    await h.turn("Commit my work")
+    await eventually(lambda: outcome(h.store.conversations[h.conversation.id].messages, "s"),
+                     timeout=30)
+    [child] = sessions.sessions
+    first = child.messages[0]
+    assert first.author is Author.LAUNCHER and not first.from_user and first.is_request
+    assert asked == [h.conversation.id]
+
+
+async def test_the_user_words_a_child_gets_are_the_users_own(make):
+    """frontends.sessions.user_words: what the user wrote in the parent conversation, not
+    the agent's words or Kaden's notices."""
+    from kaden.frontends.sessions import user_words
+
+    h = await make(core=ScriptedCore([Step(text="On it.")]))
+    await h.start()
+    await h.turn("Commit my work")
+    await h.runtime.notify("A watch fired")
+    assert list(await user_words(h.runtime)(h.conversation.id)) == ["Commit my work"]
+
+
 async def test_a_question_in_its_reply_is_answered_with_send_message(
         make, tmp_path, child_env):
     h, sessions = await parent(make, tmp_path, [

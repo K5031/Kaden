@@ -13,9 +13,10 @@ Message conventions:
 - USER messages hold Text and OperationResult blocks (OperationResult carries the
   late outcome of a backgrounded call; Cores render it as text for providers), and what
   the user attached: Image, Document and File blocks, after the Text.
-- A USER message says who wrote it (Message.author): the user, or Kaden itself, for
+- A USER message says who wrote it (Message.author): the user, Kaden itself, for
   the model (an activation, a life's wake-up, a due step, a sub-session's report,
-  background outcomes). Its stored text is what was written and nothing else; in a
+  background outcomes), or the instance's launcher (a parent's task, RuntimeAPI.send's
+  for_user), which is a request but not the user's words. Its stored text is what was written and nothing else; in a
   request the runtime starts a message of Kaden's with "[Runtime notice] ", so the
   model can tell them apart. Frontends show Kaden's as a notice, never as something
   the user said, and nothing for a hidden one (Message.hidden).
@@ -309,6 +310,9 @@ class Author(StrEnum):
 
     USER = "user"
     KADEN = "kaden"  # the runtime, or a frontend through RuntimeAPI.notify
+    # The agent or program that launched this instance (a parent's task, its SendMessage),
+    # through RuntimeAPI.send's for_user: a request, but not the user's words.
+    LAUNCHER = "launcher"
 
 
 @dataclass(frozen=True, slots=True)
@@ -326,6 +330,12 @@ class Message:
         """Whether the user wrote this message: the one test that tells their words from
         everything else in a conversation."""
         return self.role is Role.USER and self.author is Author.USER
+
+    @property
+    def is_request(self) -> bool:
+        """Whether this message was sent to the agent to act on: the user's, or its
+        launcher's. Kaden's own notices are not."""
+        return self.role is Role.USER and self.author in (Author.USER, Author.LAUNCHER)
 
 
 @dataclass(frozen=True, slots=True)
@@ -1544,8 +1554,8 @@ class PermissionPolicy(StrEnum):
     AUTO: confined calls run; every other call is reviewed by one request to the
     maintenance model, which sees the text of the user's messages and the call (never tool
     results). A clear allow runs it; anything else, a failed review or an exhausted budget
-    included, prompts with the reviewer's reason (a PERMISSION prompt's details). Reviews are
-    charged to the budget and cancelled by Stop.
+    included, refuses it at once with the reviewer's reason in the result: no PERMISSION
+    prompt opens under AUTO. Reviews are charged to the budget and cancelled by Stop.
     Conversation grants apply under ASK and looser. Built-in tools are never gated. With a
     non-interactive frontend, the calls that would have prompted are refused instead;
     automatic allows still apply.
@@ -1879,7 +1889,7 @@ class MessageQueued:
     text: str
     attachments: Sequence[Attachment] = ()  # what the user attached to it
     spoken: bool = False  # its reply is read aloud (RuntimeAPI.send)
-    author: Author = Author.USER  # KADEN: a notice (RuntimeAPI.notify)
+    author: Author = Author.USER  # KADEN: a notice (RuntimeAPI.notify); LAUNCHER: for_user
 
 
 @dataclass(frozen=True, slots=True)
@@ -2242,10 +2252,17 @@ class RuntimeAPI(Protocol):
         module changes. The event stream ends, so the frontend's run() returns."""
 
     async def send(self, text: str, files: Sequence[str] = (), *,
-                   spoken: bool = False) -> None:
+                   spoken: bool = False, for_user: Sequence[str] | None = None) -> None:
         """Submit a user message and authorize a cycle. While a cycle runs or the agent
         is stopping, the message is queued (MessageQueued) and delivered at the next
         turn boundary, or at the start of the cycle that follows this one.
+
+        `for_user`, given, makes it the message of the agent that launched this instance
+        (Author.LAUNCHER): a parent's task or follow-up, which is not the user's words.
+        It lists what the user wrote in the launcher's conversation, newest last; from
+        its delivery until the next such message, the automatic permission review counts
+        those, with what the user writes in this conversation itself. Kept for the
+        process only.
 
         `files` are paths of files the user attached. A Tools module reads each into a
         block of the message (Tools.attach): with the built-in one, an image (PNG, JPEG,

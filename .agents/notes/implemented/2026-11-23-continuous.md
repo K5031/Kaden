@@ -57,8 +57,9 @@ are in its settings (the gear). While its process starts, the view says so.
 - **The first piece of its work to finish wakes it,** not the whole batch: a watcher is
   any tool that waits in the background, and one that finishes while other work runs
   still wakes it. Its plan stays open between turns: it is not sent back to close it.
-- **A question it puts to the user does not hold it.** A permission, question or plan
-  prompt left unanswered for 3 minutes closes by itself, refused or unanswered, with a
+- **A question it puts to the user does not hold it.** Under the automatic level no
+  permission prompt opens ([Auto refuses instead of asking](2026-11-29-auto-refuses-instead-of-asking.md)).
+  A permission, question or plan prompt left unanswered for 3 minutes closes by itself, refused or unanswered, with a
   note that the user may be away; the user may be talking to it on Bilibili, where no
   card can be answered.
 - **Who it is** is the user's: a name and, if they like, who they are; left empty, it is

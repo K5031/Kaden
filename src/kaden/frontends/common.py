@@ -44,7 +44,7 @@ from kaden.api import (
 )
 
 PERMISSION_LABELS = {
-    PermissionPolicy.AUTO: "Decide automatically, ask me only when unsure",
+    PermissionPolicy.AUTO: "Decide automatically, ask me in chat when unsure",
     PermissionPolicy.ALLOW_WORKSPACE: "Work freely in the work folder, ask before anything else",
     PermissionPolicy.ALLOW_READ_ONLY: "Read freely, ask before changes",
     PermissionPolicy.ASK: "Ask me before every action",

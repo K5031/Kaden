@@ -703,7 +703,7 @@ class ConversationModel:
             if any(isinstance(b, (Image, File, Document)) or (isinstance(b, TextBlock) and b.text)
                    for b in message.blocks):
                 self._drop_plan()  # a new turn
-                if message.from_user:
+                if message.is_request:
                     self._set_card(None)  # answered: results and notices leave it up
             return
         for block in message.blocks:

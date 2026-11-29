@@ -26,7 +26,7 @@ from PySide6 import QtWidgets  # noqa: F401
 from kaden.frontends.desktop import single
 from kaden.frontends.desktop.loop import run_on_qt
 from kaden.frontends.life import Life
-from kaden.frontends.sessions import SubSessions
+from kaden.frontends.sessions import SubSessions, user_words
 from kaden.runtime import backup
 
 
@@ -91,6 +91,7 @@ class DesktopFrontend(Frontend):
         if self.sessions is not None:
             self.sessions.list_models = runtime.list_models  # the models a subagent may use
             self.sessions.current_model = lambda: runtime.snapshot().model
+            self.sessions.user_words = user_words(runtime)
         controller = Controller(runtime, ConversationModel())
         window = MainWindow(runtime, controller, self.zoom_file, self.sessions,
                             life=self.life,
