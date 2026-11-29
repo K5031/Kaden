@@ -836,3 +836,57 @@ async def test_the_file_tools_say_how_to_use_them_well(tools):
     assert "Edit" in specs["Write"]
     assert "several files" in specs["Read"]
     assert "instead of" in specs["Glob"] and "instead of" in specs["Grep"]
+
+
+async def test_what_a_conversation_read_is_remembered_after_a_restart(workspace, tmp_path):
+    """The rule is "read in this conversation": a conversation outlives the process
+    (Continuous, a reopened chat), so what it read is kept in the data folder. A file
+    changed since is still refused, which is the rule's point."""
+    record = tmp_path / "data" / "files-read.json"
+    before = ShellFilesTools(workspace, read_record=record)
+    assert not (await run(before, tmp_path, "Read", file_path="hello.txt")).is_error
+    await before.aclose()
+    after = ShellFilesTools(workspace, read_record=record)  # Kaden started again
+    edited = await run(after, tmp_path, "Edit", file_path="hello.txt", old_string="world",
+                       new_string="there")
+    assert not edited.is_error, edited.content
+    (workspace / "pkg" / "mod.py").write_text("x = 1\n")
+    await run(after, tmp_path, "Read", file_path="pkg/mod.py")
+    again = ShellFilesTools(workspace, read_record=record)
+    (workspace / "pkg" / "mod.py").write_text("x = 2\n")  # changed by someone else since
+    refused = await run(again, tmp_path, "Edit", file_path="pkg/mod.py", old_string="2",
+                        new_string="3")
+    assert refused.is_error and "changed since you read it" in refused.content
+    other = await again.execute(ToolCall("c", "Edit", {
+        "file_path": "hello.txt", "old_string": "there", "new_string": "you"}),
+        RecordingContext("c", conversation_id="another"))
+    assert other.is_error and "you have not read it" in other.content  # its own reads only
+
+
+async def test_the_read_record_keeps_the_newest_files(workspace, tmp_path, monkeypatch):
+    from kaden.tools import shell_files
+
+    monkeypatch.setattr(shell_files, "READ_RECORD_MAX", 3)
+    record = tmp_path / "files-read.json"
+    tools = ShellFilesTools(workspace, read_record=record)
+    for n in range(5):
+        (workspace / f"f{n}.txt").write_text(str(n))
+        await run(tools, tmp_path, "Read", file_path=f"f{n}.txt")
+    kept = json.loads(record.read_text())["read"]
+    assert [Path(entry[1]).name for entry in kept] == ["f2.txt", "f3.txt", "f4.txt"]
+
+
+@pytest.mark.parametrize("kept", ["{not json", '{"version": 99, "read": []}',
+                                  '{"version": 1, "read": [["c", "x"]]}'])
+async def test_a_record_that_cannot_be_read_is_started_again(workspace, tmp_path, kept,
+                                                             caplog):
+    """It only spares the agent a read: one that cannot be used asks for the read again."""
+    record = tmp_path / "files-read.json"
+    record.write_text(kept)
+    tools = ShellFilesTools(workspace, read_record=record)
+    refused = await run(tools, tmp_path, "Edit", file_path="hello.txt", old_string="world",
+                        new_string="there")
+    assert refused.is_error and "you have not read it" in refused.content
+    assert "record of files read" in caplog.text
+    await run(tools, tmp_path, "Read", file_path="hello.txt")
+    assert json.loads(record.read_text())["version"] == 1  # written again, whole

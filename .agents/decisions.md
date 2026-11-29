@@ -48,6 +48,7 @@ exact/estimate, clamped to [0.25, 4].
 | `instance.lock` | `fcntl.flock` lock, taken by `run_instance` before any module is built and handed to `Runtime`, which cannot be built without it; contents: holder pid. |
 | `usage.json` | `{"schema_version": 1, input_tokens, output_tokens, cached_tokens, cost_usd, tool_calls, elapsed_s}`; written with temp file + `os.replace` in a thread, one write at a time with the latest totals, after the first start (awaited), each charge, each tool-call reservation and whenever activity drops to zero, and at shutdown (awaited). |
 | `events.jsonl` | one JSON object per line, written off the event loop by a `logging.handlers.QueueListener` thread. |
+| `files-read.json` | The file tools' record of what each conversation read or wrote, so "read it first" holds across restarts: `{"version": 1, "read": [[conversation id, absolute path, size, mtime_ns, inode], ...]}`, the 2000 most recent in any conversation (`READ_RECORD_MAX`), oldest first; the cap holds in memory too, so a file pushed out must be read again even in the same run. Read once, at the first file call; written whole (temp file + `os.replace`) after each read or write, in the call's thread under a lock. Not a store in the archive's sense, which a version mismatch refuses: a cache of what the agent read, whose loss costs only a read again. So one that cannot be read, or of another version, is logged and started again. A deleted conversation's entries stay until pushed out: paths and versions, no content. |
 
 Event log records:
 

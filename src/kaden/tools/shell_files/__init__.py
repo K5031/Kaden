@@ -23,6 +23,7 @@ import codecs
 import contextlib
 import io
 import json
+import logging
 import math
 import os
 import re
@@ -71,7 +72,12 @@ from kaden.tools.shell_files import (
     web,
 )
 
+logger = logging.getLogger(__name__)
 SHELL_STALL_TIMEOUT = 600.0  # seconds without output before the runtime may stall-kill
+# What each conversation read, kept in the data folder: a conversation outlives the process.
+READ_RECORD = "files-read.json"
+READ_RECORD_VERSION = 1
+READ_RECORD_MAX = 2000  # files, the most recently read or written, in any conversation
 HEARTBEAT_INTERVAL = 0.5  # min seconds between silent heartbeats from file walks
 TERMINATE_GRACE = 2.0  # SIGTERM -> SIGKILL delay when a command is cancelled
 DRAIN_GRACE = 0.5  # how long to keep reading after the shell exits (background children)
@@ -293,7 +299,8 @@ def factory(options: dict[str, Any], paths: InstancePaths) -> ShellFilesTools:
     options = dict(options)
     account = bili_account.Account(paths.data_dir,
                                    wake=options.pop("bilibili_wake", "follows"))
-    return ShellFilesTools(Path(options.pop("root", Path.cwd())), account=account, **options)
+    return ShellFilesTools(Path(options.pop("root", Path.cwd())), account=account,
+                           read_record=paths.data_dir / READ_RECORD, **options)
 
 
 factory.display_name = "Shell, files and web"  # type: ignore[attr-defined]
@@ -323,8 +330,10 @@ class ShellFilesTools(Tools):
         bilibili_tools: bilibili.Bilibili | None = None,
         screen_tools: screen.Screen | None = None,
         account: bili_account.Account | None = None,
+        read_record: Path | None = None,
     ) -> None:
-        """`account`: the instance's own Bilibili account (its data folder's); none without."""
+        """`account`: the instance's own Bilibili account (its data folder's); none without.
+        `read_record`: where what each conversation read is kept; None keeps it in memory."""
         self._default = Path(root).expanduser().resolve()
         self._found = sandbox.find()  # this system's, if it works here
         # Files the user attached: the sandbox shows each, read-only, where it is.
@@ -336,8 +345,12 @@ class ShellFilesTools(Tools):
         self._screen = screen_tools or screen.Screen(screen.find())
         self._account = account
         # Each conversation's files as it last read or wrote them: (conversation, file)
-        # to what _version says of it.
+        # to what _version says of it, the most recent last; read from `read_record` at
+        # first use and written back to it.
         self._seen: dict[tuple[str, Path], tuple[int, int, int]] = {}
+        self._record = read_record
+        self._record_read = read_record is None
+        self._seen_lock = threading.Lock()  # used from the threads file calls run in
         self._folders: dict[str, Path] = {}  # where each conversation's shell is now
         # The line a command ends with to say where it ended; never part of its output.
         self._where = f"\x1b[kaden-folder-{secrets.token_hex(8)}]"
@@ -857,7 +870,9 @@ class ShellFilesTools(Tools):
             now = _version(path)
         except FileNotFoundError:
             return  # a new file
-        seen = self._seen.get((ctx.conversation_id, path.resolve()))
+        with self._seen_lock:
+            self._read_record()
+            seen = self._seen.get((ctx.conversation_id, path.resolve()))
         if seen is None:
             raise ToolError(f"Read {self._display(path)} first: you have not read it in "
                             "this conversation.")
@@ -868,9 +883,58 @@ class ShellFilesTools(Tools):
     def _saw(self, path: Path, ctx: ToolContext) -> None:
         """The conversation knows the file as it is now. Blocking."""
         try:
-            self._seen[(ctx.conversation_id, path.resolve())] = _version(path)
+            version = _version(path)
         except OSError:
-            pass
+            return
+        key = (ctx.conversation_id, path.resolve())
+        with self._seen_lock:
+            self._read_record()
+            self._seen.pop(key, None)  # the most recent last
+            self._seen[key] = version
+            while len(self._seen) > READ_RECORD_MAX:
+                del self._seen[next(iter(self._seen))]
+            self._write_record()
+
+    def _read_record(self) -> None:
+        """What was read before Kaden started, once; one that cannot be read, or of
+        another version, is started again, as it only spares the agent a read. Blocking,
+        under _seen_lock."""
+        if self._record_read:
+            return
+        self._record_read = True
+        assert self._record is not None
+        try:
+            data = json.loads(self._record.read_text(encoding="utf-8"))
+            if data.get("version") != READ_RECORD_VERSION:
+                raise ValueError(f"version {data.get('version')!r}")
+            for conversation, file, size, changed, inode in data["read"]:
+                self._seen[(str(conversation), Path(file))] = (int(size), int(changed),
+                                                              int(inode))
+        except FileNotFoundError:
+            pass  # nothing read yet
+        except (OSError, ValueError, TypeError, KeyError, AttributeError) as e:
+            logger.warning("the record of files read (%s) is started again: %s",
+                           self._record, e)
+            self._seen.clear()
+
+    def _write_record(self) -> None:
+        """Whole, never seen half written. Blocking, under _seen_lock."""
+        if self._record is None:
+            return
+        data = {"version": READ_RECORD_VERSION,
+                "read": [[c, str(f), *v] for (c, f), v in self._seen.items()]}
+        try:
+            self._record.parent.mkdir(parents=True, exist_ok=True)
+            fd, tmp = tempfile.mkstemp(dir=self._record.parent, prefix=f".{READ_RECORD}.")
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8") as file:
+                    json.dump(data, file)
+                os.replace(tmp, self._record)
+            except BaseException:
+                os.unlink(tmp)
+                raise
+        except OSError:
+            logger.warning("the record of files read could not be saved", exc_info=True)
 
     async def _write_file(self, args: dict[str, Any], ctx: ToolContext) -> str:
         path = self._path(args["file_path"])
