@@ -509,6 +509,9 @@ def _when(t: float) -> str:
 
 
 MEMORY_HINT = "What Kaden remembers across conversations. You can edit it."
+# The Ambient agent's own: its notes are its understanding, changed by telling it.
+ITS_MEMORY_HINT = ("What they keep in mind across their life. You can read a note or delete "
+                   "it; to change one, tell them.")
 
 # Calls not shown as steps: the wrap-up card and the plan's checklist show them instead.
 CARD_TOOLS = frozenset({"wrap_up", "TodoWrite"})

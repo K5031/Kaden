@@ -2004,7 +2004,7 @@ class PanelsChanged:
 class WatchInfo:
     """A standing watch of the open conversation (ToolSpec.watch), for frontends to show."""
 
-    id: str  # w1, w2, ...: what stop_watch and TaskStop take
+    id: str  # w1, w2, ...: what the agent's TaskStop takes
     tool: str  # its tool's name
     about: str | None  # what the call said it watches (Monitor's description)
     kept: bool  # a Tools module keeps it (Tools.standing_watches): not the user's to stop
@@ -2167,8 +2167,8 @@ class RuntimeAPI(Protocol):
     send (without files) answers it in the person's words: their message follows its
     result. set_plan_mode is valid
     in any state with a conversation open (NOT_STARTED raises). cancel_operation is valid in any state while the call is running
-    and raises RuntimeStateError otherwise. stop_watch and suggest are valid in any
-    state with a conversation open.
+    and raises RuntimeStateError otherwise. suggest is valid in any state with a
+    conversation open.
     stop is a no-op in IDLE, STOPPED and FAILED unless operations are outstanding, in
     which case it performs a full Stop.
 
@@ -2318,11 +2318,6 @@ class RuntimeAPI(Protocol):
         conversation, from its last messages: one line, or "" when it has none worth
         offering or the budget is spent. Counted as maintenance; changes nothing in the
         conversation. Raises RuntimeStateError (NOT_STARTED) before start()."""
-
-    async def stop_watch(self, watch_id: str) -> None:
-        """The user ends one of the open conversation's watches (RuntimeSnapshot.watches),
-        and a notice in the conversation tells the agent. KeyError for an id it does not
-        have; ValueError for one a Tools module keeps (WatchInfo.kept)."""
 
     async def rename_conversation(self, conversation_id: ConversationId, title: str) -> None:
         """An empty (or whitespace-only) title clears it, so an automatic title follows."""

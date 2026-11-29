@@ -209,7 +209,7 @@ class LifeSettingsDialog(QDialog):
             "Saved answers", "What you said always or never to in their view. Theirs, apart "
             "from your chats'.", self.answers, below=True))
         # What they keep in mind, as the chats' memory is: their own notes.
-        self.memory = pages["Memory"] = MemoryDialog(self, memory, embedded=True)
+        self.memory = pages["Memory"] = MemoryDialog(self, memory, embedded=True, its_own=True)
         self.pages = pages
         self.nav = QListWidget(objectName="settingsNav")
         self.nav.setFixedWidth(170)

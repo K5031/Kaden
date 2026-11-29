@@ -565,67 +565,6 @@ async def test_a_frontend_sees_the_conversations_watches_and_how_often_they_fire
     assert h.runtime.snapshot().watches == () and h.rec.of(WatchesChanged)[-1].watches == ()
 
 
-async def test_the_user_stops_a_watch_and_the_agent_is_told(make):
-    source, tools = Source(), FakeTools()
-    watching(tools, source)
-    core = ScriptedCore([Step(calls=[call("news", {"description": "bird news"}, id="w")]),
-                         Step(text="Watching."), Step(text="ok")])
-    h: Harness = await make(core=core, tools=tools, **FAST_WATCH)
-    await h.start()
-    await h.turn("tell me when there is bird news")
-    await eventually(lambda: source.calls == 1)
-    asked = len(h.core.requests)
-    await h.runtime.stop_watch("w1")
-    assert h.runtime.snapshot().watches == () and not h.runtime._watch_list()
-    await asyncio.sleep(0.05)
-    assert len(h.core.requests) == asked  # no turn for it: told at the next one
-    await h.turn("thanks")
-    assert seen(h, "The user stopped watch w1 (news: bird news).")
-    await source.items.put("too late")
-    await asyncio.sleep(0.1)
-    assert not seen(h, "too late")
-    try:
-        await h.runtime.stop_watch("w1")
-        raise AssertionError("an unknown watch was stopped")
-    except KeyError:
-        pass
-
-
-async def test_a_watch_a_module_keeps_is_not_the_users_to_stop(make):
-    inbox, tools = Source(), Keeping()
-    watching(tools, inbox, "inbox")
-    life = Duty("You are Mira.", DutyKind.LIFE, min_interval_s=30, max_interval_s=60)
-    h: Harness = await make(core=ScriptedCore([Step(text="")]), tools=tools, **FAST_WATCH)
-    await h.start()
-    await h.runtime.set_duty(life)
-    await eventually(lambda: h.runtime.snapshot().watches)
-    [kept] = h.runtime.snapshot().watches
-    assert kept.kept and kept.about is None
-    try:
-        await h.runtime.stop_watch(kept.id)
-        raise AssertionError("a kept watch was stopped")
-    except ValueError:
-        pass
-    assert h.runtime.snapshot().watches == (kept,)
-
-
-async def test_the_user_stopping_a_watch_reaches_the_agent_after_a_switch(make):
-    """The notice is in the conversation at once, so opening another and coming back
-    loses nothing; a watch without a description is named by its tool."""
-    source, tools = Source(), FakeTools()
-    watching(tools, source)
-    core = ScriptedCore([Step(calls=[call("news", {"topic": "a"}, id="w")]),
-                         Step(text="Watching."), Step(text="ok")])
-    h: Harness = await make(core=core, tools=tools, **FAST_WATCH)
-    first = await h.start()
-    await h.turn("watch topic a")
-    await h.runtime.stop_watch("w1")
-    await h.start()
-    await h.start(first.id)
-    await h.turn("anything new?")
-    assert seen(h, "The user stopped watch w1 (news).")
-
-
 async def test_only_what_a_watch_saw_counts_and_an_ended_watchs_count_goes_with_it(make):
     source, tools = Source(), FakeTools()
     watching(tools, source)

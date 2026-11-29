@@ -37,7 +37,7 @@ from kaden.api import (
     Settings,
     SettingsUpdate,
 )
-from kaden.frontends.common import MEMORY_HINT
+from kaden.frontends.common import ITS_MEMORY_HINT, MEMORY_HINT
 from kaden.frontends.desktop.sidebar import RowDelegate
 from kaden.frontends.desktop.viewmodel import (
     Controller,
@@ -76,12 +76,14 @@ def _right(*widgets: QWidget) -> QHBoxLayout:
 
 class MemoryDialog(QDialog):
     """What Kaden remembers across conversations: the profile and notes, which the user
-    adds, edits and deletes."""
+    adds, edits and deletes. `its_own`: the Ambient agent's, which the user reads and
+    deletes but never rewrites: its notes are its own understanding, changed by telling
+    it."""
 
-    def __init__(self, parent: QWidget, controller: Controller, *, embedded: bool = False
-                 ) -> None:
+    def __init__(self, parent: QWidget, controller: Controller, *, embedded: bool = False,
+                 its_own: bool = False) -> None:
         super().__init__(parent)
-        self.controller = controller
+        self.controller, self.its_own = controller, its_own
         if embedded:  # a page of Settings
             self.setWindowFlags(Qt.WindowType.Widget)
         self.setWindowTitle("Memory")
@@ -90,7 +92,7 @@ class MemoryDialog(QDialog):
         layout.setContentsMargins(*((4, 16, 18, 4) if embedded else (20, 18, 20, 16)))
         layout.addWidget(text_label("Memory", selectable=False,
                                 role="title" if embedded else "heading"))
-        layout.addWidget(text_label(MEMORY_HINT, tone="muted"))
+        layout.addWidget(text_label(ITS_MEMORY_HINT if its_own else MEMORY_HINT, tone="muted"))
         self.entries = QListWidget()
         self.entries.setAccessibleName("Memory notes")
         self.entries.setItemDelegate(RowDelegate(self.entries, wrap=True))
@@ -102,7 +104,8 @@ class MemoryDialog(QDialog):
         layout.addWidget(self.entries, 1)
         self.add_button = primary(QPushButton("Add…"))
         self.add_button.clicked.connect(lambda: NoteDialog(self, None).open())
-        self.edit_button = QPushButton("Edit…")
+        self.add_button.setVisible(not its_own)
+        self.edit_button = QPushButton("Open…" if its_own else "Edit…")
         self.edit_button.clicked.connect(self._edit)
         self.forget_button = QPushButton("Delete…")
         self.forget_button.clicked.connect(self._forget)
@@ -145,7 +148,7 @@ class MemoryDialog(QDialog):
 
     def _edit(self) -> None:
         if (note := self._selected()) is not None:
-            NoteDialog(self, note).open()
+            NoteDialog(self, note, read_only=self.its_own).open()
 
     def _forget(self) -> None:
         if (note := self._selected()) is not None:
@@ -158,25 +161,34 @@ class MemoryDialog(QDialog):
 class NoteDialog(QDialog):
     """Add or edit one memory note; the profile keeps its title."""
 
-    def __init__(self, parent: MemoryDialog, note: MemoryNote | None) -> None:
+    def __init__(self, parent: MemoryDialog, note: MemoryNote | None, *,
+                 read_only: bool = False) -> None:
+        """`read_only`: shown, never saved (the Ambient agent's own note)."""
         super().__init__(parent)
         self.memory, self.note = parent, note
-        self.setWindowTitle("Edit note" if note else "Add a note")
+        self.setWindowTitle("Note" if read_only else "Edit note" if note else "Add a note")
         self.setMinimumSize(560, 420)
         form = QFormLayout(self)
         form.setContentsMargins(20, 18, 20, 16)
         self.title = QLineEdit(note.title if note else "")
         self.title.setPlaceholderText("A project, person or topic")
-        self.title.setReadOnly(note is not None and note.fixed)
+        self.title.setReadOnly(read_only or (note is not None and note.fixed))
         self.description = QLineEdit(note.description if note else "")
         self.description.setPlaceholderText("One line: what the note is about")
+        self.description.setReadOnly(read_only)
         self.text = QPlainTextEdit(note.text if note else "")
+        self.text.setReadOnly(read_only)
         self.error = error_label()
-        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save
-                                   | QDialogButtonBox.StandardButton.Cancel)
-        buttons.accepted.connect(self._save)
-        buttons.rejected.connect(self.reject)
-        self.save_button = primary(buttons.button(QDialogButtonBox.StandardButton.Save))
+        self.save_button: QPushButton | None = None
+        if read_only:
+            buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+            buttons.rejected.connect(self.reject)
+        else:
+            buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save
+                                       | QDialogButtonBox.StandardButton.Cancel)
+            buttons.accepted.connect(self._save)
+            buttons.rejected.connect(self.reject)
+            self.save_button = primary(buttons.button(QDialogButtonBox.StandardButton.Save))
         form.addRow("Title", self.title)
         form.addRow("About", self.description)
         form.addRow("Note", self.text)
@@ -184,10 +196,12 @@ class NoteDialog(QDialog):
         form.addRow(buttons)
 
     def _save(self) -> None:
-        self.save_button.setEnabled(False)
+        assert self.save_button is not None
+        save = self.save_button
+        save.setEnabled(False)
 
         def failed(error: Exception) -> None:
-            self.save_button.setEnabled(True)
+            save.setEnabled(True)
             say(self.error, user_message(error))
 
         self.memory.controller.save_note(

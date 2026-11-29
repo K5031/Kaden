@@ -18,7 +18,6 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QScrollArea,
-    QToolButton,
     QVBoxLayout,
     QWidget,
 )
@@ -104,12 +103,10 @@ class PaneRow(QFrame):
 
     def __init__(self, kind: str | None, title: str, detail: str, *,
                  thumb: QImage | None = None,
-                 tip: str = "", on_open: Callable[[], None] | None = None,
-                 action: QToolButton | None = None) -> None:
-        """`tip`: the whole of it, for when its lines are cut short (a file's path);
-        `action`: a button at its end."""
+                 tip: str = "", on_open: Callable[[], None] | None = None) -> None:
+        """`tip`: the whole of it, for when its lines are cut short (a file's path)."""
         super().__init__(objectName="paneRow")
-        self.title, self.detail, self.action = title, detail, action
+        self.title, self.detail = title, detail
         self._on_open = on_open
         self._pressed = False
         row = QHBoxLayout(self)
@@ -137,8 +134,6 @@ class PaneRow(QFrame):
             words.addWidget(line)
         row.addWidget(picture)
         row.addLayout(words, 1)
-        if action is not None:
-            row.addWidget(action)
         self.setToolTip(tip or detail)
         if on_open is not None:
             self.setCursor(Qt.CursorShape.PointingHandCursor)

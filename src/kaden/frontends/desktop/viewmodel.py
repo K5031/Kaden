@@ -1317,9 +1317,6 @@ class Controller:
     def cancel(self, call_id: str) -> None:
         self.command(self.runtime.cancel_operation(call_id))
 
-    def stop_watch(self, watch_id: str) -> None:
-        self.command(self.runtime.stop_watch(watch_id))
-
     def respond(self, prompt_id: str, reply: Any) -> None:
         """Answer something that waits on the person (RuntimeAPI.respond)."""
         self.command(self.runtime.respond(prompt_id, reply))

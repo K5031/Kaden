@@ -95,8 +95,9 @@ closed it.
   memory, a command, your screen); one that failed says so. **Made**, next to Files,
   opens a panel of what they made: the files in their folder, newest first, by title;
   click one to open it. What they keep in mind, their memory notes, is a page of their
-  settings. **Tools** shows what they watch, with a stop button on each, and what their
-  tools keep, such as the channels their Bilibili account follows.
+  settings, where you can read and delete them. **Tools** shows what they watch and what
+  their tools keep, such as the channels their Bilibili account follows. To change any of
+  it (stop a watch, correct a note), tell them: it is theirs to keep in order.
 - **They talk to you when they want to.** What they say stays in their view. While you
   are in your chats, a dot on the **Ambient** switch says they said something, and a
   notification shows it when the window is not in front; opening their view clears it.

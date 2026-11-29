@@ -165,9 +165,6 @@ class SetupRuntime:
     async def cancel_operation(self, call_id: CallId) -> None:
         self._refuse()
 
-    async def stop_watch(self, watch_id: str) -> None:
-        self._refuse()
-
     async def suggest(self) -> str:
         self._refuse()
 

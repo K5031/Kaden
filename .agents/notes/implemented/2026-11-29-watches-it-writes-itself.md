@@ -120,5 +120,5 @@ itself: scripts in its folder, skills, and watches of its own with `Monitor`.
   its start; after a restart it runs again unasked, as every watch does.
 - The contract grew by `ToolOutput.release`, and a watch is no longer always read-only.
 - Ahri's first is a daily clock: a script that prints at 09:30 and 19:00, in place of
-  the due steps of her plan. The user sees it, and can stop it, in the Tools pane
+  the due steps of her plan. The user sees it in the Tools pane
   ([watches the user sees](2026-11-29-watches-the-user-sees.md)).

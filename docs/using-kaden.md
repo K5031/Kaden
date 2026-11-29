@@ -361,10 +361,9 @@ changes on every load does not wake it.
   `TaskStop`; it is reminded which are running once the start of one has been compacted
   away.
 - Watches start again when Kaden does: the command runs anew.
-- **Tools** in the title bar lists the conversation's watches: what each watches, how
-  often it fired since Kaden started and when last, and a stop button. Stopping one tells
-  the agent at its next turn. A watch that comes with a tool, such as Bilibili's inbox,
-  has no stop button: it ends when you log that tool out.
+- **Tools** in the title bar lists the conversation's watches: what each watches, and how
+  often it fired since Kaden started and when last. To stop one, ask the agent. A watch
+  that comes with a tool, such as Bilibili's inbox, ends when you log that tool out.
 
 ## Quitting
 

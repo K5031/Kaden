@@ -583,7 +583,6 @@ class Runtime:
         self._fired: list[_Firing] = []
         # Since this runtime started: how often each watch fired, and when last.
         self._watch_counts: dict[str, tuple[int, float]] = {}
-        self._said_after_turn: list[str] = []  # notices kept until the turn under way ends
         self._watches_shown: tuple[WatchInfo, ...] = ()  # as WatchesChanged last said
         self._confirms: dict[str, _Firing] = {}
         self._keeping: asyncio.Task[None] | None = None
@@ -799,14 +798,11 @@ class Runtime:
     async def _leave(self) -> None:
         """What belongs to the open conversation stays with it: its proposals are
         withdrawn, its watch tasks end (it keeps the watches, for when it is back), the
-        messages waiting to be saved are saved into it (and its kept notices), and the
-        firings it holds are let go unconfirmed, so their watches see them again."""
+        messages waiting to be saved are saved into it, and the firings it holds are let
+        go unconfirmed, so their watches see them again."""
         await self._withdraw_proposals()
         await self._end_watch_tasks()
         self._known_ops.clear()  # nothing runs: start() refuses while something does
-        if self._conversation is not None:
-            await self._say_kept_notices()
-        self._said_after_turn.clear()
         if self._conversation is not None and (self._inbox or self._backlog):
             try:
                 await self._deliver_inbox()
@@ -964,30 +960,6 @@ class Runtime:
         line = "" if len(line) > SUGGEST_MAX_CHARS else line
         self._log.decision("suggest", offered=bool(line))
         return line
-
-    async def stop_watch(self, watch_id: str) -> None:
-        if self._conversation is None:
-            raise RuntimeStateError("no conversation is open", Refusal.NOT_STARTED)
-        watch = next((w for w in self._watch_list() if w.id == watch_id), None)
-        if watch is None:
-            raise KeyError(f"no watch {watch_id}")
-        if watch.kept:
-            raise ValueError(f"watch {watch_id} is kept by its tools")
-        await self._drop_watch(watch, by="user")
-        # Into the conversation now, out of a life's view: the agent reads it at its next
-        # turn, which this does not start. A turn under way gets it once it ends.
-        self._said_after_turn.append(f"The user stopped watch {watch.id} "
-                                     f"({_watch_label(watch)}).")
-        if not self._cycle_active and not self._stopping:
-            await self._say_kept_notices()
-
-    async def _say_kept_notices(self) -> None:
-        notices, self._said_after_turn = self._said_after_turn, []
-        for text in notices:
-            try:
-                await self._notice(text, hidden=self._duty_running())
-            except _AppendFailed:
-                logger.warning("a notice could not be written: %s", text)
 
     async def cancel_operation(self, call_id: CallId) -> None:
         op = self._ops.get(call_id)
@@ -1838,7 +1810,6 @@ class Runtime:
             self._log.decision("cycle_end", state=self._base)
             if not self._stopping:
                 await self._flush_outside_cycle()
-                await self._say_kept_notices()
             # Wherever the turn ended, a message queued during it starts the next one,
             # unless it could not be sent now either (send): Stop keeps it, and nothing
             # starts while an append fails or the budget is exhausted.

@@ -646,7 +646,7 @@ class MainWindow(QMainWindow):
         beside.setSpacing(0)
         beside.addWidget(self.conversation, 1)
         beside.addWidget(self.made)
-        self.panels_pane = PanelsPane(lambda watch_id: self.controller.stop_watch(watch_id))
+        self.panels_pane = PanelsPane()
         self.panels_pane.hide()
         beside.addWidget(self.panels_pane)
         column.addLayout(beside, 1)

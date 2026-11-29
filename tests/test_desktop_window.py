@@ -30,6 +30,7 @@ from PySide6.QtWidgets import (
     QMenuBar,
     QMessageBox,
     QPushButton,
+    QToolButton,
 )
 
 from kaden.api import (
@@ -3168,6 +3169,37 @@ async def test_in_the_lifes_view_settings_are_its_own(make, qapp):
     await eventually(lambda: window.showing_life and window.controller is not window.home)
 
 
+async def test_the_lifes_memory_is_read_and_deleted_but_never_rewritten(make, qapp):
+    """Its notes are its own understanding: the user may read them and delete one (what it
+    knows about them is theirs to remove), but changes one by telling it, never by editing
+    it behind its back."""
+    from kaden.frontends.desktop.dialogs import NoteDialog
+
+    h: Harness = await make()
+    await h.start()
+    them: Harness = await make()
+    them.store.save("K5", "who K5 is", "Likes otters.", None, None)
+    await them.start()
+    controller = Controller(h.runtime, ConversationModel())
+    window = MainWindow(h.runtime, controller, life=FakeLife(them.runtime))
+    asyncio.create_task(controller.run())
+    window.continuous_switch.click()
+    await eventually(lambda: window.showing_life)
+    window.open_settings()
+    await eventually(lambda: isinstance(window._dialog, LifeSettingsDialog)
+                     and window._dialog.isVisible())
+    window._dialog.show_page("Memory")
+    memory = window._dialog.memory
+    await eventually(lambda: memory.entries.findItems("K5", Qt.MatchFlag.MatchExactly))
+    assert memory.add_button.isHidden() and memory.edit_button.text() == "Open…"
+    memory.entries.setCurrentItem(memory.entries.findItems("K5", Qt.MatchFlag.MatchExactly)[0])
+    assert memory.forget_button.isEnabled()
+    memory.edit_button.click()
+    [note] = memory.findChildren(NoteDialog)
+    assert note.text.isReadOnly() and note.title.isReadOnly() and note.save_button is None
+    window.close()
+
+
 async def test_the_lifes_daily_amount_is_set_in_its_settings(make, qapp):
     """At once, without a restart; empty for no limit."""
     h: Harness = await make()
@@ -4055,7 +4087,7 @@ async def test_made_while_it_wakes_waits_for_it(make, qapp, tmp_path):
     window.close()
 
 
-async def test_the_tools_pane_lists_its_watches_and_stops_one(make, qapp):
+async def test_the_tools_pane_lists_its_watches(make, qapp):
     """(.agents/notes/implemented/2026-11-29-watches-the-user-sees.md)"""
     from kaden.api import ToolOutput, ToolSpec
 
@@ -4083,9 +4115,8 @@ async def test_the_tools_pane_lists_its_watches_and_stops_one(make, qapp):
     await news.put("Lyrebirds copy chainsaws")
     await eventually(lambda: pane.watch_rows()
                      and pane.watch_rows()[0].detail.startswith("Fired once, last at "))
-    pane.watch_rows()[0].action.click()  # its stop button
-    await eventually(lambda: not window.tools_button.isVisibleTo(window))
-    assert h.runtime.snapshot().watches == ()
+    # Read-only: the agent's to change, as its other tools are.
+    assert not pane.findChildren(QToolButton, "watchStop")
     window.close()
 
 

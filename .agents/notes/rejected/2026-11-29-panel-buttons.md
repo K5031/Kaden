@@ -21,9 +21,9 @@ The user declined it. A module's tools are the agent's side of the world: a pres
 changes what the agent relies on (a channel it follows, a login its watches use) without
 its knowing, so it goes on believing what is no longer true until something fails. Asking
 the agent ("unfollow X") keeps what it knows true, for the cost of one turn, and the
-actions in question are rare. Stopping a watch, which the user can do from the Tools pane,
-tells the agent for the same reason ([watches the user
-sees](../implemented/2026-11-29-watches-the-user-sees.md)).
+actions in question are rare. The watches listed in the Tools pane are read-only for the
+same reason ([the agent owns its working
+state](../implemented/2026-11-29-the-agent-owns-its-working-state.md)).
 
 It also cost more than it gave: every press needs the permission system's answer, since
 RuntimeAPI is driven by programs too (headless, the wire, a parent Kaden), so a press is

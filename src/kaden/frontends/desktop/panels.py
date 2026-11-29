@@ -6,7 +6,7 @@ and .agents/notes/implemented/2026-11-29-watches-the-user-sees.md."""
 from __future__ import annotations
 
 import datetime
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from PySide6.QtCore import Qt
@@ -111,10 +111,9 @@ def watch_detail(watch: WatchInfo, now: float | None = None) -> str:
 
 class PanelsPane(QFrame):
     """The watches of the conversation a view shows, then the panels of its runtime, a
-    section each; a section's folding is kept by its id while the app runs. A watch the
-    user may stop has a stop button, which calls `on_stop` with its id."""
+    section each, read-only; a section's folding is kept by its id while the app runs."""
 
-    def __init__(self, on_stop: Callable[[str], None]) -> None:
+    def __init__(self) -> None:
         super().__init__(objectName="sidePane")  # styled as Continuous's Made pane
         self.setFixedWidth(PANE_WIDTH)
         outer = QVBoxLayout(self)
@@ -128,7 +127,6 @@ class PanelsPane(QFrame):
         self._column.setSpacing(4)
         scroll.setWidget(content)
         outer.addWidget(scroll)
-        self._on_stop = on_stop
         self._folded: set[str] = set()
         self._shown: tuple[Any, ...] | None = None
 
@@ -159,15 +157,8 @@ class PanelsPane(QFrame):
         self._column.addStretch(1)
 
     def _watch_row(self, watch: WatchInfo, text: str) -> PaneRow:
-        stop = None
-        if not watch.kept:
-            stop = QToolButton(objectName="watchStop")
-            stop.setIcon(theme.icon("stop", theme.current().muted, 14))
-            stop.setToolTip("Stop watching")
-            stop.setAccessibleName(f"Stop watching: {text}")
-            stop.setCursor(Qt.CursorShape.PointingHandCursor)
-            stop.clicked.connect(lambda: (stop.setEnabled(False), self._on_stop(watch.id)))
-        return PaneRow(None, text, watch_detail(watch), tip=text, action=stop)
+        """Read-only, as the agent's other tools: it changes them, the user asks it."""
+        return PaneRow(None, text, watch_detail(watch), tip=text)
 
     def watch_rows(self) -> list[PaneRow]:
         return [row for s in self.findChildren(PanelSection) if s.panel.id == WATCHES
