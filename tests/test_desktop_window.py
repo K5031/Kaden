@@ -3708,11 +3708,10 @@ async def test_a_work_chats_steps_are_not_on_a_timeline(make, qapp):
     assert not [m for m in window.conversation.findChildren(RailMark) if m.isVisibleTo(window)]
 
 
-async def test_a_lifes_folded_steps_show_one_time_not_one_per_step(make, qapp):
-    """Opened, a group's steps are its own: the group's row has the time and the mark,
-    its steps none of their own under it."""
+async def test_an_opened_groups_steps_have_no_time_of_their_own(make, qapp):
+    """On Ambient's timeline the group's row has the time and the mark, its steps none of
+    their own under it."""
     from kaden.frontends.desktop.messages import RailMark
-
 
     h: Harness = await make()
     await h.start()
@@ -3727,11 +3726,14 @@ async def test_a_lifes_folded_steps_show_one_time_not_one_per_step(make, qapp):
     window.continuous_switch.click()
     await eventually(lambda: window.showing_life)
     await them.runtime.activate()
-    group = await eventually(lambda: next(iter(window.conversation.findChildren(StepGroup)),
-                                          None))
-    await eventually(lambda: len(group.members()) == 2)
+    # The group its committed steps are in, not the one drawn while they streamed.
+    await eventually(lambda: them.runtime.snapshot().state == AgentState.IDLE
+                     and window.controller.caught_up(them.runtime.snapshot().seq)
+                     and not window.conversation._arrange_pending
+                     and len(groups(window)) == 1 and len(groups(window)[0].members()) == 2)
+    (group,) = groups(window)
     group.toggle.click()
-    assert group.when.isVisibleTo(window)
+    assert group.when.isVisibleTo(window) and group.mark.isVisibleTo(window)
     assert not [m for m in group.body.findChildren(RailMark) if m.isVisibleTo(window)]
     window.close()
 

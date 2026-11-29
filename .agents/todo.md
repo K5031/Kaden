@@ -22,7 +22,7 @@ Nothing open.
   (Live2D-style: breathing, blinking, physics, lip sync with the voice, eyes on the
   cursor); later, live generated video from a reference image (head and shoulders, heavy
   on the GPU, drifts over long sessions; models to check when taken up).
-- **A more proactive Continuous** (2026-11-28): Ahri messaging the user on its own and
+- **A more proactive Ambient** (2026-11-28): Ahri messaging the user on its own and
   doing things on its own more often, rather than mostly waiting. Mind what was declined
   under "Following more kinds of things" (quotas on its messages, forced topic switches,
   drives and injected memories), and look first at why it stays quiet today (its prompt,
@@ -32,7 +32,7 @@ Nothing open.
   routine of two messages a day itself (its memory note "reach out to K5", "about once or
   twice a day") and gives each wake about ten seconds; whether and how to change that
   without overriding its judgment is a question of philosophy, left for later.
-- **Following more kinds of things, the rest** (2026-11-24), for Continuous. Built-in
+- **Following more kinds of things, the rest** (2026-11-24), for Ambient. Built-in
   watches on web pages, feeds and repositories were declined as too noisy; it writes its
   own ([watches it writes itself](notes/implemented/2026-11-29-watches-it-writes-itself.md)).
   Spectator covers the screen. Plain facts
