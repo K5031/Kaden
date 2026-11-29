@@ -66,7 +66,7 @@ PROMPT = ("You have this computer's tools: its shell, files, the web. Your folde
           "yours to decide.\n"
           + TOOL_FACTS)
 # Its shortest wait between turns, and the furthest ahead a time it chooses to wake at may
-# be (Rest, a due time in its plan). Nothing else of Kaden's wakes it.
+# be (a due time in its plan). Nothing else of Kaden's wakes it.
 PACE_S = (60.0, 86_400.0)
 DAILY_USD = 1.0  # what its own time may cost a day, unless the user says otherwise
 # Its settings that the app keeps when it writes the rest from the chats'.

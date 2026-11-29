@@ -19,8 +19,8 @@ teams, workflows) are out of scope, `Monitor` comes as a standing watch
 ([watches it writes itself](2026-11-29-watches-it-writes-itself.md)), `EnterPlanMode` and `ExitPlanMode` come with
 [plan mode](2026-11-22-plan-mode.md), and `Agent`'s `isolation` with
 [subagents in worktrees](2026-11-22-subagents-in-worktrees.md); so are the Claude app's own tools, which `propose` and
-`wrap_up` already mirror, and a life's `Rest`, the Memory tools and `screenshot`, which
-have no counterpart.
+`wrap_up` already mirror, and the Memory tools and `screenshot`, which have no
+counterpart.
 
 Where Kaden has a feature a Claude Code tool lacks, the tool keeps it as an extra
 optional parameter: a plan step's due time and note, a subagent's budget.

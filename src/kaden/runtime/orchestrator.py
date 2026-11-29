@@ -631,13 +631,9 @@ class Runtime:
         self._duty_timer: asyncio.Task[None] | None = None
         self._duty_wake_at: float | None = None
         self._duty_cause: str | None = None  # why the next cycle was requested by itself
-        self._rest_until: float | None = None  # a life rests until then (Rest), this turn
         # A life Kaden started again: when it last answered, until its next turn. A step
         # due after then fell due while Kaden was closed, and has not woken it.
         self._closed_since: float | None = None
-        # When the last cycle of the open conversation ended: a life rested since. None:
-        # not since it was opened.
-        self._turn_ended: float | None = None
         # Without a life: steps due up to this time have reminded, or fell due while the
         # conversation was closed and wait for the user.
         self._reminded = 0.0
@@ -789,7 +785,6 @@ class Runtime:
         self._agent_config = AgentConfig(self._config.budget, self._permissions)
         # A resumed conversation has no pending wake-up: it waits for the user.
         self._wake_set, self._immediate_wake, self._unseen = None, False, False
-        self._rest_until = self._turn_ended = None
         self._cancel_duty()
         self._closed_since = await self._repair() if resumed else None
         self._log.decision("start", conversation=conversation.id, resumed=resumed,
@@ -1508,7 +1503,7 @@ class Runtime:
     async def _send_back(self) -> bool:
         """The agent ended its turn with steps of its plan open: send it back, once a
         cycle, to do them or close them (duties.finish). Not with a life, whose plan stays
-        open between check-ins, nor while background work may still finish them."""
+        open between turns, nor while background work may still finish them."""
         conversation = self._conversation
         if (self._sent_back or conversation is None or conversation.duty is not None
                 or self._ops or not duties.unfinished(conversation.plan)):
@@ -1547,8 +1542,6 @@ class Runtime:
         conversation = self._conversation
         if conversation is not None:
             specs["TodoWrite"] = DUTY_TOOLS["TodoWrite"]
-            if conversation.duty is not None:
-                specs["Rest"] = DUTY_TOOLS["Rest"]
         await self._load_skills()
         if self._skills:
             specs[SKILL_TOOL.name] = SKILL_TOOL
@@ -1842,7 +1835,6 @@ class Runtime:
         finally:
             self._cycle_active = False
             self._phase = AgentState.THINKING
-            self._turn_ended = time.time()
             self._log.decision("cycle_end", state=self._base)
             if not self._stopping:
                 await self._flush_outside_cycle()
@@ -1865,7 +1857,6 @@ class Runtime:
     async def _cycle_body(self) -> None:
         self._set_phase(AgentState.THINKING)
         self._sent_back = False
-        self._rest_until = None  # whatever woke it ends the rest
         self._closed_since = None  # this turn has the plan in view
         await self._append()  # drain any backlog first
         await self._flush_results()
@@ -1875,8 +1866,7 @@ class Runtime:
         if self._duty_cause is not None:
             cause, self._duty_cause = self._duty_cause, None
             duty = self._conversation.duty if self._conversation is not None else None
-            notice = duties.notice(cause, duty, rested_s=None if self._turn_ended is None
-                                   else time.time() - self._turn_ended)
+            notice = duties.notice(cause, duty)
             if duty is None and cause == duties.DUE and self._conversation is not None:
                 self._reminded = time.time()
                 notice = duties.reminder(self._conversation.plan, self._reminded)
@@ -1995,7 +1985,7 @@ class Runtime:
             self._log.decision("duty_held", reason="the day's amount is spent")
             self._wake_in(max(0.0, next_day() - time.time()), duties.NEW_DAY)
             return
-        wake = duties.next_wake(duty, self._conversation.plan, rest_until=self._rest_until,
+        wake = duties.next_wake(duty, self._conversation.plan,
                                 closed_since=self._closed_since)
         if wake is None:  # it chose no time: asleep until something wakes it
             self._log.decision("duty_asleep")
@@ -3324,26 +3314,6 @@ class Runtime:
                 self._plan_call = call.id
                 self._log.decision("plan", items=len(plan), by="model")
                 return ToolStatus.OK, duties.saved(plan, self._conversation.duty, now)
-            case "Rest":
-                duty = self._conversation.duty
-                if duty is None:
-                    return ToolStatus.ERROR, "Rest is only for Ambient: end your turn instead."
-                now = time.time()
-                try:
-                    self._rest_until = duties.rest_until(args, duty, now)
-                except ValueError as e:
-                    return ToolStatus.ERROR, str(e)
-                if self._rest_until is None:
-                    self._log.decision("rest", in_s=None)
-                    return ToolStatus.OK, (
-                        "Resting until something wakes you: the user writing, something you "
-                        "watch happening, your background work finishing, or a step of your "
-                        "plan falling due. End your turn.")
-                self._log.decision("rest", in_s=round(self._rest_until - now, 3))
-                return ToolStatus.OK, (
-                    f"Resting until {duties.local(self._rest_until)}. The user writing, "
-                    "something you watch happening or your background work finishing wakes "
-                    "you sooner. End your turn.")
             case "AskUserQuestion":
                 return ToolStatus.OK, await self._ask(call)
             case "EnterPlanMode":

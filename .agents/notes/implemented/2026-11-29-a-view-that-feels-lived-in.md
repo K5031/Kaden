@@ -41,7 +41,7 @@ of its own.
 - **An image as the backdrop.** Richer, but an asset to make and ship, and one image
   suits one theme; the gradient follows every theme. A theme may add the user's own
   picture instead ([a picture behind Continuous](2026-11-29-a-picture-behind-continuous.md)).
-- **Rest's end in the status line** ("Resting until 14:30"). Accurate, but a schedule on
+- **When it chose to wake in the status line** ("Resting until 14:30"). Accurate, but a schedule on
   show is what the user asked to remove.
 
 ## Consequences

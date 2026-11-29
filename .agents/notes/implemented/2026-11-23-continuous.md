@@ -44,16 +44,16 @@ are in its settings (the gear). While its process starts, the view says so.
 
 - **A life (`api.Duty`, of the one kind `DutyKind.LIFE`)** on its one conversation, set
   with `set_duty` on every start: who it is, its pace and its model as the app has them
-  now. A life has `Rest`, and is woken again when it is resumed. It is the one way a
+  now. A life is woken again when it is resumed. It is the one way a
   conversation goes on by itself ([no duty mode](2026-11-28-no-duty-mode.md)).
 - **Asleep until something wakes it.** After a turn it rests until the user writes,
   something it watches happens, its own background work finishes, or a time it chose
-  comes: `Rest` until a time or for some minutes, or a step of its plan with a due time,
-  at most a day ahead. Kaden does not wake it because time passed. A step that fell due
+  comes: a step of its plan with a due time, or a watch of its own, at most a day ahead
+  ([one way to wake at a time](2026-11-29-one-way-to-wake-at-a-time.md)). Kaden does not
+  wake it because time passed. A step that fell due
   while Kaden was closed wakes it once at start ([wakes Kaden was closed
   for](2026-11-29-wakes-kaden-was-closed-for.md)). Its prompt states what
-  wakes it as a fact. Woken at a time it chose, it is told how long it rested and the time
-  ("1 minute passed; it is 22:15.").
+  wakes it as a fact; each message it gets says when it was sent.
 - **The first piece of its work to finish wakes it,** not the whole batch: a watcher is
   any tool that waits in the background, and one that finishes while other work runs
   still wakes it. Its plan stays open between turns: it is not sent back to close it.
@@ -94,10 +94,11 @@ and facts (the user can see its folder), never routines, quotas, schedules or mo
 - **Asleep, waking only at a time it sets itself, before it was woken by the world.**
   Tried with a day as the net: the model ended every turn without setting one, and
   slept a day. Since then the user's Bilibili messages, followed channels and finished
-  work wake it, and `Rest` makes choosing a time plain.
-- **Resting only through a plan step's due time.** It kept saying it rested and was then
-  woken every minute to say so again, a full turn each time: a step with a due time is
-  not how it thinks of resting.
+  work wake it, and a due step or a watch of its own makes choosing a time plain.
+- **A `Rest` tool beside a plan step's due time.** Added while it was woken every minute
+  and kept saying it rested; once nothing woke it but the world and its own times, it
+  hardly used `Rest`, which alone did not survive a restart, and it was removed ([one way
+  to wake at a time](2026-11-29-one-way-to-wake-at-a-time.md)).
 - **A fixed beat** (woken every 15 minutes). A rhythm set for it, and the user does not
   want its behaviour decided in advance.
 - **Routines, quotas, a share score and moods,** as Bilibili's "raising a fish" projects

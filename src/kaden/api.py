@@ -576,8 +576,8 @@ class Duty:
     """A life (Continuous): a conversation with one goes on by itself. Only a person sets
     one (RuntimeAPI.set_duty). While the agent is idle it wakes on the first operation to
     finish (not the whole batch), on a message, and at a time it chose (a due open plan
-    item, or Rest, held to max_interval_s ahead), at the earliest min_interval_s after the
-    cycle ends; with no time chosen, time does not wake it."""
+    item, held to max_interval_s ahead), at the earliest min_interval_s after the cycle
+    ends; with no time chosen, time does not wake it."""
 
     instruction: str
     kind: DutyKind = DutyKind.LIFE
@@ -1096,8 +1096,8 @@ _PLAN_ITEM = {
     "required": ["content", "status", "activeForm"],
 }
 
-# Runtime built-ins offered with an open conversation (TodoWrite), and while it has a life
-# (Rest). Like BUILTIN_TOOLS, never gated and not counted.
+# Runtime built-ins offered with an open conversation (TodoWrite). Like BUILTIN_TOOLS, never
+# gated and not counted.
 DUTY_TOOLS: Mapping[str, ToolSpec] = {
     "TodoWrite": ToolSpec(
         "TodoWrite",
@@ -1114,20 +1114,6 @@ DUTY_TOOLS: Mapping[str, ToolSpec] = {
         {"type": "object",
          "properties": {"todos": {"type": "array", "items": _PLAN_ITEM}},
          "required": ["todos"]},
-    ),
-    "Rest": ToolSpec(
-        "Rest",
-        "Rest: time does not wake you until then, at most your longest wait ahead. Give "
-        "until or minutes; with neither, you rest until something wakes you. The user "
-        "writing, something you watch happening or your background work finishing still "
-        "wakes you at once. Then end your turn.",
-        {"type": "object", "properties": {
-            "until": {"type": "string", "description":
-                      "ISO 8601 (e.g. 2026-11-12T09:00), local time unless an offset is "
-                      "given."},
-            "minutes": {"type": "number", "minimum": 0,
-                        "description": "Instead of until: minutes from now."}}},
-        read_only=True,
     ),
 }
 

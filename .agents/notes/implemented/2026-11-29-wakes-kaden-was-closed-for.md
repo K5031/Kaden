@@ -38,7 +38,8 @@ the computer is often off or Kaden is still closed then.
 - Any turn ends `_closed_since`: one the user starts has the plan in view too.
 - It wakes once, however many steps it missed. The plan in its prompt shows which steps
   are open and when they were due.
-- Rest ends with Kaden, as before. The user wiki says so.
+- Every time a life chooses to wake at is a plan step or a watch, so all of them
+  survive a restart ([one way to wake at a time](2026-11-29-one-way-to-wake-at-a-time.md)).
 
 ## Alternatives considered
 
@@ -46,9 +47,9 @@ the computer is often off or Kaden is still closed then.
   09:30"). The life would still sleep until its next time, often the evening.
 - **Wake at start whenever an open step is past due.** Simpler, but a step the life left
   open after waking for it would wake it at every start.
-- **Keep Rest across restarts.** It needs a new field in the stored conversation, which
-  means a new schema version, for a tool the life hardly uses: it rests through plan
-  steps, and used Rest four times in a week.
+- **Keep Rest across restarts.** It needed a new field in the stored conversation, which
+  means a new schema version, for a tool the life hardly used; `Rest` was removed instead
+  ([one way to wake at a time](2026-11-29-one-way-to-wake-at-a-time.md)).
 
 ## Consequences
 

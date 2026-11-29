@@ -64,9 +64,10 @@ closed it.
   they rest until something wakes them: you writing to them, something they watch
   happening (a channel they follow posting, a Bilibili message, a watch of their own),
   their own background
-  work finishing, or a time they chose themselves (up to a day ahead). Kaden never wakes
-  them just because time passed. A time in their plan that came while Kaden was closed
-  wakes them once when Kaden starts again; a rest they chose ends when Kaden closes.
+  work finishing, or a time they chose themselves (a step in their plan with a due time,
+  up to a day ahead, or a watch of their own). Kaden never wakes them just because time
+  passed. A time in their plan that came while Kaden was closed wakes them once when
+  Kaden starts again.
 - **They make their own tools:** scripts in their folder, skills (in their folder's
   `.claude/skills/`, see [Skills](#skills)), and watches of their own (see [Watches of
   its own](using-kaden.md#watches-of-its-own)): a command they write that wakes them only

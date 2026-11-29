@@ -104,7 +104,7 @@ async def test_turning_a_life_on_starts_it_and_shows_it(make):
     [request] = h.core.requests
     assert "Keep the inbox answered" in request.system
     names = {t.name for t in request.tools}
-    assert {"TodoWrite", "Rest"} <= names
+    assert "TodoWrite" in names and "Rest" not in names  # a due step is how it chooses a time
     assert names.isdisjoint({"finish_goal", "ask_for_help"})  # no duty mode
     assert notices(request)[0].endswith("[Runtime notice] Ambient started: Keep the inbox answered")
     [updated] = [e for e in h.rec.of(ConversationUpdated) if e.info.duty is not None]
@@ -478,7 +478,7 @@ async def test_a_life_is_framed_as_its_own_not_as_work(make):
     assert "## Your duty" not in request.system
     # How it comes back is a fact it is told: what wakes it, and the times it chooses.
     assert "you rest until something wakes you" in request.system
-    assert "Rest" in request.system
+    assert "due time" in request.system and "Rest" not in request.system
     # The user is part of it, and may be reached; no claim that nothing waits on it.
     assert "You may write to the user whenever you like" in request.system
     # Facts only: no role, and no "life" it is told it has.
@@ -680,73 +680,7 @@ def test_a_due_time_too_far_ahead_is_refused(due):
                  "due_in_minutes": 60 * 24 * 365}], time.time())  # a year: fine
 
 
-# ── A life rests ──
-
-RESTFUL = Duty("You are Mira.", DutyKind.LIFE, min_interval_s=0.05, max_interval_s=3600)
-
-
-def rest(**arguments: Any) -> Step:
-    return Step(calls=[call("Rest", arguments, id=f"rest{len(arguments)}")])
-
-
-async def wake_in(h: Harness) -> float:
-    await eventually(lambda: h.runtime.snapshot().duty_wake_at is not None
-                     and h.runtime.snapshot().state == AgentState.IDLE)
-    return h.runtime.snapshot().duty_wake_at - time.time()
-
-
-async def test_a_life_can_rest_until_a_time_and_a_message_still_wakes_it(make):
-    h = await duty_harness(make, [rest(minutes=10), Step(text=""), Step(text="Hi!")])
-    await h.runtime.set_duty(RESTFUL)
-    assert 590 < await wake_in(h) <= 600
-    assert "Rest" in {t.name for t in h.core.requests[0].tools}
-    asked = len(h.core.requests)
-    await h.runtime.send("hello Mira")
-    await idle(h, asked + 1)
-    assert h.runtime.snapshot().duty_wake_at is None  # the rest is over: asleep again
-
-
-async def test_a_rest_without_a_time_lasts_until_something_wakes_it(make):
-    h = await duty_harness(make, [rest(), Step(text="")])
-    await h.runtime.set_duty(RESTFUL)
-    await idle(h, 2)
-    assert h.runtime.snapshot().duty_wake_at is None
-
-
-@pytest.mark.parametrize("arguments", [{"minutes": 10_000_000},
-                                       {"until": "2999-01-01T00:00"}])
-async def test_a_rest_is_at_most_the_longest_wait(make, arguments):
-    h = await duty_harness(make, [rest(**arguments), Step(text="")])
-    await h.runtime.set_duty(RESTFUL)
-    assert 3590 < await wake_in(h) <= 3600
-
-
-async def test_a_rest_until_a_time_ends_then(make):
-    until = datetime.fromtimestamp(time.time() + 1800).isoformat(timespec="seconds")
-    h = await duty_harness(make, [rest(until=until), Step(text="")])
-    await h.runtime.set_duty(RESTFUL)
-    assert 1790 < await wake_in(h) <= 1801
-
-
-async def test_only_a_life_rests(make):
-    h = await duty_harness(make, [Step(text="")])
-    await h.turn("hi")
-    assert "Rest" not in {t.name for t in h.core.requests[0].tools}
-
-
-def test_a_lifes_prompt_names_resting_as_one_way_to_wait():
-    section = duties.prompt(RESTFUL, [])
-    assert "Rest" in section and "due time" in section
-
-
 def test_a_wake_up_without_a_life_says_only_that_time_has_passed():
     """Reminders have their own message (duties.reminder); nothing else wakes a
     conversation without a life by itself."""
     assert duties.notice(duties.FINISHED, None) == "Time has passed."
-
-
-def test_a_lifes_check_in_says_how_long_it_rested_and_the_time():
-    now = datetime(2026, 11, 26, 22, 15).timestamp()
-    said = duties.notice(duties.CHECK_IN, RESTFUL, rested_s=61, now=now)
-    assert said == "1 minute passed; it is 22:15."
-    assert duties.notice(duties.CHECK_IN, RESTFUL) == "Time has passed."
