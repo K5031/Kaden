@@ -3498,6 +3498,55 @@ async def test_what_kaden_says_shows_beside_the_mascot_when_asked(make, qapp, tm
     window.close()
 
 
+async def test_what_is_typed_beside_the_mascot_goes_to_whom_it_follows(make, qapp, tmp_path):
+    """The life while it runs, else the chats: as typed in their view."""
+    from PySide6.QtGui import QColor, QImage
+
+    folder = tmp_path / "mascots" / "fox"
+    folder.mkdir(parents=True)
+    image = QImage(32, 32, QImage.Format.Format_ARGB32)
+    image.fill(QColor(10, 0, 0))
+    image.save(str(folder / "idle.png"))
+    h: Harness = await make()
+    await h.start()
+    them: Harness = await make()
+    await them.start()
+    life = FakeLife(them.runtime)
+    controller = Controller(h.runtime, ConversationModel())
+    window = MainWindow(h.runtime, controller, tmp_path / "desktop.json", life=life)
+    asyncio.create_task(controller.run())
+    await window.begin(None)
+    await window.use_mascot("fox")
+    assert window.mascot is not None
+    life.started = 1  # it runs
+    window.mascot.said.emit("Morning, Ahri")
+
+    async def said(harness: Harness, text: str) -> bool:
+        return any(text in str(m.blocks) for m in await harness.transcript())
+    for _ in range(100):
+        if await said(them, "Morning, Ahri"):
+            break
+        await asyncio.sleep(0.05)
+    assert await said(them, "Morning, Ahri")
+    life.started = 0  # not running: the chats'
+    window.mascot.said.emit("Back to work")
+    for _ in range(100):
+        if await said(h, "Back to work"):
+            break
+        await asyncio.sleep(0.05)
+    assert await said(h, "Back to work") and not await said(them, "Back to work")
+    # Not taken (it is closing, say): the words come back, the reason beside them.
+    life.started = 1
+
+    async def closing(text: str, files=(), **kw) -> None:
+        raise RuntimeError("it is shutting down")
+    them.runtime.send = closing  # type: ignore[method-assign]
+    window.mascot.said.emit("Still there?")
+    await eventually(lambda: window.mascot.reply.text() == "Still there?")
+    assert "shutting down" in window.mascot.bubble.text()
+    window.close()
+
+
 async def test_the_mascot_is_chosen_in_the_lifes_settings_too(make, qapp, tmp_path):
     """The same setting as in the chats' Settings: in Ambient, where it follows the
     life, its own settings show it."""

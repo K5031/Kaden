@@ -1359,6 +1359,7 @@ class MainWindow(QMainWindow):
         shown.set_size(self.mascot_size)
         shown.set_on_top(self.mascot_on_top)
         shown.opened.connect(self.bring_forward)
+        shown.said.connect(self._mascot_said)
         shown.hidden.connect(lambda: self.home.command(self.use_mascot(None)))
         self._mascot_follows()
         shown.show()
@@ -1418,6 +1419,24 @@ class MainWindow(QMainWindow):
             if self.mascot is not None:
                 self.mascot.express(made)
 
+    def _mascot_said(self, text: str) -> None:
+        """What the user typed beside the mascot, to whom it follows: the life while it
+        runs, else the chats, as typed in their view."""
+        life, shown = self.life, self.mascot
+        if shown is None:
+            return
+
+        def failed(error: Exception) -> None:
+            shown.not_sent(text, user_message(error))
+        if life is not None and life.running:
+            self.home.command(life.runtime.send(text), failed=failed)
+        elif self.home.needs_folder:  # asked for in Kaden's window; the words wait here
+            shown.not_sent(text, "This chat needs a folder first: choose one in Kaden's "
+                                 "window, then send it again.")
+            self.home.send(text)
+        else:
+            self.home.command(self.home.runtime.send(text), failed=failed)
+
     def _mascot_follows(self) -> None:
         """The mascot shows what the life does while it runs, else the chats' agent; a
         card waiting in either is asking, voice playing is talking."""
@@ -1430,6 +1449,9 @@ class MainWindow(QMainWindow):
                 self.mascot.say(self.life.said[-1])
         if self.mascot is None:
             return
+        following_life = self.life is not None and self.life.running
+        self.mascot.set_whom(self.life.name if self.life is not None and following_life
+                             else "Kaden")
         chats = self.runtime.snapshot()
         life = self.life.snapshot if self.life is not None and self.life.running else None
         followed = life or chats

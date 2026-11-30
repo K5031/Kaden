@@ -198,8 +198,12 @@ when Kaden's window is closed to the tray.
   a bubble beside it while Kaden's window is not in front: Ambient's while it runs, else
   your chats'. It stays until you click it or they say more, and goes when you switch to
   Kaden's window, where you read it; a long message ends in "…", the rest is there.
-- **A click** on it opens Kaden; **drag** it to move it; **right click** for **Open
-  Kaden** and **Hide mascot**. Clicks on the empty space around it go to the window
+- **Typing to them:** a **Reply…** field sits under the bubble; type and press Enter, and
+  it goes to whom the mascot follows, as typed in their view. With no bubble, right-click
+  the mascot → **Talk to Ahri** (or **Talk to Kaden**) opens the field. Escape puts it
+  away.
+- **A click** on it opens Kaden; **drag** it to move it; **right click** for **Talk
+  to…**, **Open Kaden** and **Hide mascot**. Clicks on the empty space around it go to the window
   below.
 - **Your own mascot:** a folder of transparent PNGs, all the same size, the character
   at the same scale with its feet on the same line. `idle.png` is required; `thinking`,

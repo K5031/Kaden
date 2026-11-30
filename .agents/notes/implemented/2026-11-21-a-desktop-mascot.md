@@ -64,7 +64,7 @@ model, which the user makes.
   written to KWin's settings; the script, and where the mascot was, go with the session.
   Other Wayland desktops (GNOME) cannot keep it on top.
 - **Interaction:** a click opens Kaden's window (`bring_forward`); a drag of more than a
-  few pixels moves it (`startSystemMove`); a right click gives **Open Kaden** and **Hide
+  few pixels moves it (`startSystemMove`); a right click gives **Talk to <name>**, **Open Kaden** and **Hide
   mascot** (which turns it off).
 - **Clicks go through the empty parts:** the native window's mask (`QWindow.setMask`) is
   the picture's opaque pixels: the input region on Wayland; on X11 a shape that also
@@ -98,6 +98,16 @@ model, which the user makes.
   clicked or new words come. Words said while Kaden's window is active, or while the
   setting is off, are not shown later, and making Kaden's window active puts the bubble
   away: what it said is read there.
+- **Typing to it** (`Mascot.reply`, `said`): a field under the bubble, as wide, there
+  whenever the bubble is; with no bubble, the menu's **Talk to <name>** opens it alone
+  (`talk`). Enter sends what was typed to whom the mascot follows
+  (`MainWindow._mascot_said`: the life's runtime while it runs, else the chats'
+  controller, as typed in their view) and puts the words and field away; Escape puts them
+  away, and an empty field opened from the menu closes when left. Put away, a draft goes
+  with them (Kaden's window made active puts them away: what was said is read there).
+  What does not go (a chat that needs a folder first, a life closing) comes back to the
+  field with the reason in the bubble (`not_sent`), where the user is looking. On KDE Wayland the window takes the keyboard when the user clicks into it; a
+  request for focus without a click may be refused (KWin's focus-stealing prevention).
 - **Motion from stills, in code:** a breath (the picture stretches up from its feet by up
   to 1.2 % and back, every 3.6 s, into room left above it, the mask covering how far it
   rises); a blink (the `-blink` picture for 140 ms, every 2.5 to

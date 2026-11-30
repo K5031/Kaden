@@ -13,12 +13,13 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QPoint, QPointF, QRectF, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QBitmap,
     QColor,
     QGuiApplication,
     QImage,
+    QKeyEvent,
     QMouseEvent,
     QPainter,
     QPaintEvent,
@@ -27,7 +28,7 @@ from PySide6.QtGui import (
     QPolygon,
     QRegion,
 )
-from PySide6.QtWidgets import QLabel, QMenu, QWidget
+from PySide6.QtWidgets import QLabel, QLineEdit, QMenu, QWidget
 
 from kaden.api import AgentState
 from kaden.frontends.desktop import theme
@@ -48,6 +49,7 @@ BUBBLE_WIDTH = 380  # logical pixels of text: lines long enough to read
 BUBBLE_CHARS = 600  # longer words end in "…"; the rest is in Kaden's window
 BUBBLE_GAP = 4  # between the picture and the bubble's tail
 TAIL = 10  # how far the bubble's tail reaches toward the picture
+REPLY_GAP = 6  # between its words and the field to answer them in
 TITLE, ON_TOP = "Kaden mascot", " (on top)"  # its window's title, which KWin's script reads
 
 
@@ -145,6 +147,13 @@ def mascot_state(state: AgentState | None, *, life: bool, wake_at: float | None,
     return "idle"
 
 
+def _style(widget: QWidget, sheet: str) -> None:
+    """Give `widget` the style sheet, unless it has it: a new one is a change of palette
+    to it, which restyles it again (in a loop, were the same one set each time)."""
+    if widget.styleSheet() != sheet:
+        widget.setStyleSheet(sheet)
+
+
 class Bubble(QLabel):
     """What the mascot says, beside it; a click puts it away (`clicked`)."""
 
@@ -162,9 +171,9 @@ class Bubble(QLabel):
 
     def _restyle(self) -> None:
         colors = theme.current()
-        self.setStyleSheet(
-            f"QLabel#mascotBubble {{ background: {colors.bg}; color: {colors.text}; "
-            f"border: 1px solid {colors.line}; border-radius: 12px; padding: 10px 14px; }}")
+        _style(self, f"QLabel#mascotBubble {{ background: {colors.bg}; color: {colors.text}; "
+                     f"border: 1px solid {colors.line}; border-radius: 12px; "
+                     f"padding: 10px 14px; }}")
 
     def changeEvent(self, event: QEvent) -> None:
         super().changeEvent(event)
@@ -191,6 +200,7 @@ class Mascot(QWidget):
 
     opened = Signal()
     hidden = Signal()
+    said = Signal(str)  # what the user typed beside it, to send
 
     def __init__(self) -> None:
         super().__init__(None, Qt.WindowType.FramelessWindowHint | Qt.WindowType.Tool
@@ -220,7 +230,18 @@ class Mascot(QWidget):
         self.bubble.clicked.connect(self._bubble_clicked)
         self._words = ""  # unread, while the bubble shows them
         self._tail: QPolygon | None = None  # the bubble's, pointing at the picture
+        # A field to answer in: under its words, or alone from the menu (talk).
+        self.reply = QLineEdit(self)
+        self.reply.setObjectName("mascotReply")
+        self.reply.setPlaceholderText("Reply…")
+        self.reply.setFixedWidth(self.bubble.width())
+        self.reply.returnPressed.connect(self._send)
+        self.reply.installEventFilter(self)  # Escape puts it away (eventFilter)
+        self._style_reply()
+        self.reply.hide()
+        self._talking = False  # the field opened from the menu, with no words to answer
         self._menu = QMenu(self)
+        self._talk = self._menu.addAction("Talk to Kaden", self.talk)
         self._menu.addAction("Open Kaden", self.opened.emit)
         self._menu.addAction("Hide mascot", self.hidden.emit)
 
@@ -277,12 +298,68 @@ class Mascot(QWidget):
         if len(words) > BUBBLE_CHARS:
             words = words[:BUBBLE_CHARS].rstrip() + "…"
         self._words = words
+        if not words:
+            self._talking = False
+            self.reply.clear()
         self.bubble.setText(words)
         self.bubble.adjustSize()
         self._show()
 
     def _bubble_clicked(self) -> None:
+        self._put_away()
+
+    def _style_reply(self) -> None:
+        colors = theme.current()
+        _style(self.reply, f"QLineEdit#mascotReply {{ background: {colors.bg}; "
+                           f"color: {colors.text}; border: 1px solid {colors.line}; "
+                           f"border-radius: 12px; padding: 6px 12px; }}")
+
+    def changeEvent(self, event: QEvent) -> None:
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.PaletteChange:  # another theme, light or dark
+            self._style_reply()
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        if (watched is self.reply and event.type() == QEvent.Type.KeyPress
+                and isinstance(event, QKeyEvent) and event.key() == Qt.Key.Key_Escape):
+            self._put_away()
+            return True
+        if (watched is self.reply and event.type() == QEvent.Type.FocusOut
+                and self._talking and not self._words and not self.reply.text()):
+            self._put_away()  # opened from the menu and left empty
+        return super().eventFilter(watched, event)
+
+    def set_whom(self, name: str) -> None:
+        """Whom the field talks to, as its menu says it."""
+        self._talk.setText(f"Talk to {name}")
+
+    def talk(self) -> None:
+        """Open the field to type in, with no words to answer."""
+        self._talking = True
+        self._show()
+        self.activateWindow()
+        self.reply.setFocus()
+
+    def _send(self) -> None:
+        text = self.reply.text().strip()
+        if not text:
+            return
+        self._put_away()
+        self.said.emit(text)
+
+    def _put_away(self) -> None:
+        """Its words and the field with any draft, until it says more."""
         self._words = ""
+        self._talking = False
+        self.reply.clear()
+        self._show()
+
+    def not_sent(self, text: str, why: str) -> None:
+        """What was sent from the field and did not go: back in the field, the reason
+        beside it, where the user is looking."""
+        self.say(why)
+        self._talking = True
+        self.reply.setText(text)
         self._show()
 
     def _express_end(self) -> None:
@@ -321,26 +398,37 @@ class Mascot(QWidget):
         pixmap, region = self._at_size(image)
         picture_h = self._headroom() + self._size
         speaking = bool(self._words)
+        replying = speaking or self._talking
         self.bubble.setVisible(speaking)
-        if speaking:
-            # Beside the picture itself (not its canvas's empty space), at its head, with
-            # a tail pointing at it; words taller than the picture hang below. The
-            # picture keeps the window's top, which stays where it is on screen.
-            beside = region.intersected(QRegion(0, 0, pixmap.width(), self.bubble.height()))
+        self.reply.setVisible(replying)
+        if replying:
+            # Beside the picture itself (not its canvas's empty space), at its head: its
+            # words, with a tail pointing at it, and the field to answer in under them;
+            # taller than the picture, they hang below. The picture keeps the window's
+            # top, which stays where it is on screen.
+            above = self.bubble.height() + REPLY_GAP if speaking else 0
+            column = above + self.reply.sizeHint().height()
+            beside = region.intersected(QRegion(0, 0, pixmap.width(), column))
             edge = (beside if not beside.isEmpty() else region).boundingRect().right() \
                 + BUBBLE_GAP
             left = edge + TAIL
             self.setFixedSize(max(pixmap.width(), left + self.bubble.width()),
-                              max(picture_h, self.bubble.height()))
-            self.bubble.move(left, 0)
-            middle = max(9, min(self.bubble.height() // 2, 28))
-            # Its tip at her edge at its own height (her hair may reach further above).
-            near = region.intersected(QRegion(0, middle - 4, pixmap.width(), 9))
-            tip = near.boundingRect().right() + BUBBLE_GAP if not near.isEmpty() else edge
-            self._tail = QPolygon([QPoint(tip, middle), QPoint(left + 1, middle - 8),
-                                   QPoint(left + 1, middle + 8)])
-            self.bubble.tail_at = middle
-            region = region.united(self.bubble.geometry()).united(QRegion(self._tail))
+                              max(picture_h, column))
+            self.reply.move(left, above)
+            self.reply.resize(self.bubble.width(), self.reply.sizeHint().height())
+            region = region.united(self.reply.geometry())
+            self._tail = None
+            if speaking:
+                self.bubble.move(left, 0)
+                middle = max(9, min(self.bubble.height() // 2, 28))
+                # Its tip at her edge at its own height (her hair may reach further up).
+                near = region.intersected(QRegion(0, middle - 4, pixmap.width(), 9))
+                tip = near.boundingRect().right() + BUBBLE_GAP if not near.isEmpty() \
+                    else edge
+                self._tail = QPolygon([QPoint(tip, middle), QPoint(left + 1, middle - 8),
+                                       QPoint(left + 1, middle + 8)])
+                self.bubble.tail_at = middle
+                region = region.united(self.bubble.geometry()).united(QRegion(self._tail))
         else:
             self._tail = None
             self.setFixedSize(pixmap.width(), picture_h)

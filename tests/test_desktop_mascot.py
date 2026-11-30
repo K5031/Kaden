@@ -278,3 +278,99 @@ def test_its_title_says_whether_it_keeps_on_top(tmp_path, qapp):
     assert not widget.windowFlags() & Qt.WindowType.WindowStaysOnTopHint
     assert widget.isVisible()  # shown again after the flag changed
     widget.close()
+
+
+def test_a_reply_is_typed_under_its_words_and_sent(tmp_path, qapp):
+    """Under the bubble, a field to answer in: Enter sends it (`said`), and the words
+    answered are put away, the field with them."""
+    from PySide6.QtTest import QTest
+
+    widget = Mascot()
+    widget.set_pack(load_pack(pack(tmp_path / "fox", "idle")))
+    widget.set_size(128)
+    sent: list[str] = []
+    widget.said.connect(sent.append)
+    widget.say("Are you learning it?")
+    assert widget.reply.isVisibleTo(widget)
+    assert widget.reply.y() > widget.bubble.geometry().bottom()  # under her words
+    assert widget.reply.width() == widget.bubble.width()
+    widget.show()
+    assert widget.windowHandle().mask().contains(widget.reply.geometry().center())
+    widget.reply.setText("  Yes, slowly  ")
+    QTest.keyClick(widget.reply, Qt.Key.Key_Return)
+    assert sent == ["Yes, slowly"]
+    assert not widget.bubble.isVisibleTo(widget) and not widget.reply.isVisibleTo(widget)
+    widget.reply.setText("")
+    widget.close()
+
+
+def test_talk_opens_the_field_alone_and_escape_closes_it(tmp_path, qapp):
+    from PySide6.QtTest import QTest
+
+    widget = Mascot()
+    widget.set_pack(load_pack(pack(tmp_path / "fox", "idle")))
+    widget.set_whom("Ahri")
+    assert any(a.text() == "Talk to Ahri" for a in widget._menu.actions())
+    sent: list[str] = []
+    widget.said.connect(sent.append)
+    widget.talk()
+    assert widget.reply.isVisibleTo(widget) and not widget.bubble.isVisibleTo(widget)
+    QTest.keyClick(widget.reply, Qt.Key.Key_Return)  # nothing typed: nothing sent
+    assert sent == [] and widget.reply.isVisibleTo(widget)
+    widget.reply.setText("draft")
+    QTest.keyClick(widget.reply, Qt.Key.Key_Escape)
+    assert not widget.reply.isVisibleTo(widget) and sent == []
+    widget.say("Hi")
+    widget.reply.setText("half a thought")
+    widget.say("")  # read in Kaden's window: put away, the field and its draft too
+    assert not widget.reply.isVisibleTo(widget) and widget.reply.text() == ""
+    widget.close()
+
+
+def test_what_was_not_sent_comes_back_with_why(tmp_path, qapp):
+    """Refused or failed after Enter: the words back in the field, the reason beside it,
+    where the user is looking."""
+    widget = Mascot()
+    widget.set_pack(load_pack(pack(tmp_path / "fox", "idle")))
+    widget.not_sent("Morning, Ahri", "Ahri is starting again; send it in a moment.")
+    assert widget.reply.isVisibleTo(widget) and widget.reply.text() == "Morning, Ahri"
+    assert "starting again" in widget.bubble.text()
+
+
+def test_an_empty_field_opened_from_the_menu_closes_when_left(tmp_path, qapp):
+    from PySide6.QtCore import QEvent
+    from PySide6.QtGui import QFocusEvent
+
+    widget = Mascot()
+    widget.set_pack(load_pack(pack(tmp_path / "fox", "idle")))
+    assert any(a.text() == "Talk to Kaden" for a in widget._menu.actions())
+    widget.talk()
+    QApplication.sendEvent(widget.reply, QFocusEvent(QEvent.Type.FocusOut))
+    assert not widget.reply.isVisibleTo(widget)
+    widget.talk()
+    widget.reply.setText("still typing")
+    QApplication.sendEvent(widget.reply, QFocusEvent(QEvent.Type.FocusOut))
+    assert widget.reply.isVisibleTo(widget)  # a draft stays
+
+
+def test_a_change_of_theme_restyles_the_bubble_and_field_once(tmp_path, qapp):
+    """Restyling sends the widget a change of palette of its own: that is no new theme
+    (it looped until Python's recursion limit)."""
+    from PySide6.QtCore import QEvent
+
+    widget = Mascot()
+    widget.set_pack(load_pack(pack(tmp_path / "fox", "idle")))
+    widget.say("Hi")
+    styled: list[str] = []
+    for target in (widget.bubble, widget.reply):
+        original = target.setStyleSheet
+
+        def restyle(sheet: str, target=target, original=original) -> None:
+            styled.append(sheet)
+            original(sheet)
+            # As on a desktop: a new style sheet is a change of palette to its widget.
+            QApplication.sendEvent(target, QEvent(QEvent.Type.PaletteChange))
+        target.setStyleSheet = restyle  # type: ignore[method-assign]
+    QApplication.sendEvent(widget.bubble, QEvent(QEvent.Type.PaletteChange))
+    QApplication.sendEvent(widget, QEvent(QEvent.Type.PaletteChange))
+    assert styled == []  # the same colours: nothing to restyle, and no loop
