@@ -3552,6 +3552,48 @@ async def test_the_mascot_is_chosen_in_the_lifes_settings_too(make, qapp, tmp_pa
     window.close()
 
 
+async def test_scrolling_over_a_setting_does_not_change_it(make, qapp):
+    """The wheel over a dropdown or a number box is the page's, as the pointer passes on
+    its way: a model chosen by a scroll was saved once. Clicked into, it takes the wheel."""
+    from PySide6.QtCore import QPointF
+    from PySide6.QtGui import QWheelEvent
+    from PySide6.QtWidgets import QAbstractSpinBox, QComboBox
+
+    h: Harness = await make()
+    await h.start()
+    window, controller, _ = await open_window(h)
+    dialogs = (SettingsDialog(window, h.runtime, controller, await h.runtime.settings(), [],
+                              0.0),
+               LifeSettingsDialog(window, controller, "Ahri", "", await h.runtime.settings(),
+                                  1.0, memory=controller))
+
+    def wheel(widget) -> QWheelEvent:
+        event = QWheelEvent(QPointF(5, 5), QPointF(5, 5), QPoint(0, 0), QPoint(0, -120),
+                            Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier,
+                            Qt.ScrollPhase.NoScrollPhase, False)
+        QApplication.sendEvent(widget, event)
+        return event
+
+    def value(box) -> object:
+        return box.currentIndex() if isinstance(box, QComboBox) else box.text()
+
+    for dialog in dialogs:
+        boxes = dialog.findChildren(QComboBox) + dialog.findChildren(QAbstractSpinBox)
+        assert boxes
+        for box in boxes:
+            assert box.focusPolicy() == Qt.FocusPolicy.StrongFocus  # not by the wheel
+            before = value(box)
+            assert not wheel(box).isAccepted(), box  # left for the page, which scrolls
+            assert value(box) == before, box
+    # Clicked into, it is the box's.
+    combo = dialogs[1].model
+    combo.addItem("Another", "another")
+    combo.setCurrentIndex(0)
+    combo.hasFocus = lambda: True  # type: ignore[method-assign]
+    wheel(combo)
+    assert combo.currentIndex() == 1
+
+
 async def test_the_last_mascot_chosen_is_the_one_shown(make, qapp, tmp_path, monkeypatch):
     """A pack still loading when Off is chosen is not shown after."""
     import threading

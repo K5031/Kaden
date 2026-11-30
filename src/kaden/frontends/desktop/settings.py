@@ -10,8 +10,9 @@ from collections.abc import Awaitable, Callable, Sequence
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import QSignalBlocker, QSize, Qt
+from PySide6.QtCore import QEvent, QObject, QSignalBlocker, QSize, Qt
 from PySide6.QtWidgets import (
+    QAbstractSpinBox,
     QCheckBox,
     QComboBox,
     QDialog,
@@ -130,6 +131,26 @@ def _page(title: str, *rows: QWidget) -> QScrollArea:
     scroll.setFrameShape(QFrame.Shape.NoFrame)
     scroll.setWidget(page)
     return scroll
+
+
+class _WheelToPage(QObject):
+    """The wheel over a dropdown or number box that was not clicked into goes to the page,
+    which scrolls, instead of changing the setting under the pointer as it passes."""
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        if (event.type() == QEvent.Type.Wheel and isinstance(watched, QWidget)
+                and not watched.hasFocus()):
+            event.ignore()  # not the box's: Qt passes it on to the page, once
+            return True
+        return False
+
+
+def _no_wheel_changes(dialog: QDialog) -> None:
+    """Its dropdowns and number boxes change by the wheel only once clicked into."""
+    sink = _WheelToPage(dialog)
+    for box in (*dialog.findChildren(QComboBox), *dialog.findChildren(QAbstractSpinBox)):
+        box.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        box.installEventFilter(sink)
 
 
 class VoiceRows:
@@ -525,6 +546,7 @@ class LifeSettingsDialog(QDialog):
         outer.setContentsMargins(16, 14, 16, 14)
         outer.addLayout(body, 1)
         outer.addLayout(footer)
+        _no_wheel_changes(self)
         # Called with the new name and who they are (None if unchanged), the new daily
         # amount (UNCHANGED if it is not), the tool settings changed, the saved answers
         # kept (None if unchanged), the model (UNCHANGED if it is not), and whether to
@@ -922,6 +944,7 @@ class SettingsDialog(QDialog):
         outer.addLayout(body, 1)
         outer.addLayout(footer)
         self._corners = RoundedCorners(self)
+        _no_wheel_changes(self)
 
 
     def show_page(self, name: str) -> None:
