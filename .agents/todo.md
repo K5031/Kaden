@@ -9,6 +9,11 @@ Nothing open.
 
 ## From the user
 
+- **Stack-chan tools for Ambient** (2026-11-30): the user has a Stack-chan (the small
+  open-source M5Stack desk robot with a face and servos) and wants Ahri to control it, as
+  tools of her own: its face and expression, where it looks, maybe speaking through it.
+  Check first which firmware it runs and how it is reached (Wi-Fi API, serial,
+  Bluetooth), and how this meets the avatar item below (both show Kaden's state).
 - **A visual avatar Kaden controls** (2026-11-28), extending the desktop pet note
   (`notes/proposed/2026-11-21-a-desktop-pet.md`): a character in a scene, wallpaper-level
   quality, that shows Kaden's real state (resting, idle, thinking, talking, reacting) and
