@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import logging
 import os
 import pkgutil
 import subprocess
@@ -50,6 +51,7 @@ from kaden.runtime.modules import (
     find,
     has_display,
     mcp_key,
+    takes,
     targets,
     tool_values,
     work_folder_option,
@@ -60,6 +62,8 @@ from kaden.runtime.settings import (
     SETTINGS_FILE,
     bad_limit,
 )
+
+logger = logging.getLogger(__name__)
 
 DEFAULT_DATA_DIR = Path("~/.kaden")
 CONFIG_FILE = "config.toml"
@@ -395,6 +399,14 @@ def load_config(args: Launch, *, launcher: str = WINDOW,
     values = tool_values(declared, saved.pop("tool_settings"))
     if values:
         tools = ModuleSpec(tools.factory, {**tools.options, **values})
+    # config.toml's value of a declared setting is checked as a saved one is.
+    refused = {t.name for t in declared
+               if t.name in tools.options and not takes(t, tools.options[t.name])}
+    if refused:
+        logger.warning("config.toml: %s not taken by the tools' settings; defaults used",
+                       ", ".join(sorted(refused)))
+        tools = ModuleSpec(tools.factory,
+                           {k: v for k, v in tools.options.items() if k not in refused})
     modules["tools"] = tools
     servers = saved.pop("mcp_servers")
     extra = (ModuleSpec(MCP_FACTORY, {"servers": [mcp_options(s) for s in servers]}),

@@ -33,7 +33,7 @@ def saved(h: Harness) -> dict[str, Any]:
 async def test_settings_show_what_the_tools_declare_with_their_values(make):
     h = await setup(make, wake="anyone")
     s = await h.runtime.settings()
-    assert [t.name for t in s.tool_settings] == ["wake", "greet", "signature"]
+    assert [t.name for t in s.tool_settings] == ["wake", "greet", "signature", "every"]
     assert s.tool_settings[0].value == "anyone"
     assert s.tool_settings[1].value is False  # the default
     assert not s.restart_needed
@@ -52,11 +52,23 @@ async def test_a_change_is_saved_at_once_and_applies_at_the_next_start(make):
     assert s.tool_settings[0].value == "follows" and not s.restart_needed
 
 
+async def test_a_number_takes_any_at_its_minimum_or_above(make):
+    h = await setup(make)
+    s = await h.runtime.update_settings(SettingsUpdate(tool_settings={"every": 2}))
+    assert {t.name: t.value for t in s.tool_settings}["every"] == 2
+    s = await h.runtime.update_settings(SettingsUpdate(tool_settings={"every": 12.5}))
+    assert saved(h)["tool_settings"] == {"every": 12.5}
+
+
 @pytest.mark.parametrize("values, message", [
     ({"volume": 3}, "volume"),
     ({"wake": "everyone"}, "everyone"),
     ({"greet": "yes"}, "greet"),
     ({"signature": True}, "signature"),
+    ({"every": 1.5}, "every"),  # under its minimum
+    ({"every": True}, "every"),
+    ({"every": "5"}, "every"),
+    ({"every": float("nan")}, "every"),
 ])
 async def test_a_value_the_tools_do_not_take_changes_nothing(make, values, message):
     h = await setup(make)
@@ -65,11 +77,13 @@ async def test_a_value_the_tools_do_not_take_changes_nothing(make, values, messa
     assert not (h.data_dir / "settings.toml").exists()
 
 
-def configured(tmp_path: Any, settings: dict[str, Any]) -> Any:
+def configured(tmp_path: Any, settings: dict[str, Any],
+               options: dict[str, Any] | None = None) -> Any:
     data = tmp_path / "data"
     data.mkdir()
     (data / "config.toml").write_text(tomli_w.dumps({"tools": {
-        "factory": "tests.fakes.tools:configurable", "options": {"signature": "-- K"}}}))
+        "factory": "tests.fakes.tools:configurable",
+        "options": {"signature": "-- K"} if options is None else options}}))
     (data / "settings.toml").write_text(tomli_w.dumps({"tool_settings": settings}))
     return launcher.load_config(launcher.parse_args(["--data-dir", str(data)]))
 
@@ -78,7 +92,7 @@ def test_the_factory_gets_only_the_values_it_declares(tmp_path):
     config = configured(tmp_path, {"wake": "anyone", "greet": "yes", "left_over": 1})
     assert config.tools.options == {"signature": "-- K", "wake": "anyone"}
     state = config.runtime.modules
-    assert [t.name for t in state.tool_settings] == ["wake", "greet", "signature"]
+    assert [t.name for t in state.tool_settings] == ["wake", "greet", "signature", "every"]
     assert state.tool_values == {"wake": "anyone"}
 
 
@@ -123,3 +137,11 @@ def test_a_tools_module_names_its_own_work_folder_option(tmp_path, monkeypatch):
     (data / "settings.toml").write_text(tomli_w.dumps({"work_folder": str(work)}))
     config = launcher.load_config(launcher.parse_args(["--data-dir", str(data)]))
     assert config.tools.options == {"folder": str(work)}
+
+
+def test_a_configured_value_the_setting_does_not_take_is_left_out(tmp_path):
+    """config.toml is checked as a saved value is: the factory never gets a number under
+    its minimum, or a word for a switch; it uses its default."""
+    config = configured(tmp_path, {}, {"every": 0, "greet": "yes", "signature": "-- K"})
+    assert config.tools.options == {"signature": "-- K"}
+    assert config.runtime.modules.tools_given == {"signature": "-- K"}

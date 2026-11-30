@@ -116,6 +116,7 @@ from kaden.api import (
     ToolStarted,
     ToolStatus,
     ToolTitles,
+    ToolValue,
     TransientCoreError,
     Usage,
     UsageReport,
@@ -1414,7 +1415,7 @@ class Runtime:
             self._request_cycle("budget raised")
         return settings
 
-    async def _apply_live(self, values: Mapping[str, bool | str]) -> None:
+    async def _apply_live(self, values: Mapping[str, ToolValue]) -> None:
         """Quick switches: to every Tools module at once, then its standing watches read
         again; a life is told at its next turn, which they do not start."""
         titles = {t.name: t.title for t in self._modules.tool_settings}

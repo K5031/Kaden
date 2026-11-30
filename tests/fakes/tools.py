@@ -211,6 +211,7 @@ configurable.user_config = (  # type: ignore[attr-defined]
                          "nobody": "From no one"}),
     ToolSetting("greet", "Greet new followers", "boolean", False),
     ToolSetting("signature", "Signature", "string", "", description="Added to each message"),
+    ToolSetting("every", "Look every (seconds)", "number", 5.0, minimum=2.0),
 )
 
 

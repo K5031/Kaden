@@ -1308,7 +1308,7 @@ class Tools(abc.ABC):
         StandingWatch.as_user says how their outcomes wake it."""
         return ()
 
-    async def apply_setting(self, name: str, value: bool | str) -> None:
+    async def apply_setting(self, name: str, value: ToolValue) -> None:
         """Optional: a quick switch's new value (ToolSetting.quick), saved already, from
         now on; the runtime then reads standing_watches() again. Every module is told:
         one that did not declare `name` ignores it (the default)."""
@@ -1764,14 +1764,17 @@ class McpServer:
     env: Mapping[str, str] = field(default_factory=dict)
 
 
-TOOL_SETTING_TYPES = ("boolean", "string", "choice")
+TOOL_SETTING_TYPES = ("boolean", "string", "choice", "number")
+
+type ToolValue = bool | str | float  # a ToolSetting's value: a "number" is an int or a float
 
 
 @dataclass(frozen=True, slots=True)
 class ToolSetting:
     """A setting a Tools module declares for the user: its factory's `user_config`, a
     sequence of these. type is one of TOOL_SETTING_TYPES; a "choice" is one of `choices`
-    (value -> label, in order). The factory receives the saved value under `name` among its
+    (value -> label, in order); a "number" is at least `minimum`, when one is given. The
+    factory receives the saved value under `name` among its
     options, only when one is saved; else the option from config.toml, if any, else it
     uses `default`. In Settings, `value` is the one saved (the default when none is).
 
@@ -1782,10 +1785,11 @@ class ToolSetting:
     name: str  # letters, digits and _; unique in the module
     title: str  # for display
     type: str
-    default: bool | str
+    default: ToolValue
     description: str = ""
     choices: Mapping[str, str] = field(default_factory=dict)
-    value: bool | str | None = None
+    value: ToolValue | None = None
+    minimum: float | None = None  # a "number"'s least value
     icon: str | None = None  # one of TOOL_ICONS: a quick switch, when a "boolean"
 
     @property

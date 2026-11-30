@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
     QDialogButtonBox,
+    QDoubleSpinBox,
     QFileDialog,
     QFormLayout,
     QFrame,
@@ -41,6 +42,7 @@ from kaden.api import (
     Settings,
     SettingsUpdate,
     ToolSetting,
+    ToolValue,
 )
 from kaden.frontends.common import (
     AT_RESTART,
@@ -126,12 +128,19 @@ def _page(title: str, *rows: QWidget) -> QScrollArea:
     return scroll
 
 
+NUMBER_MAX = 1e9  # a spin box needs a top; a number setting has none
+
+
 class ToolSettingRows:
-    """The rows of the settings a Tools module declares: a switch, a field or options."""
+    """The rows of the settings a Tools module declares: a switch, a field, options or a
+    number held to its minimum."""
 
     def __init__(self, settings: Sequence[ToolSetting]) -> None:
         self.controls: dict[str, QWidget] = {}
         self.rows: list[QWidget] = []
+        # A number as it was given, and as its box shows it (one decimal): unless the box
+        # changed, the number is given back as it was.
+        self._numbers: dict[str, tuple[ToolValue, float]] = {}
         for setting in settings:
             value = setting.default if setting.value is None else setting.value
             control: QWidget
@@ -143,18 +152,27 @@ class ToolSettingRows:
                 for choice, label in setting.choices.items():
                     control.addItem(label, choice)
                 control.setCurrentIndex(max(0, control.findData(value)))
+            elif setting.type == "number":
+                control = QDoubleSpinBox(decimals=1, maximum=NUMBER_MAX)
+                control.setMinimum(setting.minimum if setting.minimum is not None
+                                   else -NUMBER_MAX)
+                control.setValue(float(value))
+                self._numbers[setting.name] = (value, control.value())
             else:
                 control = QLineEdit(str(value))
             self.controls[setting.name] = control
             self.rows.append(_setting(setting.title, setting.description, control))
 
-    def values(self) -> dict[str, bool | str]:
-        values: dict[str, bool | str] = {}
+    def values(self) -> dict[str, ToolValue]:
+        values: dict[str, ToolValue] = {}
         for name, control in self.controls.items():
             if isinstance(control, QCheckBox):
                 values[name] = control.isChecked()
             elif isinstance(control, QComboBox):
                 values[name] = control.currentData()
+            elif isinstance(control, QDoubleSpinBox):
+                given, shown = self._numbers[name]
+                values[name] = given if control.value() == shown else control.value()
             elif isinstance(control, QLineEdit):
                 values[name] = control.text()
         return values
@@ -241,7 +259,7 @@ class LifeSettingsDialog(QDialog):
         # Called with the new name and who they are (None if unchanged), the new daily
         # amount (UNCHANGED if it is not), the tool settings changed, the saved answers
         # kept (None if unchanged), and the model (UNCHANGED if it is not).
-        self.saved: Callable[[tuple[str, str] | None, Any, dict[str, bool | str],
+        self.saved: Callable[[tuple[str, str] | None, Any, dict[str, ToolValue],
                               tuple[PermissionRule, ...] | None, Any],
                              Awaitable[None]] | None = None
 

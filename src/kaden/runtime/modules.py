@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import math
 import os
 import pkgutil
 import re
@@ -23,6 +24,7 @@ from kaden.api import (
     ModuleInfo,
     SettingsUpdate,
     ToolSetting,
+    ToolValue,
 )
 from kaden.runtime.config import ModuleState, Restart
 from kaden.runtime.settings import get_stored_key, has_key, save_settings, store_key
@@ -119,16 +121,21 @@ def declared_settings(target: str) -> tuple[ToolSetting, ...]:
 
 
 def takes(setting: ToolSetting, value: object) -> bool:
-    """Whether `value` is one of `setting`'s type (bool is not a string, nor a number)."""
+    """Whether `value` is one of `setting`'s type (bool is not a string, nor a number), and
+    a number at least its minimum."""
     if setting.type == "boolean":
         return isinstance(value, bool)
+    if setting.type == "number":
+        return (isinstance(value, int | float) and not isinstance(value, bool)
+                and math.isfinite(value)
+                and (setting.minimum is None or value >= setting.minimum))
     if not isinstance(value, str):
         return False
     return setting.type == "string" or value in setting.choices
 
 
 def tool_values(declared: tuple[ToolSetting, ...], saved: dict[str, Any]
-                ) -> dict[str, bool | str]:
+                ) -> dict[str, ToolValue]:
     """The saved values the declared settings take; others are left out."""
     return {t.name: saved[t.name] for t in declared if t.name in saved and takes(t, saved[t.name])}
 
@@ -168,7 +175,7 @@ class ModuleSettings:
         self.tool_values = self.tools_running  # saved for the next start
         self.tools_given = {**state.tool_values, **state.tools_given}  # what the Tools have
 
-    def take_live(self) -> dict[str, bool | str]:
+    def take_live(self) -> dict[str, ToolValue]:
         """The quick switches (ToolSetting.quick) saved with another value than the running
         Tools have, which apply now: from here on the running ones."""
         live = {}

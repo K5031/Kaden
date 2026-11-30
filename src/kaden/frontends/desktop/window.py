@@ -77,6 +77,7 @@ from kaden.api import (
     PromptKind,
     RuntimeAPI,
     SettingsUpdate,
+    ToolValue,
 )
 from kaden.frontends.common import (
     PERMISSION_LABELS,
@@ -1886,7 +1887,7 @@ class MainWindow(QMainWindow):
             await self._show_life()
 
         async def saved(identity: tuple[str, str] | None, daily: Any,
-                        changes: dict[str, bool | str],
+                        changes: dict[str, ToolValue],
                         rules: tuple[PermissionRule, ...] | None, model: Any) -> None:
             if rules is not None:
                 await life.runtime.update_settings(SettingsUpdate(permission_rules=rules))

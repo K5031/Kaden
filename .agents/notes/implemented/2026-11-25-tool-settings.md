@@ -25,8 +25,9 @@ on every start, so a setting of the life's own would not last.
 - A Tools factory may carry `user_config`: a sequence of `ToolSetting`s (`api.py`), each
   with a name, a title, a description, a type and a default. The idea is Claude Desktop's
   extensions' (`user_config` in their manifest), not their format. Types: `boolean`,
-  `string`, and `choice` (its values and their labels). Numbers, lists and secrets come
-  with the first tool that needs one.
+  `string`, `choice` (its values and their labels) and `number` (an int or a float, at
+  least its `minimum` when it has one: a spin box in the desktop app). Lists and secrets
+  come with the first tool that needs one.
 - `load_config` reads the declaration from the factory of the Tools module being built
   (`modules.declared_settings`), an id or an import path alike, and keeps it in
   `ModuleState.tool_settings`.

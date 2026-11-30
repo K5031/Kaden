@@ -21,7 +21,9 @@ logger = logging.getLogger(__name__)
 
 NAME = "ScreenWatch"
 SETTING = "spectator"
-LOOK_S = 5.0  # between captures
+EVERY = "spectator_every"  # the user's setting for LOOK_S
+LOOK_S = 5.0  # between captures, unless the user chose another
+MIN_LOOK_S = 2.0  # what the user may choose, at least: a capture is a full-screen PNG
 CHANGE = 0.08  # mean difference of thumbnail pixels, 0-1, that counts as changed
 THUMB = (64, 36)  # greyscale, for comparing
 LONG_EDGE = 1568  # what the agent is given, at most; providers scale to about this anyway
@@ -47,6 +49,12 @@ USER_SETTING = ToolSetting(
     "decides whether they would want to see it (a cheaper maintenance model costs less), "
     "then to them.",
     icon="screen")
+
+EVERY_SETTING = ToolSetting(
+    EVERY, "Spectator looks every (seconds)", "number", LOOK_S,
+    f"How often it takes a picture to see whether the screen changed. More often notices "
+    f"sooner; less often asks the maintenance model less on a busy screen. At least "
+    f"{MIN_LOOK_S:g}.", minimum=MIN_LOOK_S)
 
 
 class ScreenWatch:

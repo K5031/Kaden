@@ -7,7 +7,14 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from kaden.api import Budget, McpServer, PermissionPolicy, PermissionRule, ToolSetting
+from kaden.api import (
+    Budget,
+    McpServer,
+    PermissionPolicy,
+    PermissionRule,
+    ToolSetting,
+    ToolValue,
+)
 from kaden.runtime.hooks import Hook
 
 # How the agent's tools behave: true whoever the agent is (a life's prompt has it too).
@@ -132,9 +139,9 @@ class ModuleState:
     # The settings the Tools module declares (its factory's user_config), and the saved
     # values its factory was given this run.
     tool_settings: tuple[ToolSetting, ...] = ()
-    tool_values: Mapping[str, bool | str] = field(default_factory=dict)
+    tool_values: Mapping[str, ToolValue] = field(default_factory=dict)
     # What the factory was given for them, config.toml's options included.
-    tools_given: Mapping[str, bool | str] = field(default_factory=dict)
+    tools_given: Mapping[str, ToolValue] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)

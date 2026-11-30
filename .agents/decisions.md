@@ -1191,7 +1191,8 @@ The design is in [the note](notes/implemented/2026-11-25-tool-settings.md); the 
 |---|---|
 | Where the declaration is read | `modules.declared_settings(factory)` imports the Tools factory in `load_config`; a factory that does not load, or declares a wrong type or a default of another type, declares nothing (logged) |
 | The file | `[tool_settings]` in `settings.toml`, written whole on each change (not merged as a table), so a value of None leaves it; values of settings the running Tools module does not declare are dropped then |
-| Checks | `modules.takes`: a `boolean` takes a bool; a `string` a str; a `choice` one of its values. Unknown name or other value: ValueError naming it |
+| Checks | `modules.takes`: a `boolean` takes a bool; a `string` a str; a `choice` one of its values; a `number` a finite int or float (not a bool) at least its `minimum`. Unknown name or other value: ValueError naming it. A config.toml option of a declared setting is checked too: one it does not take is left out, with a warning, and the factory uses its default |
+| A number in the desktop app | `QDoubleSpinBox`, one decimal, from its minimum (or -1e9) to 1e9 (`NUMBER_MAX`: a spin box needs a top) |
 | Restart needed | When the saved values differ from those the factory was given this run; a quick switch applied live counts as given (`ModuleSettings.take_live`) |
 | Quick switch notice | `[The user turned on <title>]` or `off`, a life's only, delivered with its watches' firings at its next turn (`_fired`), so it starts none |
 | The life's process | `Life.running` is false once its process ends by itself (the app is told) or a start fails (the process is closed); a later `start` tries again. `aclose` during a start waits for that start to close its process; the caller of the start that was closed gets a `RuntimeStateError` ("closed while it started"), not a cancellation |
@@ -1353,10 +1354,10 @@ The design is in [the note](notes/implemented/2026-11-23-spectator.md); the choi
 
 | Choice | Decision |
 |---|---|
-| Timings | A look every 5 s (`LOOK_S`); after an outcome is confirmed (let through and delivered, or turned away) the next look follows at once, so a settled change reaches the gate within 5–10 s |
+| Timings | A look every 5 s (`LOOK_S`), or the user's `spectator_every`, at least 2 s (`MIN_LOOK_S`: below it the desktop renders and Kaden decodes full-screen PNGs almost back to back, and "settled" loses its meaning), applied at the next start like other tool settings; after an outcome is confirmed (let through and delivered, or turned away) the next look follows at once, so a settled change reaches the gate within one to two intervals |
 | Changed | Mean absolute difference of 64 × 36 greyscale thumbnails (bilinear), 0–1, at least 0.08 (`CHANGE`) from the last outcome given; settled: the next look within 0.08 of it. The first look after the switch is turned on counts as changed |
 | The picture | JPEG, quality 80, at most 1568 px on the long edge (`LONG_EDGE`) |
-| Failed capture | Logged at info, nothing given, looked at again after `LOOK_S`; never the watch's error back-off, so it resumes within 5 s of the screen unlocking |
+| Failed capture | Logged at info, nothing given, looked at again after one interval; never the watch's error back-off, so it resumes within one interval of the screen unlocking |
 | The gate's request | `SCREEN_SYSTEM`; the life's instruction, at most 40 of its notes' titles (`SCREEN_NOTE_TITLES`), the question and the outcome's text between `<<< >>>`, its pictures; 60 tokens out. A first line starting with "no" turns it away; anything else lets it through. Reasons are logged as `watch_screened` |
 | The question | `spectator.QUESTION`: whether the agent would want to see the screen as it is now, enough to look up from what it is doing |
 | The button | The switch's icon (`screen`), accent while on, muted while off; tooltip "<title>: on. <description>" (or off) |

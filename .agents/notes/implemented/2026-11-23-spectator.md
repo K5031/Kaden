@@ -35,7 +35,8 @@ changed (a new tab, scrolled code, a loading screen) are nothing it would remark
 ### Three layers
 
 1. **Change filter** (`ScreenWatch`, `kaden.tools.shell_files.spectator`): a capture
-   every `LOOK_S` (5 s), shrunk to a 64 × 36 greyscale thumbnail (Pillow), compared with
+   every `LOOK_S` (5 s; the user's **Spectator looks every**, `spectator_every`, a number
+   of at least 2 s), shrunk to a 64 × 36 greyscale thumbnail (Pillow), compared with
    the thumbnail of the last outcome it gave: the mean difference of pixels, 0–1. Above
    `CHANGE` (0.08) it looks once more and gives an outcome only if that look is within
    `CHANGE` of it (a settled screen, not a scroll or a video in motion). Comparing with
@@ -104,6 +105,9 @@ changed (a new tab, scrolled code, a loading screen) are nothing it would remark
 - **A gap after each outcome** (3 minutes, the first build): bounded the gate to 20
   requests an hour on a busy screen, but held back the moments the gate exists to pass;
   the gate and the daily amount bound cost, and a day of logs shows what it is.
+- **How often as a choice** (2, 5, 15 or 60 s): no number type needed, but the user
+  wanted any value; a number with a floor gives that and keeps captures from running
+  back to back.
 - **Looking as fast as captures come back.** Keeps a core busy decoding full-screen PNGs,
   and two looks a fraction of a second apart look "settled" mid-scroll.
 - **Change filter alone** (one wake per 10 minutes at most). No gate in the contract, but

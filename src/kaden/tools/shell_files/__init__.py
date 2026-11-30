@@ -61,6 +61,7 @@ from kaden.api import (
     Tools,
     ToolSetting,
     ToolSpec,
+    ToolValue,
     foreground_timeout,
 )
 from kaden.tools.shell_files import (
@@ -307,13 +308,15 @@ def _page_range(pages: str | None, total: int) -> tuple[int, int]:
 
 def factory(options: dict[str, Any], paths: InstancePaths) -> ShellFilesTools:
     """Options: root (default: the current directory), shell_timeout, shell_stall_timeout,
-    bilibili_wake and spectator (settings of the user's: user_config)."""
+    bilibili_wake, spectator and spectator_every (settings of the user's: user_config)."""
     options = dict(options)
     account = bili_account.Account(paths.data_dir,
                                    wake=options.pop("bilibili_wake", "follows"))
     return ShellFilesTools(Path(options.pop("root", Path.cwd())), account=account,
                            read_record=paths.data_dir / READ_RECORD,
-                           watch_screen=bool(options.pop(spectator.SETTING, False)), **options)
+                           watch_screen=bool(options.pop(spectator.SETTING, False)),
+                           screen_every=float(options.pop(spectator.EVERY, spectator.LOOK_S)),
+                           **options)
 
 
 factory.display_name = "Shell, files and web"  # type: ignore[attr-defined]
@@ -323,6 +326,7 @@ factory.user_config = (  # type: ignore[attr-defined]
                 "Whose messages start a turn. The rest wait unread.",
                 dict(bili_account.WAKE)),
     spectator.USER_SETTING,
+    spectator.EVERY_SETTING,
 )
 
 
@@ -347,10 +351,12 @@ class ShellFilesTools(Tools):
         account: bili_account.Account | None = None,
         read_record: Path | None = None,
         watch_screen: bool = False,
+        screen_every: float = spectator.LOOK_S,
     ) -> None:
         """`account`: the instance's own Bilibili account (its data folder's); none without.
         `read_record`: where what each conversation read is kept; None keeps it in memory.
-        `watch_screen`: the user's Spectator switch, which keeps ScreenWatch on a life."""
+        `watch_screen`: the user's Spectator switch, which keeps ScreenWatch on a life;
+        `screen_every`: seconds between its captures."""
         self._default = Path(root).expanduser().resolve()
         self._found = sandbox.find()  # this system's, if it works here
         # Files the user attached: the sandbox shows each, read-only, where it is.
@@ -362,7 +368,8 @@ class ShellFilesTools(Tools):
         self._screen = screen_tools or screen.Screen(screen.find())
         capture = self._screen.capture
         self._screen_watch = screen_watch or (
-            spectator.ScreenWatch(capture) if capture is not None else None)
+            spectator.ScreenWatch(capture, look_s=screen_every) if capture is not None
+            else None)
         self._watch_screen = watch_screen
         self._account = account
         # Each conversation's files as it last read or wrote them: (conversation, file)
@@ -411,7 +418,7 @@ class ShellFilesTools(Tools):
     def _watching(self) -> bool:
         return self._watch_screen and self._screen_watch is not None
 
-    async def apply_setting(self, name: str, value: bool | str) -> None:
+    async def apply_setting(self, name: str, value: ToolValue) -> None:
         if name == spectator.SETTING:
             self._watch_screen = bool(value)
 

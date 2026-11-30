@@ -80,6 +80,7 @@ from kaden.api import (
     ToolStarted,
     ToolStatus,
     ToolTitles,
+    ToolValue,
     UsageSnapshot,
     UsageUpdated,
     WatchesChanged,
@@ -1081,7 +1082,7 @@ class SettingsForm:
     permissions: PermissionPolicy
     instructions: str
     permission_rules: tuple[PermissionRule, ...] = ()  # the saved answers kept
-    tool_settings: Mapping[str, bool | str] = field(default_factory=dict)  # name -> value
+    tool_settings: Mapping[str, ToolValue] = field(default_factory=dict)  # name -> value
 
 
 def form_from(settings: Settings) -> SettingsForm:
@@ -1129,7 +1130,7 @@ def settings_update(current: Settings, form: SettingsForm) -> SettingsUpdate:
     return SettingsUpdate(**changes)
 
 
-def tool_changes(current: Settings, values: Mapping[str, bool | str]) -> dict[str, bool | str]:
+def tool_changes(current: Settings, values: Mapping[str, ToolValue]) -> dict[str, ToolValue]:
     """The tool settings whose value is not the one saved."""
     return {t.name: values[t.name] for t in current.tool_settings
             if t.name in values and values[t.name] != t.value}

@@ -152,3 +152,16 @@ async def test_one_look_at_a_time():
     second = await gives(watch)
     assert second.is_error and not second.retry
     first.cancel()
+
+
+def test_how_often_it_looks_is_the_users_with_a_floor(tmp_path: Path, monkeypatch):
+    from kaden.api import InstancePaths
+
+    [every] = [s for s in factory.user_config  # type: ignore[attr-defined]
+               if s.name == spectator.EVERY]
+    assert every.type == "number" and every.default == spectator.LOOK_S
+    assert every.minimum == spectator.MIN_LOOK_S
+    monkeypatch.setattr(screen, "find", lambda: Screens(png(40)))
+    tools = factory({"root": str(tmp_path), spectator.EVERY: 12},
+                    InstancePaths(data_dir=tmp_path))
+    assert tools._screen_watch is not None and tools._screen_watch._look_s == 12.0

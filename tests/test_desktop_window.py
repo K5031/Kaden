@@ -24,6 +24,7 @@ from PySide6.QtGui import QAction, QColor, QContextMenuEvent, QTextCursor
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import (
     QApplication,
+    QDoubleSpinBox,
     QInputDialog,
     QLabel,
     QMenu,
@@ -3125,10 +3126,29 @@ async def test_what_the_tools_declare_has_a_page_in_settings(make, qapp):
     assert rows.controls["wake"].currentText() == "From accounts it follows"
     rows.controls["wake"].setCurrentIndex(rows.controls["wake"].findData("nobody"))
     rows.controls["greet"].setChecked(True)
+    every = rows.controls["every"]
+    assert isinstance(every, QDoubleSpinBox) and every.minimum() == 2.0
+    assert every.value() == 5.0
+    every.setValue(1.0)  # held to its minimum
+    assert every.value() == 2.0
+    every.setValue(7.5)
     dialog._save()
     await eventually(lambda: not dialog.isVisible())
     values = {t.name: t.value for t in (await h.runtime.settings()).tool_settings}
-    assert values == {"wake": "nobody", "greet": True, "signature": ""}
+    assert values == {"wake": "nobody", "greet": True, "signature": "", "every": 7.5}
+
+
+def test_a_number_shown_rounded_is_saved_as_it_was_unless_changed(qapp):
+    """The box shows one decimal: a value saved another way (2.25) is not rewritten as
+    2.2 by a save that did not touch it, which would restart the life each time."""
+    from kaden.api import ToolSetting
+    from kaden.frontends.desktop.settings import ToolSettingRows
+
+    every = ToolSetting("every", "Every", "number", 5.0, value=2.25, minimum=2.0)
+    rows = ToolSettingRows([every])
+    assert rows.values() == {"every": 2.25}
+    rows.controls["every"].setValue(3.0)
+    assert rows.values() == {"every": 3.0}
 
 
 async def test_tools_that_declare_nothing_have_no_page(make, qapp):
