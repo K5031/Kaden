@@ -96,6 +96,7 @@ class VoiceMode(QObject):
         self.listening = self.speaking = False
         self._recordings: list[str] = []  # the names of the voices copied from recordings
         self.voice = self._voices_of(self.providers()[0])[0]
+        self._speak_as: str | None = None  # spoken in place of `voice` (speak_as)
         self.status = ""
         self.progress: float | None = None  # of the model download, while it runs
         self._engine: Engine | None = None
@@ -234,6 +235,26 @@ class VoiceMode(QObject):
     def _voices_of(self, provider: str) -> list[str]:
         return [NATURAL, *self._recordings] if provider == CHATTERBOX else list(KOKORO_VOICES)
 
+    @property
+    def speaking_as(self) -> str:
+        """The voice it speaks in: the one given to speak_as where the provider has it,
+        else the voice chosen."""
+        return self._speak_as if self._speak_as in self.voices() else self.voice
+
+    def speak_as(self, name: str | None) -> None:
+        """Speak as `name` in place of the voice chosen while it is one of voices() (the
+        life's voice, in its view); None: as the voice chosen. Never another engine."""
+        self._speak_as = name
+        self._engine_speaks_as()
+
+    def _engine_speaks_as(self) -> None:
+        """The loaded engine, where it is the provider's, set to speaking_as."""
+        engine = self._engine
+        if (engine is not None and self._engine_natural == self._speaks_naturally()
+                and engine.voice != self.speaking_as):  # type: ignore[attr-defined]
+            engine.voice = self.speaking_as  # type: ignore[attr-defined]
+            asyncio.ensure_future(self._warm())
+
     def is_recording(self, name: str) -> bool:
         """Whether `name` is a voice copied from a recording (which can be removed)."""
         return name in self._recordings
@@ -264,29 +285,30 @@ class VoiceMode(QObject):
         """Speak as `name` (one of voices()) from now on; any other name changes nothing."""
         if name not in [v for p in self.providers() for v in self._voices_of(p)]:
             return
+        before = self.voice
         self.voice = name
         self._chosen[self.provider] = name
         engine = self._engine
         if engine is None:  # a load under way loads what is chosen (_ready, preload)
             return
         if self._engine_natural == self._speaks_naturally(name):
-            engine.voice = name  # type: ignore[attr-defined]
-            asyncio.ensure_future(self._warm())
+            self._engine_speaks_as()
         elif self._starting is not None:  # starting: _ready loads the engine for it
             return
         elif self.on:  # another engine speaks it: asked for, then this one is freed
             if self._switching is None or self._switching.done():
                 self._switching = asyncio.ensure_future(
-                    self._switch_engine(engine.voice))  # type: ignore[attr-defined]
+                    self._switch_engine(before))
         elif not self._previews:  # a preview speaking frees it after (_ready swaps it)
             self._drop_engine()
             if self.load_at_start:
                 asyncio.ensure_future(self.preload())
 
-    async def _switch_engine(self, speaking_as: str) -> None:
+    async def _switch_engine(self, before: str) -> None:
         """With voice on: the chosen voice's models fetched first, with the user's yes;
-        then its engine speaks in place of this one. On a no, `speaking_as`, the engine's
-        voice, speaks on. One at a time: a voice chosen meanwhile is the one switched to."""
+        then its engine speaks in place of this one. On a no, `before`, the voice chosen
+        before, of the engine loaded, is chosen again. One at a time: a voice chosen
+        meanwhile is the one switched to."""
         assert self.folder is not None
         while True:
             chosen = self.voice
@@ -294,7 +316,8 @@ class VoiceMode(QObject):
             if needed and not await self._get(needed):
                 if self._speaks_naturally(self.voice) != self._engine_natural:
                     self._chosen.pop(self.provider, None)
-                    self.voice = speaking_as
+                    self.voice = before
+                    self._engine_speaks_as()  # one chosen meanwhile may have set it
                 self._say("")
                 return
             if self.voice == chosen or not needed:
@@ -354,6 +377,8 @@ class VoiceMode(QObject):
         self._recordings.remove(name)
         if self.voice == name:
             self.set_voice(NATURAL)
+        else:
+            self._engine_speaks_as()  # it may have been spoken as
 
     @staticmethod
     def _recorded(folder: Path) -> list[str]:
@@ -441,7 +466,7 @@ class VoiceMode(QObject):
         make = self._given_engine or (_chatterbox if natural else _kokoro)
         engine = await asyncio.to_thread(make, self.folder)
         if natural == self._speaks_naturally():  # else another engine's: _ready swaps it
-            engine.voice = self.voice  # type: ignore[attr-defined]
+            engine.voice = self.speaking_as  # type: ignore[attr-defined]
         self._engine, self._engine_natural = engine, natural
         await self._warm()
         self._free_if_unused()  # turned off while it loaded

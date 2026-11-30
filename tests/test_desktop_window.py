@@ -2401,6 +2401,11 @@ async def test_the_chosen_voice_is_kept_with_the_look(tmp_path):
     assert await window_module.load_suggest(saved) is False  # off by default
     await window_module.save_look(saved, voice="Bella", suggest=True)
     assert await window_module.load_suggest(saved) is True
+    # The life's own voice: none (the chats') unless the user chose one.
+    assert await window_module.load_voice(saved, life=True) is None
+    await window_module.save_look(saved, voice="Bella", life_voice="Nicole")
+    assert await window_module.load_voice(saved, life=True) == "Nicole"
+    assert await window_module.load_voice(saved) == "Bella"
 
 
 def guessing(guess: str) -> Any:
@@ -3390,6 +3395,48 @@ async def test_the_lifes_settings_are_pages_that_do_not_grow(make, qapp):
     dialog.nav.setCurrentRow(2)
     assert dialog.stack.currentWidget().isVisible()
     dialog.close()
+
+
+async def test_the_life_speaks_in_its_own_voice_chosen_in_its_settings(make, qapp):
+    """Its settings choose its voice, of the chats' provider, at once; voice speaks as it
+    in its view and as the chats' voice in theirs."""
+    h: Harness = await make()
+    await h.start()
+    them: Harness = await make()
+    await them.start()
+    life = FakeLife(them.runtime)
+    controller = Controller(h.runtime, ConversationModel())
+    window = MainWindow(h.runtime, controller, life=life)
+    asyncio.create_task(controller.run())
+    window.voice.set_voice("Bella")
+    window.continuous_switch.click()
+    await eventually(lambda: window.showing_life)
+    assert window.voice.speaking_as == "Bella"  # the chats' until one is chosen
+    window.view_gear_button.click()
+    await eventually(lambda: isinstance(window._dialog, LifeSettingsDialog)
+                     and window._dialog.isVisible())
+    dialog = window._dialog
+    names = [dialog.voice.itemText(i) for i in range(dialog.voice.count())]
+    assert names == ["Same as your chats", *window.voice.voices()]
+    assert dialog.voice.currentIndex() == 0 and dialog.play_voice.isEnabled()
+    dialog.voice.setCurrentText("Nicole")
+    assert window.life_voice == "Nicole" and window.voice.speaking_as == "Nicole"
+    assert window.voice.voice == "Bella"  # the chats' stays theirs
+    dialog.reject()
+    window.continuous_switch.click()
+    await eventually(lambda: not window.showing_life)
+    assert window.voice.speaking_as == "Bella"
+    window.continuous_switch.click()
+    await eventually(lambda: window.showing_life)
+    assert window.voice.speaking_as == "Nicole"
+    # One the provider no longer has shows as the chats', and is that from then on.
+    window.set_life_voice("Gone")
+    window.view_gear_button.click()
+    await eventually(lambda: isinstance(window._dialog, LifeSettingsDialog)
+                     and window._dialog is not dialog and window._dialog.isVisible())
+    assert window._dialog.voice.currentIndex() == 0 and window.life_voice is None
+    window._dialog.reject()
+    window.close()
 
 
 async def test_the_lifes_settings_show_their_descriptions_whole(make, qapp):

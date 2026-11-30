@@ -187,12 +187,14 @@ async def load_themes(folder: Path) -> None:
 
 
 async def save_look(path: Path, voice: str = DEFAULT_VOICE, *, life: bool = False,
-                    load_voice: bool = False, suggest: bool = False) -> None:
+                    load_voice: bool = False, suggest: bool = False,
+                    life_voice: str | None = None) -> None:
     """Remember the zoom and the theme in use, the voice chosen, whether the life's view
-    was open (so the app opens on it again), whether voice loads at start, and whether
-    a chat suggests the user's next message."""
+    was open (so the app opens on it again), whether voice loads at start, whether a
+    chat suggests the user's next message, and the life's own voice (None: the chats')."""
     look = json.dumps({"zoom": theme.zoom(), "theme": theme.choice(), "voice": voice,
-                       "life": life, "load_voice": load_voice, "suggest": suggest})
+                       "life": life, "load_voice": load_voice, "suggest": suggest,
+                       "life_voice": life_voice})
     await asyncio.to_thread(path.write_text, look, encoding="utf-8")
 
 
@@ -221,12 +223,14 @@ async def load_suggest(path: Path) -> bool:
 
 
 
-async def load_voice(path: Path) -> str | None:
-    """The name of the voice saved in `path`; None where there is none (voice mode then
-    speaks in its first provider's first voice)."""
+async def load_voice(path: Path, *, life: bool = False) -> str | None:
+    """The name of the voice saved in `path`, or (`life`) the life's own; None where
+    there is none (voice mode then speaks in its first provider's first voice; the life,
+    in the chats')."""
     def read() -> str | None:
         try:
-            name = json.loads(path.read_text(encoding="utf-8")).get("voice")
+            name = json.loads(path.read_text(encoding="utf-8")).get(
+                "life_voice" if life else "voice")
         except (OSError, ValueError, AttributeError):
             return None
         return name if isinstance(name, str) else None
@@ -294,6 +298,7 @@ class MainWindow(QMainWindow):
             controller, zoom_file.parent / VOICE_DIR if zoom_file is not None else None,
             self._ask)
         self.voice.changed.connect(self._show_voice)
+        self.life_voice: str | None = None  # the life's own (desktop.json "life_voice")
         # Custom themes, kept beside the zoom's file; saving one restyles the app at once.
         self._themes_dir = zoom_file.parent / theme.THEMES_DIR if zoom_file else None
         self._themes_watch = QFileSystemWatcher(self)
@@ -1507,6 +1512,7 @@ class MainWindow(QMainWindow):
         in the title bar), or the chats'. While it wakes, a line
         stands where its conversation will be."""
         self._life_on = on
+        self.voice.speak_as(self.life_voice if on else None)
         self.main_area.set_life(on)  # its own backdrop
         self.conversation.set_per_conversation(not on)
         self.sidebar.setVisible(not on)
@@ -1872,6 +1878,13 @@ class MainWindow(QMainWindow):
 
         self.controller.command(load())
 
+    def set_life_voice(self, name: str | None) -> None:
+        """The life's own voice, of the chats' provider (None: the chats'), spoken in its
+        view."""
+        self.life_voice = name
+        if self._life_on:
+            self.voice.speak_as(name)
+
     def _open_life_settings(self, page: str | None = None) -> None:
         life = self.life
         assert life is not None
@@ -1913,7 +1926,9 @@ class MainWindow(QMainWindow):
             dialog = LifeSettingsDialog(self, self.home, life.name, life.about,
                                         await life.runtime.settings(), life.daily_usd,
                                         models=models, model=life.model,
-                                        memory=self.controller)  # its own: the view's
+                                        memory=self.controller,  # its own: the view's
+                                        voice=(self.voice, self.life_voice,
+                                               self.set_life_voice))
             dialog.saved = saved
             self._dialog = dialog
             if page is not None:

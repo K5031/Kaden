@@ -32,7 +32,8 @@ models at speaking speed.
   Add…, kept in the voice folder under the file's name); Kokoro's five named voices,
   light on the CPU. The provider picks the engine: another one frees the loaded engine
   and loads its own, at once while voice is on. Without the natural voice, Kokoro alone,
-  and no provider row.
+  and no provider row. The life's own voice is one of the provider's: see [the life's
+  own voice](2026-11-30-the-lifes-own-voice.md).
 - On an RTX 5060, it makes speech about twice as fast as it plays, in 3.7 GB of GPU
   memory; as each sentence is made while the one before plays, only the first of a reply
   is waited for. Sentences are spoken as each is

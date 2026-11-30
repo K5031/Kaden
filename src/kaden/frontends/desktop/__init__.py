@@ -103,6 +103,7 @@ class DesktopFrontend(Frontend):
                 window.continuous_switch.setChecked(True)  # where the user left off
         if self.zoom_file is not None:
             await window.voice.restore(await load_voice(self.zoom_file))
+            window.set_life_voice(await load_voice(self.zoom_file, life=True))
             if await load_voice_at_start(self.zoom_file):
                 window.voice.load_at_start = True
                 controller.command(window.voice.preload())
@@ -134,7 +135,8 @@ class DesktopFrontend(Frontend):
                 await save_look(self.zoom_file, window.voice.voice,
                                 life=window.showing_life,
                                 load_voice=window.voice.load_at_start,
-                                suggest=window.suggest_next)
+                                suggest=window.suggest_next,
+                                life_voice=window.life_voice)
 
     async def _hand_over(self, data_dir: Path) -> None:
         """Another Kaden has the data folder: bring its window forward, or, when none

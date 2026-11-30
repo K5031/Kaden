@@ -1475,3 +1475,84 @@ async def test_a_preload_follows_a_voice_of_the_other_engine_chosen_meanwhile(
     await loading
     await eventually(lambda: mode._engine is not None and mode._engine.voice == "Michael")
     assert [k for k, _ in made][-1] == "kokoro"
+
+
+async def test_speaking_as_another_voice_sets_the_engines_voice_without_a_reload(tmp_path):
+    """The life's voice, while its view shows: a voice of the provider in place of the one
+    chosen, which stays the chosen one; one the provider lacks speaks as the chosen one."""
+    from kaden.frontends.desktop.voice.mode import VoiceMode
+
+    made: list[ScriptedEngine] = []
+
+    def make(_folder: Path) -> ScriptedEngine:
+        made.append(ScriptedEngine())
+        return made[-1]
+
+    mode = VoiceMode(Controller(), tmp_path, yes, engine=make, microphone=FakeMicrophone,
+                     speaker=Speaker, models=(), natural=False)
+    mode.set_voice("Bella")
+    mode.speak_as("Nicole")
+    mode.toggle_speaker()
+    await eventually(lambda: mode.spoken)
+    assert made[0].voice == "Nicole" and mode.voice == "Bella"  # type: ignore[attr-defined]
+    mode.speak_as(None)
+    await eventually(lambda: made[0].warmed[-1:] == ["Bella"])
+    mode.speak_as("Not a voice")
+    assert mode.speaking_as == "Bella"
+    mode.speak_as("Nicole")
+    mode.set_voice("Heart")  # the chats' voice changes; the life's is still spoken
+    await eventually(lambda: made[0].warmed[-1:] == ["Nicole"])
+    assert made[0].voice == "Nicole" and len(made) == 1  # type: ignore[attr-defined]
+    mode.stop()
+
+
+async def test_a_removed_recording_spoken_as_falls_back_to_the_voice_chosen(tmp_path):
+    from kaden.frontends.desktop.voice.mode import VoiceMode
+    from kaden.frontends.desktop.voice.natural import NATURAL
+
+    engine = ScriptedEngine()
+    mode = VoiceMode(Controller(), tmp_path, yes, engine=lambda _folder: engine,
+                     microphone=FakeMicrophone, speaker=Speaker, models=(), natural=True,
+                     prepare=lambda source, target: target.write_bytes(source.read_bytes()))
+    recording = tmp_path / "Ann.wav"
+    recording.write_bytes(b"RIFF")
+    await mode.add_recording(recording)
+    mode.set_voice(NATURAL)
+    mode.speak_as("Ann")
+    mode.load_at_start = True
+    await mode.preload()
+    assert engine.voice == "Ann"  # type: ignore[attr-defined]
+    await mode.remove_recording("Ann")
+    assert mode.speaking_as == NATURAL and engine.voice == NATURAL  # type: ignore[attr-defined]
+
+
+async def test_saying_no_after_another_voice_of_the_engine_was_chosen_speaks_the_one_kept(
+        tmp_path, monkeypatch):
+    """What is chosen again on a no is what the engine speaks, not a voice chosen while
+    it was asked."""
+    from kaden.frontends.desktop.voice.mode import NATURAL, VoiceMode
+
+    made = kinds(monkeypatch, missing_for="kokoro")
+    answer: asyncio.Future[bool] = asyncio.get_running_loop().create_future()
+    asked: list[str] = []
+
+    async def ask(text: str, details: str) -> bool:
+        asked.append(text)
+        return await answer
+
+    mode = VoiceMode(Controller(), tmp_path, ask, microphone=FakeMicrophone, speaker=Speaker,
+                     natural=True, prepare=prepared)
+    recording = tmp_path / "Ann.wav"
+    recording.write_bytes(b"RIFF")
+    await mode.add_recording(recording)
+    mode.set_voice(NATURAL)
+    mode.toggle_speaker()
+    await eventually(lambda: mode.spoken)
+    mode.set_voice("Bella")  # the other engine: asked for
+    await eventually(lambda: asked)
+    mode.set_voice("Ann")  # this engine's, while asked
+    mode.set_voice("Bella")
+    answer.set_result(False)
+    await eventually(lambda: mode.voice == NATURAL)
+    assert made[0][1].voice == NATURAL  # type: ignore[attr-defined]
+    mode.stop()

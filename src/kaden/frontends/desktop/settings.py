@@ -186,9 +186,12 @@ class LifeSettingsDialog(QDialog):
     def __init__(self, parent: QWidget, controller: Controller, name: str, about: str,
                  settings: Settings, daily_usd: float | None, *,
                  models: Sequence[ModelInfo] = (), model: str | None = None,
-                 memory: Controller) -> None:
+                 memory: Controller,
+                 voice: tuple[VoiceMode, str | None, Callable[[str | None], None]]
+                 | None = None) -> None:
         """`memory`: the controller of the life's own view, whose memory its Memory page
-        shows (the chats' controller, `controller`, runs the save)."""
+        shows (the chats' controller, `controller`, runs the save). `voice`: voice mode,
+        the life's own voice (None: the chats') and what sets it, at once."""
         super().__init__(parent)
         self._controller = controller  # runs the save
         self.settings, self.daily_usd, self.chosen_model = settings, daily_usd, model
@@ -211,6 +214,25 @@ class LifeSettingsDialog(QDialog):
         self.model.setCurrentIndex(max(0, self.model.findData(model)))
         self.tool_rows = ToolSettingRows(settings.tool_settings)
         self.answers = SavedAnswers(settings.permission_rules)
+        # Its own voice, of the chats' provider: chosen at once, as the chats' is.
+        self.voice = QComboBox()
+        self.voice.addItem("Same as your chats", None)
+        self.play_voice = QPushButton("Play")
+        self.play_voice.setEnabled(voice is not None)
+        if voice is not None:
+            mode, chosen, choose = voice
+            for spoken in mode.voices():
+                self.voice.addItem(spoken, spoken)
+            self.voice.setCurrentIndex(max(0, self.voice.findData(chosen)))
+            if self.voice.findData(chosen) < 0:  # not the provider's: what shows is kept
+                choose(None)
+            self.voice.currentIndexChanged.connect(lambda _: choose(self.voice.currentData()))
+            mode.hold()  # trying voices loads them once, freed when the settings close
+            self.finished.connect(lambda _result: mode.release())
+            self.play_voice.clicked.connect(lambda: controller.command(mode.preview()))
+        voice_row = QHBoxLayout()
+        voice_row.addWidget(self.voice)
+        voice_row.addWidget(self.play_voice)
         pages: dict[str, QWidget] = {"General": _page(
             "General",
             _setting("Name", "What they are called.", self.name),
@@ -218,6 +240,8 @@ class LifeSettingsDialog(QDialog):
                      below=True),
             _setting("Model", "Runs all they do: replies, their own time, upkeep. A change "
                      "restarts them.", self.model),
+            _setting("Voice", "When you talk with them; one of your voice provider's. "
+                     "Applies at once.", voice_row),
             _setting("Daily amount (US$)", "What their own time may cost a day. Your "
                      "messages always reach them.", self.daily))}
         if self.tool_rows.rows:
