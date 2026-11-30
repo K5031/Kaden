@@ -71,9 +71,13 @@ _THINKING = ("thinking", "redacted_thinking")
 # whole thought, then the answer arrives at once. Kaden asks for a summary of both.
 _ALWAYS_THINKS = re.compile(r"claude-(?:(?:opus|sonnet|haiku)-5|fable|mythos)\b")
 SHOWN_THINKING = {"type": "adaptive", "display": "summarized"}
-# Models that refuse {"type": "disabled"} and turn thinking off with "between_tools" (no
-# thinking before the answer; updates between tool calls come back as thinking blocks).
-_THINKING_OFF_BETWEEN_TOOLS = re.compile(r"claude-(?:opus-5-5|sonnet-5-5|fable|mythos)\b")
+# Sonnet 5.5 refuses {"type": "disabled"} and turns thinking off with "between_tools" (no
+# thinking before the answer; updates between tool calls come back as thinking blocks);
+# no other model takes "between_tools".
+_THINKING_OFF_BETWEEN_TOOLS = re.compile(r"claude-sonnet-5-5\b")
+# Models whose thinking is always on: "disabled" and "between_tools" are refused alike, so
+# thinking off is the least of it: adaptive, at effort low (unless effort is configured).
+_THINKING_ALWAYS_ON = re.compile(r"claude-(?:opus-5-5|fable|mythos)\b")
 _THINKING_OFF = {"type": "disabled"}
 _INVALID_ID_CHARS = re.compile(r"[^a-zA-Z0-9_-]")  # ids from other providers may break the API
 _TRANSIENT_ERROR_TYPES = {"rate_limit_error", "overloaded_error", "api_error", "timeout_error"}
@@ -139,8 +143,18 @@ _PRICES = {
 def _thinking_as_taken(model: str, body: dict[str, Any]) -> dict[str, Any]:
     """The options with thinking off said as `model` takes it, in any request: upkeep's
     (maintenance_options), or a turn's if the user's options say so."""
-    if body.get("thinking") == _THINKING_OFF and _THINKING_OFF_BETWEEN_TOOLS.match(model):
-        return {**body, "thinking": {"type": "between_tools"}}
+    if body.get("thinking") != _THINKING_OFF:
+        return body
+    if _THINKING_OFF_BETWEEN_TOOLS.match(model):
+        taken = {**body, "thinking": {"type": "between_tools"}}
+        configured = body.get("output_config", {})
+        if configured.get("effort") in ("xhigh", "max"):  # refused above high with it
+            taken["output_config"] = {**configured, "effort": "high"}
+        return taken
+    if _THINKING_ALWAYS_ON.match(model):
+        configured = body.get("output_config", {})
+        return {**body, "thinking": {"type": "adaptive"},
+                "output_config": {"effort": "low", **configured}}
     return body
 
 

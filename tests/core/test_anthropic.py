@@ -516,25 +516,55 @@ async def test_maintenance_options_apply_only_to_maintenance(
     assert anthropic.stub.bodies[-1].get("thinking") == sent
 
 
-@pytest.mark.parametrize("model, sent", [
-    ("claude-haiku-5-5", {"type": "disabled"}),  # takes it as it is
-    ("claude-sonnet-5-5", {"type": "between_tools"}),  # turns thinking off this way only
-    ("claude-opus-5-5", {"type": "between_tools"}),
-    ("claude-fable-5-2", {"type": "between_tools"}),
-    ("claude-mythos-1", {"type": "between_tools"}),
-    ("claude-sonnet-5-5-20261001", {"type": "between_tools"}),  # a dated id
-    ("claude-sonnet-5", {"type": "disabled"}),  # Sonnet 5 takes "disabled"
+LEAST = {"type": "adaptive"}  # thinking always on: as little as it takes (effort low)
+
+
+@pytest.mark.parametrize("model, sent, effort", [
+    ("claude-haiku-5-5", {"type": "disabled"}, None),  # takes it as it is
+    ("claude-sonnet-5", {"type": "disabled"}, None),  # Sonnet 5 takes "disabled"
+    ("claude-sonnet-5-5", {"type": "between_tools"}, None),  # off this way, and only it
+    ("claude-sonnet-5-5-20261001", {"type": "between_tools"}, None),  # a dated id
+    # Thinking cannot be turned off: "disabled" and "between_tools" are refused alike.
+    ("claude-opus-5-5", LEAST, "low"),
+    ("claude-fable-5-2", LEAST, "low"),
+    ("claude-mythos-5-2", LEAST, "low"),
+    ("claude-mythos-1", LEAST, "low"),
+    ("claude-opus-5-5-20261001", LEAST, "low"),  # a dated id
+    ("claude-opus-5", {"type": "disabled"}, None),  # Opus 5 takes "disabled"
 ])
-async def test_thinking_off_is_sent_as_each_model_takes_it(model: str, sent: dict) -> None:
+async def test_thinking_off_is_sent_as_each_model_takes_it(
+        model: str, sent: dict, effort: str | None) -> None:
     """The configuration says thinking off for maintenance (as config.toml's default
-    does); a model that refuses "disabled" gets its own way of saying it, so maintenance
-    on it works (Continuous running everything on Sonnet 5.5)."""
+    does); a model that refuses "disabled" gets its own way of saying it, or, where
+    thinking is always on, the least of it, so maintenance on it works (Continuous
+    running everything on Opus 5.5)."""
     anthropic = AnthropicDriver(maintenance_options={"thinking": {"type": "disabled"}})
     anthropic.queue_text()
     await collect(anthropic.core, InferenceRequest(model, "", [user("hi")], [],
                                                    max_output_tokens=256, maintenance=True))
     await anthropic.core.aclose()
-    assert anthropic.stub.bodies[-1].get("thinking") == sent
+    body = anthropic.stub.bodies[-1]
+    assert body.get("thinking") == sent
+    assert body.get("output_config", {}).get("effort") == effort
+
+
+@pytest.mark.parametrize("model, configured, sent", [
+    # A configured effort stands, and whatever else output_config holds.
+    ("claude-opus-5-5", {"effort": "medium", "format": "x"}, {"effort": "medium",
+                                                             "format": "x"}),
+    # "between_tools" is refused above effort high: held to high.
+    ("claude-sonnet-5-5", {"effort": "max"}, {"effort": "high"}),
+    ("claude-sonnet-5-5", {"effort": "low"}, {"effort": "low"}),
+])
+async def test_an_effort_the_configuration_sets_stands_as_the_model_takes_it(
+        model: str, configured: dict, sent: dict) -> None:
+    anthropic = AnthropicDriver(maintenance_options={
+        "thinking": {"type": "disabled"}, "output_config": configured})
+    anthropic.queue_text()
+    await collect(anthropic.core, InferenceRequest(model, "", [user("hi")], [],
+                                                   max_output_tokens=256, maintenance=True))
+    await anthropic.core.aclose()
+    assert anthropic.stub.bodies[-1]["output_config"] == sent
 
 
 @pytest.mark.parametrize("options, maintenance, sent", [

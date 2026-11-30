@@ -39,10 +39,13 @@ The user also wanted to see how long the model thought, as Claude's app shows it
 - **Off for upkeep, as each model takes it.** The Core option `maintenance_options` is
   merged over the others in the runtime's own requests (`InferenceRequest.maintenance`,
   see [maintenance marker](2026-11-02-maintenance-marker.md)), so
-  `thinking = { type = "disabled" }` there leaves the same model thinking in a turn. Opus
-  5.5, Sonnet 5.5, Fable and Mythos answer 400 to `disabled` and take
-  `{"type": "between_tools"}` instead, as their error says; the Core sends that for them
-  in any request (`_thinking_as_taken`).
+  `thinking = { type = "disabled" }` there leaves the same model thinking in a turn. The
+  Core says it as each model takes it, in any request (`_thinking_as_taken`): Sonnet 5.5
+  answers 400 to `disabled` and takes `{"type": "between_tools"}` instead (at effort
+  `high` or below: a configured `xhigh` or `max` is held to `high`), which no other model
+  takes; Opus 5.5, Fable and Mythos refuse both, as their thinking is always on, so
+  they get the least of it: `{"type": "adaptive"}` at effort `low`, unless the
+  configuration sets an effort.
 - **How long it thought** is measured by the runtime, not the Core (`_Stream.thought`):
   from the model call's start, or its last output that was not reasoning, to the first
   output after reasoning that is not reasoning, summed over the call. It is kept in
