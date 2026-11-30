@@ -132,6 +132,157 @@ def _page(title: str, *rows: QWidget) -> QScrollArea:
     return scroll
 
 
+class VoiceRows:
+    """The voice's rows, in the chats' Settings and the life's alike: the provider and
+    whether voice loads at start (the app's, one setting in both), and a voice with Play,
+    and Add… and remove for voices from a recording. The voice is the chats' (`own`
+    None), or the life's: `own` is its voice (None: the chats') and what sets it. All
+    apply at once."""
+
+    def __init__(self, parent: QDialog, mode: VoiceMode | None, controller: Controller,
+                 describe: str,
+                 own: tuple[str | None, Callable[[str | None], None]] | None = None) -> None:
+        self._parent, self._mode, self._controller = parent, mode, controller
+        self._own = own
+        self._own_voice = own[0] if own is not None else None
+        # Who speaks (Chatterbox, where installed, or Kokoro), then in which of its voices.
+        self.provider = QComboBox()
+        self.provider.addItems(mode.providers() if mode is not None else [KOKORO])
+        self.voice = QComboBox()
+        self.play = QPushButton("Play")
+        self.play.setEnabled(mode is not None)
+        # The natural voice speaks in any voice it hears in a recording.
+        self.add = QPushButton("Add…")
+        self.add.setToolTip("Add a voice from a recording")
+        self.remove = QToolButton()
+        self.remove.setIcon(theme.icon("close", theme.current().muted, 14))
+        self.remove.setToolTip("Remove this voice")
+        self.remove.setAccessibleName("Remove this voice")
+        self.load = Switch()  # loaded when Kaden starts, so the first click does not wait
+        self.load.setEnabled(mode is not None)
+        self.recording_dialog: QFileDialog | None = None
+        self._show(opening=True)
+        if mode is not None:
+            mode.hold()  # trying voices loads them once, freed when the settings close
+            mode.changed.connect(self._show)  # one taken back (its models refused)
+            parent.finished.connect(lambda _result: self._let_go())
+            self.provider.currentTextChanged.connect(self._choose_provider)
+            self.voice.currentIndexChanged.connect(self._choose)
+            self.play.clicked.connect(lambda: controller.command(mode.preview()))
+            self.add.clicked.connect(self._choose_recording)
+            self.remove.clicked.connect(self._confirm_removal)
+            self.load.setChecked(mode.load_at_start)
+            self.load.toggled.connect(lambda on: setattr(mode, "load_at_start", on))
+        row = QHBoxLayout()
+        for widget in (self.voice, self.play, self.add, self.remove):
+            row.addWidget(widget)
+        self.provider_row = _setting(
+            "Voice provider", "Chatterbox: natural, and copies a voice from a recording; on "
+            "an NVIDIA GPU. Kokoro: light, on the CPU. The same for your chats and "
+            "Ambient.", self.provider)
+        self.provider_row.setVisible(self.provider.count() > 1)
+        self.rows = (
+            self.provider_row,
+            _setting("Voice", describe, row),
+            _setting("Load voice at start", "Ready at the first click. Uses memory while "
+                     "Kaden runs.", self.load))
+
+    def _let_go(self) -> None:
+        assert self._mode is not None
+        self._mode.changed.disconnect(self._show)
+        self._mode.release()
+
+    def _show(self, *, opening: bool = False) -> None:
+        """The provider and the voices as voice mode has them: as the settings open,
+        after the provider changed, or when voice mode changed (a voice taken back, its
+        models refused). The list is filled again only when its voices changed, so an
+        open list is not closed by voice's every change. The life's own voice the
+        provider does not have shows as the chats'; as the settings open it is the
+        chats' from then on (what shows is what stays), while a provider tried here
+        leaves it for when that provider is chosen again."""
+        mode = self._mode
+        voices = (mode.voices() if mode is not None
+                  else [] if self._own is not None else list(KOKORO_VOICES))
+        items = ([("Same as your chats", None)] if self._own is not None else []) + [
+            (name, name) for name in voices]
+        chosen = self._own_voice if self._own is not None else (
+            mode.voice if mode is not None else None)
+        shown = [(self.voice.itemText(i), self.voice.itemData(i))
+                 for i in range(self.voice.count())]
+        with QSignalBlocker(self.provider), QSignalBlocker(self.voice):
+            if mode is not None:
+                self.provider.setCurrentText(mode.provider)
+            if shown != items:
+                self.voice.clear()
+                for label, data in items:
+                    self.voice.addItem(label, data)
+            self.voice.setCurrentIndex(max(0, self.voice.findData(chosen)))
+        if opening and self._own is not None and self._own_voice is not None \
+                and self.voice.findData(self._own_voice) < 0:
+            self._own_voice = None
+            self._own[1](None)
+        natural = mode is not None and mode.provider == CHATTERBOX
+        self.add.setVisible(natural)
+        self.remove.setVisible(natural)
+        self._show_removable()
+
+    def _choose_provider(self, name: str) -> None:
+        if self._mode is not None:
+            self._mode.set_provider(name)
+            self._show()
+
+    def _choose(self, _index: int) -> None:
+        chosen = self.voice.currentData()
+        if self._own is not None:
+            self._own_voice = chosen
+            self._own[1](chosen)
+        elif self._mode is not None and chosen is not None:
+            self._mode.set_voice(chosen)
+        self._show_removable()
+
+    def _show_removable(self) -> None:
+        """Only a voice copied from a recording can be removed."""
+        name = self.voice.currentData()
+        self.remove.setEnabled(self._mode is not None and isinstance(name, str)
+                               and self._mode.is_recording(name))
+
+    def _choose_recording(self) -> None:
+        """A recording of about ten seconds of someone speaking, made a voice."""
+        self.recording_dialog = QFileDialog(self._parent, "Add a voice from a recording",
+                                            str(Path.home()))
+        self.recording_dialog.setFileMode(QFileDialog.FileMode.ExistingFile)
+        self.recording_dialog.setNameFilter(
+            f"Recordings ({' '.join('*' + kind for kind in RECORDING_TYPES)})")
+        self.recording_dialog.fileSelected.connect(
+            lambda path: self._controller.command(self._add_recording(Path(path))))
+        self.recording_dialog.open()
+
+    async def _add_recording(self, path: Path) -> None:
+        """The recording made a voice, and chosen here: the chats' voice in theirs, the
+        life's in its own (the chats' stays as it was)."""
+        mode = self._mode
+        assert mode is not None
+        before = mode.voice
+        name = await mode.add_recording(path)  # chosen as the chats' voice
+        if self._own is not None:
+            mode.set_voice(before)
+            self._own_voice = name
+            self._own[1](name)
+        self._show()
+
+    def _confirm_removal(self) -> None:
+        name = self.voice.currentData()
+        self.removal = confirm(
+            self._parent, f"Remove {name}?",
+            lambda: self._controller.command(self._remove_recording(name)),
+            yes="Remove", details="Your own file of the recording stays.", danger=True)
+
+    async def _remove_recording(self, name: str) -> None:
+        assert self._mode is not None
+        await self._mode.remove_recording(name)
+        self._show()
+
+
 class MascotRows:
     """The desktop mascot's rows, in the chats' Settings and the life's alike (one setting
     of the app's): which pack, or Off, with Import…, and its size. Both apply at once."""
@@ -306,25 +457,10 @@ class LifeSettingsDialog(QDialog):
         self.model.setCurrentIndex(max(0, self.model.findData(model)))
         self.tool_rows = ToolSettingRows(settings.tool_settings)
         self.answers = SavedAnswers(settings.permission_rules)
-        # Its own voice, of the chats' provider: chosen at once, as the chats' is.
-        self.voice = QComboBox()
-        self.voice.addItem("Same as your chats", None)
-        self.play_voice = QPushButton("Play")
-        self.play_voice.setEnabled(voice is not None)
-        if voice is not None:
-            mode, chosen, choose = voice
-            for spoken in mode.voices():
-                self.voice.addItem(spoken, spoken)
-            self.voice.setCurrentIndex(max(0, self.voice.findData(chosen)))
-            if self.voice.findData(chosen) < 0:  # not the provider's: what shows is kept
-                choose(None)
-            self.voice.currentIndexChanged.connect(lambda _: choose(self.voice.currentData()))
-            mode.hold()  # trying voices loads them once, freed when the settings close
-            self.finished.connect(lambda _result: mode.release())
-            self.play_voice.clicked.connect(lambda: controller.command(mode.preview()))
-        voice_row = QHBoxLayout()
-        voice_row.addWidget(self.voice)
-        voice_row.addWidget(self.play_voice)
+        self.voice_rows = VoiceRows(
+            self, voice[0] if voice is not None else None, controller,
+            "When you talk with them; one of your voice provider's. Applies at once.",
+            own=voice[1:] if voice is not None else (None, lambda _voice: None))
         self.error = error_label()
         self.mascot_rows = MascotRows(self, mascot, controller,
                                       lambda text: say(self.error, text))
@@ -336,8 +472,7 @@ class LifeSettingsDialog(QDialog):
                      below=True),
             _setting("Model", "Runs all they do: replies, their own time, upkeep. Applies "
                      "after they restart.", self.model),
-            _setting("Voice", "When you talk with them; one of your voice provider's. "
-                     "Applies at once.", voice_row),
+            *self.voice_rows.rows,
             _setting("Daily amount (US$)", "What their own time may cost a day. Your "
                      "messages always reach them.", self.daily),
             *self.mascot_rows.rows)}
@@ -693,54 +828,7 @@ class SettingsDialog(QDialog):
 
         self.memory = MemoryDialog(self, controller, embedded=True)
         self.servers = McpDialog(self, runtime, controller, embedded=True)
-        # Who speaks (Chatterbox, where installed, or Kokoro), then in which of its voices:
-        # chosen at once, as Claude's voice is.
-        self.provider = QComboBox()
-        self.provider.addItems(voice.providers() if voice is not None else [KOKORO])
-        self.voice = QComboBox()
-        self.voice.addItems(voice.voices() if voice is not None else list(KOKORO_VOICES))
-        self._voice_mode = voice
-        self.play_voice = QPushButton("Play")
-        self.play_voice.setEnabled(voice is not None)
-        # The natural voice speaks in any voice it hears in a recording.
-        self.add_voice = QPushButton("Add…")
-        self.add_voice.setToolTip("Add a voice from a recording")
-        self.add_voice.setVisible(voice is not None and voice.provider == CHATTERBOX)
-        self.remove_voice = QToolButton()
-        self.remove_voice.setIcon(theme.icon("close", theme.current().muted, 14))
-        self.remove_voice.setToolTip("Remove this voice")
-        self.remove_voice.setAccessibleName("Remove this voice")
-        self.remove_voice.setVisible(self.add_voice.isVisibleTo(self))
-        self.recording_dialog: QFileDialog | None = None
-        if voice is not None:
-            voice.hold()  # trying voices loads them once, freed when the settings close
-            voice.changed.connect(self._show_voice)  # one taken back (its models refused)
-            self.finished.connect(lambda _result: self._let_voice_go(voice))
-            self.provider.setCurrentText(voice.provider)
-            self.provider.currentTextChanged.connect(self._choose_provider)
-            self.voice.setCurrentText(voice.voice)
-            self.voice.currentTextChanged.connect(voice.set_voice)
-            self.play_voice.clicked.connect(
-                lambda: self.controller.command(voice.preview()))
-            self.add_voice.clicked.connect(lambda: self._choose_recording(voice))
-            self.remove_voice.clicked.connect(lambda: self._confirm_removal(voice))
-            self.voice.currentTextChanged.connect(self._show_removable)
-        voice_row = QHBoxLayout()
-        voice_row.addWidget(self.voice)
-        voice_row.addWidget(self.play_voice)
-        voice_row.addWidget(self.add_voice)
-        voice_row.addWidget(self.remove_voice)
-        self._show_removable()
-        self.provider_row = _setting(
-            "Voice provider", "Chatterbox: natural, and copies a voice from a recording; on "
-            "an NVIDIA GPU. Kokoro: light, on the CPU.", self.provider)
-        self.provider_row.setVisible(self.provider.count() > 1)
-        # Voice loaded when Kaden starts, so the first click does not wait for it.
-        self.load_voice = Switch()
-        self.load_voice.setEnabled(voice is not None)
-        if voice is not None:
-            self.load_voice.setChecked(voice.load_at_start)
-            self.load_voice.toggled.connect(lambda on: setattr(voice, "load_at_start", on))
+        self.voice_rows = VoiceRows(self, voice, controller, "When you talk with Kaden.")
         # A guess at the user's next message after a reply in a chat (the window's setting).
         self.suggest = Switch()
         self.suggest.setEnabled(suggest is not None)
@@ -762,10 +850,7 @@ class SettingsDialog(QDialog):
                          "one is fine.", self.light),
                 self.model_note,
                 _setting(MODULE_LABELS["tools"], MODULE_HINTS["tools"], self.modules["tools"]),
-                self.provider_row,
-                _setting("Voice", "When you talk with Kaden.", voice_row),
-                _setting("Load voice at start", "Ready at the first click. Uses memory while "
-                         "Kaden runs.", self.load_voice),
+                *self.voice_rows.rows,
                 *self.mascot_rows.rows,
                 _setting("Suggest my next message", "After a reply in a chat, a guess in the "
                          "message box; Tab takes it. One small call to the memory upkeep "
@@ -838,68 +923,6 @@ class SettingsDialog(QDialog):
         outer.addLayout(footer)
         self._corners = RoundedCorners(self)
 
-    def _choose_recording(self, voice: VoiceMode) -> None:
-        """A recording of about ten seconds of someone speaking, made a voice."""
-        self.recording_dialog = QFileDialog(self, "Add a voice from a recording",
-                                            str(Path.home()))
-        self.recording_dialog.setFileMode(QFileDialog.FileMode.ExistingFile)
-        self.recording_dialog.setNameFilter(
-            f"Recordings ({' '.join('*' + kind for kind in RECORDING_TYPES)})")
-        self.recording_dialog.fileSelected.connect(
-            lambda path: self.controller.command(self._add_recording(voice, Path(path))))
-        self.recording_dialog.open()
-
-    def _choose_provider(self, name: str) -> None:
-        if self._voice_mode is not None:
-            self._voice_mode.set_provider(name)
-            self._show_voice()
-
-    def _let_voice_go(self, voice: VoiceMode) -> None:
-        voice.changed.disconnect(self._show_voice)
-        voice.release()
-
-    def _show_voice(self) -> None:
-        """The provider and voice as voice mode has them: after the provider changed, or
-        a voice was taken back (its models refused)."""
-        mode = self._voice_mode
-        if mode is None:
-            return
-        names = [self.voice.itemText(i) for i in range(self.voice.count())]
-        with QSignalBlocker(self.provider), QSignalBlocker(self.voice):
-            self.provider.setCurrentText(mode.provider)
-            if names != mode.voices():
-                self.voice.clear()
-                self.voice.addItems(mode.voices())
-            self.voice.setCurrentText(mode.voice)
-        natural = mode.provider == CHATTERBOX
-        self.add_voice.setVisible(natural)
-        self.remove_voice.setVisible(natural)
-        self._show_removable()
-
-    def _show_removable(self, *_: object) -> None:
-        """Only a voice copied from a recording can be removed."""
-        self.remove_voice.setEnabled(self._voice_mode is not None
-                                     and self._voice_mode.is_recording(self.voice.currentText()))
-
-    def _confirm_removal(self, voice: VoiceMode) -> None:
-        name = self.voice.currentText()
-        self.removal = confirm(
-            self, f"Remove {name}?",
-            lambda: self.controller.command(self._remove_recording(voice, name)),
-            yes="Remove", details="Your own file of the recording stays.", danger=True)
-
-    async def _remove_recording(self, voice: VoiceMode, name: str) -> None:
-        await voice.remove_recording(name)
-        with QSignalBlocker(self.voice):  # the item after it is not chosen by that
-            self.voice.removeItem(self.voice.findText(name))
-        self.voice.setCurrentText(voice.voice)
-        self._show_removable()
-
-    async def _add_recording(self, voice: VoiceMode, path: Path) -> None:
-        name = await voice.add_recording(path)
-        if self.voice.findText(name) < 0:  # in its place: after those before it
-            self.voice.insertItem(voice.voices().index(name), name)
-        self.voice.setCurrentText(name)
 
     def show_page(self, name: str) -> None:
         self.nav.setCurrentRow(list(self.pages).index(name))

@@ -92,6 +92,8 @@ model, which the user makes.
   bubble beside it (`Bubble`, `BUBBLE_WIDTH` 380 px of text, `BUBBLE_CHARS` 600 then
   "…"; pictures and HTML left out, as a local picture would load). The bubble is part of
   the mascot's window, which grows to hold it: Wayland places no window beside another.
+  It sits beside the picture's drawn pixels at its height (her head, not the canvas's
+  empty space nor her tail lower down), with a tail pointing at her (`TAIL`).
   The picture keeps the window's top, so words taller than it hang below. It stays until
   clicked or new words come. Words said while Kaden's window is active, or while the
   setting is off, are not shown later, and making Kaden's window active puts the bubble

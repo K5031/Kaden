@@ -16,12 +16,15 @@ from pathlib import Path
 from PySide6.QtCore import QEvent, QPoint, QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QBitmap,
+    QColor,
     QGuiApplication,
     QImage,
     QMouseEvent,
     QPainter,
     QPaintEvent,
+    QPen,
     QPixmap,
+    QPolygon,
     QRegion,
 )
 from PySide6.QtWidgets import QLabel, QMenu, QWidget
@@ -43,7 +46,8 @@ FRAME_MS = 33
 DRAG_PX = 4  # a press that moves further is a drag, not a click
 BUBBLE_WIDTH = 380  # logical pixels of text: lines long enough to read
 BUBBLE_CHARS = 600  # longer words end in "…"; the rest is in Kaden's window
-BUBBLE_GAP = 8  # between the picture and the bubble
+BUBBLE_GAP = 4  # between the picture and the bubble's tail
+TAIL = 10  # how far the bubble's tail reaches toward the picture
 TITLE, ON_TOP = "Kaden mascot", " (on top)"  # its window's title, which KWin's script reads
 
 
@@ -149,6 +153,7 @@ class Bubble(QLabel):
     def __init__(self, parent: QWidget) -> None:
         super().__init__(parent)
         self.setObjectName("mascotBubble")
+        self.tail_at: int | None = None  # the height its tail meets it at
         self._restyle()
         self.setTextFormat(Qt.TextFormat.MarkdownText)
         self.setWordWrap(True)
@@ -165,6 +170,12 @@ class Bubble(QLabel):
         super().changeEvent(event)
         if event.type() == QEvent.Type.PaletteChange:  # another theme, light or dark
             self._restyle()
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        super().paintEvent(event)
+        if self.tail_at is not None:  # its border open where the tail joins: one outline
+            painter = QPainter(self)
+            painter.fillRect(0, self.tail_at - 7, 2, 15, QColor(theme.current().bg))
 
     def mousePressEvent(self, event: QMouseEvent) -> None:
         if event.button() == Qt.MouseButton.LeftButton:
@@ -208,6 +219,7 @@ class Mascot(QWidget):
         self.bubble = Bubble(self)
         self.bubble.clicked.connect(self._bubble_clicked)
         self._words = ""  # unread, while the bubble shows them
+        self._tail: QPolygon | None = None  # the bubble's, pointing at the picture
         self._menu = QMenu(self)
         self._menu.addAction("Open Kaden", self.opened.emit)
         self._menu.addAction("Hide mascot", self.hidden.emit)
@@ -311,13 +323,26 @@ class Mascot(QWidget):
         speaking = bool(self._words)
         self.bubble.setVisible(speaking)
         if speaking:
-            # Beside its head; words taller than the picture hang below it. The picture
-            # keeps the window's top, which stays where it is on screen.
-            self.setFixedSize(pixmap.width() + BUBBLE_GAP + self.bubble.width(),
+            # Beside the picture itself (not its canvas's empty space), at its head, with
+            # a tail pointing at it; words taller than the picture hang below. The
+            # picture keeps the window's top, which stays where it is on screen.
+            beside = region.intersected(QRegion(0, 0, pixmap.width(), self.bubble.height()))
+            edge = (beside if not beside.isEmpty() else region).boundingRect().right() \
+                + BUBBLE_GAP
+            left = edge + TAIL
+            self.setFixedSize(max(pixmap.width(), left + self.bubble.width()),
                               max(picture_h, self.bubble.height()))
-            self.bubble.move(pixmap.width() + BUBBLE_GAP, 0)
-            region = region.united(self.bubble.geometry())
+            self.bubble.move(left, 0)
+            middle = max(9, min(self.bubble.height() // 2, 28))
+            # Its tip at her edge at its own height (her hair may reach further above).
+            near = region.intersected(QRegion(0, middle - 4, pixmap.width(), 9))
+            tip = near.boundingRect().right() + BUBBLE_GAP if not near.isEmpty() else edge
+            self._tail = QPolygon([QPoint(tip, middle), QPoint(left + 1, middle - 8),
+                                   QPoint(left + 1, middle + 8)])
+            self.bubble.tail_at = middle
+            region = region.united(self.bubble.geometry()).united(QRegion(self._tail))
         else:
+            self._tail = None
             self.setFixedSize(pixmap.width(), picture_h)
         self._clickable = region
         self._set_clickable()
@@ -380,6 +405,13 @@ class Mascot(QWidget):
         painter.translate(QPointF(0, -feet))
         painter.drawPixmap(QRectF(0, self._headroom(), pixmap.width(), self._size),
                            pixmap, QRectF(pixmap.rect()))
+        if self._tail is not None and self.bubble.isVisible():
+            colors = theme.current()
+            painter.resetTransform()
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+            painter.setPen(QPen(QColor(colors.line), 1))
+            painter.setBrush(QColor(colors.bg))
+            painter.drawPolygon(self._tail)
 
     def mousePressEvent(self, event: QMouseEvent) -> None:
         if event.button() == Qt.MouseButton.LeftButton:

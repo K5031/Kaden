@@ -193,11 +193,21 @@ def test_what_it_says_shows_beside_it_until_clicked_or_new(tmp_path, qapp):
     alone = widget.width()
     widget.say("Oh, the Hotel California solo! Are you learning it?")
     assert widget.bubble.isVisibleTo(widget) and "Hotel California" in widget.bubble.text()
-    assert widget.width() >= alone + mascot.BUBBLE_WIDTH
-    assert widget.bubble.x() >= alone  # beside, not over, the picture
+    assert widget.width() >= widget.bubble.x() + widget.bubble.width()
+    assert widget.bubble.width() > mascot.BUBBLE_WIDTH
+    # Beside the picture itself, not its canvas's empty space, with a tail pointing at it.
+    drawn = widget._at_size(widget.current)[1].boundingRect()
+    assert widget.bubble.x() > drawn.right()
+    assert widget.bubble.x() - drawn.right() <= mascot.BUBBLE_GAP + mascot.TAIL + 1
+    assert widget._tail is not None
+    tip = widget._tail.boundingRect().left()
+    assert drawn.right() < tip <= drawn.right() + mascot.BUBBLE_GAP  # at her edge
     widget.show()
     clicks = widget.windowHandle().mask()
     assert clicks.contains(widget.bubble.geometry().center())  # clicks land on it
+    tail = widget._tail.boundingRect()
+    assert clicks.contains(QPoint(tail.right() - 2, tail.center().y()))  # and its tail
+    assert not clicks.contains(tail.topLeft())  # not beside it: through
     widget._bubble_clicked()
     assert not widget.bubble.isVisibleTo(widget) and widget.width() == alone
     widget.say("Something new")

@@ -15,14 +15,20 @@ own: it sounded like the chats, and its settings said nothing about voice.
 ## Decision
 
 - **A Voice row in the life's settings** (General): "Same as your chats" (the default),
-  or one of the provider's voices, with Play to hear it. It applies at once, as the
-  chats' voice does, Save or not; the settings hold the engine while open, so Play loads
-  it once.
-- **The provider stays the chats'.** Its voices are the choices; a voice of the other
-  provider is never loaded for the life. A saved voice the provider does not have (the
-  provider changed, its recording was removed) speaks as the chats' voice
-  (`VoiceMode.speaking_as`); its settings show it as "Same as your chats" and clear it
-  when they open, so what they show is what stays.
+  or one of the provider's voices, with Play to hear it, and Add… and remove for voices
+  from a recording (Add… makes the recording the life's voice; the chats' stays). It
+  applies at once, as the chats' voice does, Save or not; the settings hold the engine
+  while open, so Play loads it once.
+- **The same rows in both windows** (`settings.VoiceRows`): the **Voice provider** and
+  **Load voice at start** are the app's, one setting shown in the chats' Settings and the
+  life's alike; only the voice differs, the chats' or the life's.
+- **One provider for both.** Its voices are the choices; a voice of the other provider
+  is never loaded for the life. The provider can be changed in either window, and is
+  then the chats' too. A saved voice the provider does not have (the provider changed,
+  its recording was removed) speaks as the chats' voice (`VoiceMode.speaking_as`). The
+  life's settings show it as "Same as your chats" and clear it when they open, so what
+  they show is what stays; a provider tried while they are open leaves it for when that
+  provider is chosen again.
 - **Voice follows the view**, as it follows the conversation on screen: while the life's
   view shows, voice mode speaks as the life's voice (`VoiceMode.speak_as`, set in
   `MainWindow._life_frame`); in the chats, as the chats'. `VoiceMode.voice` stays the
@@ -34,8 +40,9 @@ own: it sounded like the chats, and its settings said nothing about voice.
 
 ## Alternatives considered
 
-- **The chats' voice rows shown in its settings too.** Quick, but choosing its voice
-  changed the chats' as well.
+- **The chats' voice shown in its settings** (one voice for both). Quick, but choosing
+  its voice changed the chats' as well. The provider and Load voice at start are shown in
+  both, as they are the app's.
 - **Any provider's voice for the life.** A natural voice for the life and Kokoro for the
   chats would load and free the GPU model on every change of view.
 - **Kept in the life's own data** (with its name). The life's process would hold a

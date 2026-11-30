@@ -2503,15 +2503,15 @@ async def test_the_voice_is_chosen_in_settings(make, qapp):
     window, controller, _ = await open_window(h)
     dialog = SettingsDialog(window, h.runtime, controller, await h.runtime.settings(), [],
                             0.0, voice=window.voice)
-    names = [dialog.voice.itemText(i) for i in range(dialog.voice.count())]
-    assert names == list(KOKORO_VOICES) and dialog.voice.currentText() == "Heart"
-    assert dialog.add_voice.isHidden()  # recordings are copied by the natural voice only
-    dialog.voice.setCurrentText("Fenrir")
+    names = [dialog.voice_rows.voice.itemText(i) for i in range(dialog.voice_rows.voice.count())]
+    assert names == list(KOKORO_VOICES) and dialog.voice_rows.voice.currentText() == "Heart"
+    assert dialog.voice_rows.add.isHidden()  # recordings are copied by the natural voice only
+    dialog.voice_rows.voice.setCurrentText("Fenrir")
     assert window.voice.voice == "Fenrir"
-    assert dialog.play_voice.isEnabled()
+    assert dialog.voice_rows.play.isEnabled()
     # Loading it at start, so that the first click is quick: off unless the user turns it on.
-    assert not dialog.load_voice.isChecked() and not window.voice.load_at_start
-    dialog.load_voice.click()
+    assert not dialog.voice_rows.load.isChecked() and not window.voice.load_at_start
+    dialog.voice_rows.load.click()
     assert window.voice.load_at_start
 
 
@@ -2528,33 +2528,75 @@ async def test_a_voice_is_added_from_a_recording_in_settings(make, qapp, tmp_pat
                       prepare=lambda source, target: target.write_bytes(source.read_bytes()))
     dialog = SettingsDialog(window, h.runtime, controller, await h.runtime.settings(), [],
                             0.0, voice=voice)
-    assert not dialog.add_voice.isHidden() and dialog.voice.currentText() == NATURAL
+    assert not dialog.voice_rows.add.isHidden() and dialog.voice_rows.voice.currentText() == NATURAL
     dialog.show()
     QApplication.processEvents()
-    for button in (dialog.play_voice, dialog.add_voice, dialog.remove_voice):  # not cut off
+    for button in (dialog.voice_rows.play, dialog.voice_rows.add, dialog.voice_rows.remove):  # not cut off
         assert button.width() >= button.sizeHint().width(), button.text()
     dialog.close()
-    dialog._choose_recording(voice)  # the picker shows the kinds Kaden reads
-    [kinds] = dialog.recording_dialog.nameFilters()
+    rows = dialog.voice_rows
+    rows._choose_recording()  # the picker shows the kinds Kaden reads
+    [kinds] = rows.recording_dialog.nameFilters()
     for kind in ("wav", "mp3", "flac", "ogg", "opus", "m4a"):
         assert f"*.{kind}" in kinds
-    dialog.recording_dialog.reject()
+    rows.recording_dialog.reject()
     recording = tmp_path / "Ada.mp3"
     recording.write_bytes(b"ID3")
-    await dialog._add_recording(voice, recording)
-    names = [dialog.voice.itemText(i) for i in range(dialog.voice.count())]
-    assert names == [NATURAL, "Ada"] and dialog.voice.currentText() == voice.voice == "Ada"
-    assert dialog.remove_voice.isEnabled()  # a copied voice can be removed
-    await dialog._remove_recording(voice, "Ada")
-    names = [dialog.voice.itemText(i) for i in range(dialog.voice.count())]
-    assert names == [NATURAL] and dialog.voice.currentText() == voice.voice == NATURAL
-    assert not dialog.remove_voice.isEnabled()  # Natural cannot
+    await rows._add_recording(recording)
+    names = [dialog.voice_rows.voice.itemText(i) for i in range(dialog.voice_rows.voice.count())]
+    assert names == [NATURAL, "Ada"] and dialog.voice_rows.voice.currentText() == voice.voice == "Ada"
+    assert dialog.voice_rows.remove.isEnabled()  # a copied voice can be removed
+    await rows._remove_recording("Ada")
+    names = [dialog.voice_rows.voice.itemText(i) for i in range(dialog.voice_rows.voice.count())]
+    assert names == [NATURAL] and dialog.voice_rows.voice.currentText() == voice.voice == NATURAL
+    assert not dialog.voice_rows.remove.isEnabled()  # Natural cannot
     # The provider apart: Kokoro's voices replace the list, and recordings are its own.
-    assert not dialog.provider_row.isHidden()
-    dialog.provider.setCurrentText(KOKORO)
-    names = [dialog.voice.itemText(i) for i in range(dialog.voice.count())]
-    assert names == list(KOKORO_VOICES) and voice.voice == dialog.voice.currentText() == "Heart"
-    assert dialog.add_voice.isHidden() and dialog.remove_voice.isHidden()
+    assert not dialog.voice_rows.provider_row.isHidden()
+    dialog.voice_rows.provider.setCurrentText(KOKORO)
+    names = [dialog.voice_rows.voice.itemText(i) for i in range(dialog.voice_rows.voice.count())]
+    assert names == list(KOKORO_VOICES) and voice.voice == dialog.voice_rows.voice.currentText() == "Heart"
+    assert dialog.voice_rows.add.isHidden() and dialog.voice_rows.remove.isHidden()
+
+
+async def test_the_lifes_settings_have_the_same_voice_rows(make, qapp, tmp_path):
+    """The provider and Load voice at start are the app's, the same in both windows; the
+    voice is the life's own, and a recording added there becomes its voice, the chats'
+    staying theirs."""
+    from kaden.frontends.desktop.voice.mode import CHATTERBOX as NATURAL_PROVIDER
+    from kaden.frontends.desktop.voice.mode import KOKORO, KOKORO_VOICES, NATURAL, VoiceMode
+
+    h: Harness = await make()
+    await h.start()
+    window, controller, _ = await open_window(h)
+
+    async def yes(text: str, details: str) -> bool:
+        return True
+
+    voice = VoiceMode(controller, tmp_path / "voice", yes, models=(), natural=True,
+                      prepare=lambda source, target: target.write_bytes(source.read_bytes()))
+    own: list[str | None] = [None]
+    dialog = LifeSettingsDialog(window, controller, "Ahri", "", await h.runtime.settings(),
+                                1.0, memory=controller,
+                                voice=(voice, None, lambda name: own.append(name)))
+    rows = dialog.voice_rows
+    assert not rows.provider_row.isHidden() and not rows.add.isHidden()
+    names = [rows.voice.itemText(i) for i in range(rows.voice.count())]
+    assert names == ["Same as your chats", NATURAL]
+    rows.load.click()
+    assert voice.load_at_start  # the app's
+    recording = tmp_path / "Ada.mp3"
+    recording.write_bytes(b"ID3")
+    await rows._add_recording(recording)
+    assert own[-1] == "Ada" and rows.voice.currentData() == "Ada"
+    assert voice.voice == NATURAL  # the chats' as it was
+    rows.provider.setCurrentText(KOKORO)  # the app's: the chats' too
+    assert voice.provider == KOKORO
+    names = [rows.voice.itemText(i) for i in range(rows.voice.count())]
+    assert names == ["Same as your chats", *KOKORO_VOICES]
+    assert rows.voice.currentIndex() == 0 and own[-1] == "Ada"  # shown so, kept
+    rows.provider.setCurrentText(NATURAL_PROVIDER)  # tried, and back: still hers
+    assert rows.voice.currentData() == "Ada"
+    dialog.reject()
 
 
 def test_the_hint_in_the_message_box_starts_after_the_cursor(qapp):
@@ -3717,10 +3759,10 @@ async def test_the_life_speaks_in_its_own_voice_chosen_in_its_settings(make, qap
     await eventually(lambda: isinstance(window._dialog, LifeSettingsDialog)
                      and window._dialog.isVisible())
     dialog = window._dialog
-    names = [dialog.voice.itemText(i) for i in range(dialog.voice.count())]
+    names = [dialog.voice_rows.voice.itemText(i) for i in range(dialog.voice_rows.voice.count())]
     assert names == ["Same as your chats", *window.voice.voices()]
-    assert dialog.voice.currentIndex() == 0 and dialog.play_voice.isEnabled()
-    dialog.voice.setCurrentText("Nicole")
+    assert dialog.voice_rows.voice.currentIndex() == 0 and dialog.voice_rows.play.isEnabled()
+    dialog.voice_rows.voice.setCurrentText("Nicole")
     assert window.life_voice == "Nicole" and window.voice.speaking_as == "Nicole"
     assert window.voice.voice == "Bella"  # the chats' stays theirs
     dialog.reject()
@@ -3735,7 +3777,7 @@ async def test_the_life_speaks_in_its_own_voice_chosen_in_its_settings(make, qap
     window.view_gear_button.click()
     await eventually(lambda: isinstance(window._dialog, LifeSettingsDialog)
                      and window._dialog is not dialog and window._dialog.isVisible())
-    assert window._dialog.voice.currentIndex() == 0 and window.life_voice is None
+    assert window._dialog.voice_rows.voice.currentIndex() == 0 and window.life_voice is None
     window._dialog.reject()
     window.close()
 
