@@ -308,7 +308,8 @@ def _page_range(pages: str | None, total: int) -> tuple[int, int]:
 
 def factory(options: dict[str, Any], paths: InstancePaths) -> ShellFilesTools:
     """Options: root (default: the current directory), shell_timeout, shell_stall_timeout,
-    bilibili_wake, spectator and spectator_every (settings of the user's: user_config)."""
+    bilibili_wake, spectator, spectator_every and spectator_gap (settings of the user's:
+    user_config)."""
     options = dict(options)
     account = bili_account.Account(paths.data_dir,
                                    wake=options.pop("bilibili_wake", "follows"))
@@ -316,6 +317,7 @@ def factory(options: dict[str, Any], paths: InstancePaths) -> ShellFilesTools:
                            read_record=paths.data_dir / READ_RECORD,
                            watch_screen=bool(options.pop(spectator.SETTING, False)),
                            screen_every=float(options.pop(spectator.EVERY, spectator.LOOK_S)),
+                           screen_gap=float(options.pop(spectator.GAP, 0.0)),
                            **options)
 
 
@@ -327,6 +329,7 @@ factory.user_config = (  # type: ignore[attr-defined]
                 dict(bili_account.WAKE)),
     spectator.USER_SETTING,
     spectator.EVERY_SETTING,
+    spectator.GAP_SETTING,
 )
 
 
@@ -352,11 +355,13 @@ class ShellFilesTools(Tools):
         read_record: Path | None = None,
         watch_screen: bool = False,
         screen_every: float = spectator.LOOK_S,
+        screen_gap: float = 0.0,
     ) -> None:
         """`account`: the instance's own Bilibili account (its data folder's); none without.
         `read_record`: where what each conversation read is kept; None keeps it in memory.
         `watch_screen`: the user's Spectator switch, which keeps ScreenWatch on a life;
-        `screen_every`: seconds between its captures."""
+        `screen_every`: seconds between its captures; `screen_gap`: its wait after each
+        screen given."""
         self._default = Path(root).expanduser().resolve()
         self._found = sandbox.find()  # this system's, if it works here
         # Files the user attached: the sandbox shows each, read-only, where it is.
@@ -368,8 +373,8 @@ class ShellFilesTools(Tools):
         self._screen = screen_tools or screen.Screen(screen.find())
         capture = self._screen.capture
         self._screen_watch = screen_watch or (
-            spectator.ScreenWatch(capture, look_s=screen_every) if capture is not None
-            else None)
+            spectator.ScreenWatch(capture, look_s=screen_every, gap_s=screen_gap)
+            if capture is not None else None)
         self._watch_screen = watch_screen
         self._account = account
         # Each conversation's files as it last read or wrote them: (conversation, file)

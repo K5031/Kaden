@@ -479,7 +479,7 @@ async def test_deepseek_model_defaults() -> None:
 
 async def test_a_model_says_whether_it_sees_images(oai: OpenAIDriver) -> None:
     """DeepSeek's take pictures as a line of text: the runtime must know not to show them
-    one (Spectator's gate)."""
+    one (Spectator)."""
     assert all(m.sees_images for m in await oai.core.list_models())
     driver = DeepSeekDriver()
     deepseek_models(driver.stub)

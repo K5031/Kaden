@@ -96,15 +96,6 @@ WATCHES = "watches"  # the watches' section's id, apart from the modules' (prefi
 
 
 def watch_detail(watch: WatchInfo, now: float | None = None) -> str:
-    """What it last asked to be screened was decided, and why (screen_first); else how
-    often it fired since Kaden started, and when last."""
-    if (screening := watch.screening) is not None:
-        said = "shown" if screening.passed else "passed over"
-        return f"{datetime.datetime.fromtimestamp(screening.at):%H:%M} {said}: {screening.why}"
-    return fired_detail(watch, now)
-
-
-def fired_detail(watch: WatchInfo, now: float | None = None) -> str:
     """How often it fired since Kaden started, and when last."""
     if not watch.fired or watch.last_fired_at is None:
         said = "Not fired yet"
@@ -167,9 +158,7 @@ class PanelsPane(QFrame):
 
     def _watch_row(self, watch: WatchInfo, text: str) -> PaneRow:
         """Read-only, as the agent's other tools: it changes them, the user asks it."""
-        detail = watch_detail(watch)
-        tip = "\n".join(dict.fromkeys((text, detail, fired_detail(watch))))  # each once
-        return PaneRow(None, text, detail, tip=tip)
+        return PaneRow(None, text, watch_detail(watch), tip=text)
 
     def watch_rows(self) -> list[PaneRow]:
         return [row for s in self.findChildren(PanelSection) if s.panel.id == WATCHES

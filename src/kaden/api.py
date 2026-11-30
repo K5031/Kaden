@@ -1216,11 +1216,6 @@ class ToolOutput:
     # before the outcome is delivered (stopped, its conversation closed, shutdown), so
     # the module can end what it keeps running for the watch. Blocking.
     release: Callable[[], None] | None = None
-    # A watch's: a question the runtime asks its maintenance model about this outcome, its
-    # pictures included, before it fires ("Would they want to see this screen?"). A no
-    # confirms it without firing; with no answer to be had (a model that cannot see the
-    # pictures, the budget, an error) it fires.
-    screen_first: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -2036,18 +2031,6 @@ class WatchInfo:
     kept: bool  # a Tools module keeps it (Tools.standing_watches): not the user's to stop
     fired: int  # times it fired since this runtime started
     last_fired_at: float | None  # when it last did, since then
-    screening: Screening | None = None  # the last outcome it asked to screen (screen_first)
-
-
-@dataclass(frozen=True, slots=True)
-class Screening:
-    """What was decided of a watch's outcome (ToolOutput.screen_first): whether it fired,
-    and why, in a sentence: the maintenance model's answer, or the runtime's reason when
-    the model could not be asked ("no answer: …", a model that cannot see images)."""
-
-    at: float
-    passed: bool
-    why: str
 
 
 @dataclass(frozen=True, slots=True)

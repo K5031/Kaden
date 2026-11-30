@@ -4242,27 +4242,6 @@ def test_a_watchs_line_says_how_often_and_when_it_fired():
     assert watch_detail(inbox) == "Not fired yet · kept by its tools"
 
 
-def test_a_screened_watchs_line_says_what_was_last_decided(qapp):
-    """What the gate thinks, where the user can see it: the line, and the whole reason in
-    the tooltip."""
-    import datetime
-
-    from kaden.api import Screening, WatchInfo
-    from kaden.frontends.desktop.panels import PanelsPane, watch_detail
-
-    noon = datetime.datetime(2026, 11, 30, 12, 3).timestamp()
-    why = "The user is just searching tiktoken on Google."
-    screen = WatchInfo("w4", "ScreenWatch", None, True, 2, noon - 600,
-                       Screening(noon, False, why))
-    assert watch_detail(screen, now=noon) == f"12:03 passed over: {why}"
-    shown = WatchInfo("w4", "ScreenWatch", None, True, 3, noon, Screening(noon, True, "A game."))
-    assert watch_detail(shown, now=noon) == "12:03 shown: A game."
-    pane = PanelsPane()
-    pane.show_panels([], [screen], {"ScreenWatch": "Your screen"})
-    [row] = pane.watch_rows()
-    assert why in row.toolTip() and "Fired 2 times" in row.toolTip()
-
-
 async def test_a_chats_modules_show_their_panels_in_a_pane_of_their_own(make, qapp):
     """What a Tools module keeps, beside the chat: a Tools button while there is one, a
     pane with a section per panel that opens and closes on its title."""

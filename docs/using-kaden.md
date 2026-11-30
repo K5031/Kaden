@@ -326,16 +326,17 @@ told each time you turn it on or off.
   not while a video plays or a page scrolls. An unchanged screen costs no model calls.
   **Spectator looks every** in their settings changes how often, down to 2 seconds
   (it applies when they restart, which saving does).
-- **First a quick check:** the maintenance model looks at the picture and decides
-  whether they would want to see it, by who they are and what they keep notes on. Only
-  then are they woken with it. A cheaper maintenance model (Settings) makes watching
-  cheaper; one that cannot see pictures skips the check, and every settled change wakes
-  them. If their own model cannot see pictures, nothing wakes them.
-- **You can see what it decided.** Each screen they were shown appears in their view
-  as "Shown at 12:03" with the picture. **Tools** at the top shows Spectator's last
-  decision, such as "12:03 passed over: searching 'tiktoken' on Google"; hover it for
-  the whole reason.
-- **Each wake counts toward their daily amount.** A picture on its way when you turn it
+- **They decide what to say.** Each settled change wakes them with the picture, and they
+  say something or stay quiet, as someone beside you would. A screen that changes while
+  they are thinking waits for them, so they get at most one each time they think.
+  **Spectator waits after each screen** in their settings adds a wait after each one
+  (none by default). If their own model cannot see pictures, nothing wakes them.
+- **You see what they were shown.** Each screen appears in their view as "Shown at
+  12:03" with the picture.
+- **Only the newest screen stays a picture** in what they think with; the ones before
+  are a line each, and what they said about them stays.
+- **Each screen they are shown counts toward their daily amount**, about 2 to 3 cents on
+  Sonnet 5.5 (a cheaper model for their own time costs less). A picture on its way when you turn it
   off never reaches them.
 - **Everything on screen is sent to the AI provider**, Kaden's own window included.
   Turn it off before you open something private.

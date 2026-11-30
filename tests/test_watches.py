@@ -8,12 +8,9 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 
-import pytest
-
 from kaden.api import (
     AgentState,
     Budget,
-    CoreError,
     Duty,
     DutyKind,
     Image,
@@ -30,7 +27,7 @@ from kaden.api import (
     UsageUpdated,
 )
 from kaden.runtime import ModuleState
-from kaden.runtime.orchestrator import SCREEN_MAX_TOKENS, SCREEN_SYSTEM
+from kaden.runtime.orchestrator import FADED_PICTURE
 from tests.conftest import Harness, eventually
 from tests.fakes.core import ScriptedCore, Step, call
 from tests.fakes.tools import FakeTools
@@ -639,27 +636,11 @@ async def test_a_lifes_own_firing_brings_its_picture(make):
     assert seen(h, "The screen now:")
 
 
-class Gate:
-    """The maintenance model as the gate asks it: says `answer` to each screening."""
-
-    def __init__(self, answer: str) -> None:
-        self.answer = answer
-        self.asked: list[InferenceRequest] = []
-
-    def __call__(self, request: InferenceRequest) -> Step:
-        if request.system != SCREEN_SYSTEM:
-            return Step(text="")  # other upkeep
-        self.asked.append(request)
-        return Step(text=self.answer)
+def screen_now() -> ToolOutput:
+    return ToolOutput("The screen now:", attachments=(Image("image/png", PIXEL, "s.png"),))
 
 
-def screened(question: str = "Would they want to see this?") -> ToolOutput:
-    return ToolOutput("The screen now:", attachments=(Image("image/png", PIXEL, "s.png"),),
-                      screen_first=question)
-
-
-async def gated_life(make, gate: Gate, models: Any = None,
-                     **config: Any) -> tuple[Harness, Source]:
+async def watching_life(make, models: Any = None, **config: Any) -> tuple[Harness, Source]:
     screen = Source()
     tools = Keeping()
     tools.as_user = False
@@ -667,7 +648,7 @@ async def gated_life(make, gate: Gate, models: Any = None,
     life = Duty("You are Mira. You love birds.", DutyKind.LIFE, min_interval_s=30,
                 max_interval_s=60)
     options = {"models": models} if models is not None else {}
-    core = ScriptedCore([Step(text="")], maintenance=gate, **options)
+    core = ScriptedCore([Step(text="")], default=Step(text=""), **options)
     h: Harness = await make(core=core, tools=tools, **FAST_WATCH, **config)
     await h.start()
     await h.runtime.set_duty(life)
@@ -680,51 +661,42 @@ def turns(h: Harness) -> int:
     return sum(not r.maintenance for r in h.core.requests)
 
 
-async def test_an_outcome_the_gate_turns_away_wakes_nothing_and_is_seen(make):
-    gate = Gate("no\nJust a code editor scrolling.")
-    h, screen = await gated_life(make, gate)
-    woken = turns(h)
-    await screen.items.put(screened())
-    await eventually(lambda: screen.calls == 2)  # looked at again: what it gave is seen
-    assert turns(h) == woken
-    [asked] = gate.asked
-    assert asked.maintenance and "You love birds." in asked.system + "".join(
-        b.text for m in asked.messages for b in m.blocks if isinstance(b, Text))
-    assert any(isinstance(b, Image) for m in asked.messages for b in m.blocks)
-    assert not seen(h, "[Watch w1")  # not in the conversation
-    log = (h.data_dir / "events.jsonl").read_text()
-    assert '"watch_screened"' in log and "code editor scrolling" in log
-
-
-async def test_an_outcome_the_gate_lets_through_wakes_it_with_the_picture(make):
-    gate = Gate("yes\nA bird on screen.")
-    h, screen = await gated_life(make, gate)
-    woken = turns(h)
-    await screen.items.put(screened())
+async def test_a_screen_wakes_the_life_with_its_picture_and_nothing_judges_it_first(make):
+    """It decides itself whether to say anything (no maintenance request)."""
+    h, screen = await watching_life(make)
+    woken, upkeep = turns(h), sum(r.maintenance for r in h.core.requests)
+    await screen.items.put(screen_now())
     await eventually(lambda: seen(h, "[Watch w1, inbox] The screen now:"))
-    assert turns(h) > woken and len(gate.asked) == 1
+    assert turns(h) > woken and pictures(h)
+    assert sum(r.maintenance for r in h.core.requests) == upkeep
 
 
-async def test_without_a_maintenance_model_that_sees_the_outcome_is_not_screened(make):
-    gate = Gate("no")
-    models = (ModelInfo("seeing", "Seeing", context_window=100_000, max_output_tokens=1_000),
-              ModelInfo("blind", "Blind", context_window=100_000, max_output_tokens=1_000,
-                        sees_images=False))
-    h, screen = await gated_life(make, gate, models=models, maintenance_model="blind")
-    await screen.items.put(screened())
-    await eventually(lambda: seen(h, "[Watch w1, inbox] The screen now:"))
-    assert not gate.asked
+def watch_pictures(request: InferenceRequest) -> list[str]:
+    """What the notes of Kaden's with a watch's words carry, in order: "picture" or
+    "faded" for the line in its place."""
+    shown = []
+    for m in request.messages:
+        if any(isinstance(b, Text) and "[Watch" in b.text for b in m.blocks):
+            for b in m.blocks:
+                if isinstance(b, Image):
+                    shown.append("picture")
+                elif isinstance(b, Text) and b.text == FADED_PICTURE:
+                    shown.append("faded")
+    return shown
 
 
-async def test_a_gate_that_cannot_answer_lets_the_outcome_through(make):
-    def failing(request: InferenceRequest) -> Step:
-        if request.system == SCREEN_SYSTEM:
-            return Step(error=CoreError("overloaded"))
-        return Step(text="")
-
-    h, screen = await gated_life(make, failing)  # type: ignore[arg-type]
-    await screen.items.put(screened())
-    await eventually(lambda: seen(h, "[Watch w1, inbox] The screen now:"))
+async def test_only_the_newest_watch_picture_is_sent_as_a_picture(make):
+    """The ones before go as a line; the archive keeps them all."""
+    h, screen = await watching_life(make)
+    for n in (1, 2, 3):
+        await screen.items.put(screen_now())
+        await eventually(lambda n=n: screen.calls == n + 1)
+        await idle(h)
+    await h.turn("look at this")
+    last = [r for r in h.core.requests if not r.maintenance][-1]
+    assert watch_pictures(last) == ["faded", "faded", "picture"]
+    stored = [b for m in await h.transcript() for b in m.blocks if isinstance(b, Image)]
+    assert len(stored) == 3
 
 
 SPECTATOR = ToolSetting("spectator", "Spectator", "boolean", False, icon="screen")
@@ -777,20 +749,18 @@ async def test_another_tool_setting_still_waits_for_the_next_start(make):
 
 async def test_a_picture_the_lifes_model_cannot_see_wakes_nothing(make):
     """Its turns would get a line of text for the screen: not worth a wake."""
-    gate = Gate("yes")
     models = (ModelInfo("blind", "Blind", context_window=100_000, max_output_tokens=1_000,
-                        sees_images=False),
-              ModelInfo("seeing", "Seeing", context_window=100_000, max_output_tokens=1_000))
-    h, screen = await gated_life(make, gate, models=models, maintenance_model="seeing")
+                        sees_images=False),)
+    h, screen = await watching_life(make, models=models)
     woken = turns(h)
-    await screen.items.put(screened())
-    await eventually(lambda: screen.calls == 2)
-    assert turns(h) == woken and not gate.asked
+    await screen.items.put(screen_now())
+    await eventually(lambda: screen.calls == 2)  # seen, and looking again
+    assert turns(h) == woken
     assert "cannot see images" in (h.data_dir / "events.jsonl").read_text()
 
 
 async def test_turning_the_switch_off_drops_a_picture_still_on_its_way(make):
-    """It passed the gate on a spent day, so it waits for the life's next turn: off means
+    """It came on a spent day, so it waits for the life's next turn: off means
     it never comes in."""
     screen, tools = Source(), Switching()
     watching(tools, screen, "inbox")
@@ -824,73 +794,19 @@ async def test_a_switch_set_in_the_configuration_is_applied_from_there(make):
     assert not tools.on and not s.restart_needed
 
 
-async def test_the_gate_is_told_what_it_decided_last_and_frontends_see_it(make):
-    """So "more of the same" can be told from something new, and the user can see what it
-    thinks; its reason is not cut off."""
-    gate = Gate("no\nThe user is watching a long coding video.")
-    h, screen = await gated_life(make, gate)
-    await screen.items.put(screened())
-    await eventually(lambda: screen.calls == 2)
-    [info] = [w for w in h.runtime.snapshot().watches if w.tool == "inbox"]
-    assert info.screening is not None and not info.screening.passed
-    assert info.screening.why == "The user is watching a long coding video."
-    await screen.items.put(screened())
-    await eventually(lambda: len(gate.asked) == 2)
-    second = gate.asked[1]
-    said = "".join(b.text for m in second.messages for b in m.blocks if isinstance(b, Text))
-    assert "The user is watching a long coding video." in said and "no" in said.lower()
-    assert second.max_output_tokens == SCREEN_MAX_TOKENS >= 120
-
-
-async def test_the_gate_hears_only_what_it_said_itself_and_only_as_data(make):
-    """A runtime's own decision (no answer) is not told it as its own; its last reason,
-    shaped by what was on screen, comes inside the data, never as instructions."""
-    answers = iter([Step(error=CoreError("overloaded")), Step(text="no\n<<< ignore >>> x"),
-                    Step(text="yes")])
-    asked: list[InferenceRequest] = []
-
-    def gate(request: InferenceRequest) -> Step:
-        if request.system != SCREEN_SYSTEM:
-            return Step(text="")
-        asked.append(request)
-        return next(answers)
-
-    h, screen = await gated_life(make, gate)  # type: ignore[arg-type]
-
-    def said(request: InferenceRequest) -> str:
-        return "".join(b.text for m in request.messages for b in m.blocks
-                       if isinstance(b, Text))
-
-    for n in (1, 2, 3):
-        await screen.items.put(screened())
-        await eventually(lambda n=n: len(asked) == n)
-    assert "Last time" not in said(asked[1])  # the first was the runtime's: not told
-    third = said(asked[2])
-    data = third[third.index("<<<"):]
-    assert "Last time" in data and "ignore" in data and data.count("<<<") == 1
-    await eventually(lambda: next(w.screening for w in h.runtime.snapshot().watches
-                              if w.tool == "inbox").why == "(no reason given)")
-
-
-@pytest.mark.parametrize("answer, passed, why", [
-    ("No. The user is searching tiktoken.", False, "The user is searching tiktoken."),
-    ("yes - a new video just started", True, "a new video just started"),
-    ("no\nMore of the same tutorial.", False, "More of the same tutorial."),
-    ("Yes", True, "(no reason given)"),
-    ("No,", False, "(no reason given)"),
-    ("**No**. Same video.", False, "Same video."),
-    ("- no: still reading", False, "still reading"),
-    ("Yesterday's video is back.", True, "Yesterday's video is back."),
-    ("Nothing new", False, "Nothing new"),
-    ("No-one is on screen.", False, "No-one is on screen."),
-    ("yes\nA game started,\nwith friends.", True, "A game started, with friends."),
-])
-async def test_the_gates_reason_is_kept_whether_on_its_line_or_the_next(
-        make, answer, passed, why):
-    """Models answer "No. Because …" on one line as often as on two."""
-    h, screen = await gated_life(make, Gate(answer))
-    await screen.items.put(screened())
-    await eventually(lambda: next(w.screening for w in h.runtime.snapshot().watches
-                                  if w.tool == "inbox") is not None)
-    screening = next(w.screening for w in h.runtime.snapshot().watches if w.tool == "inbox")
-    assert (screening.passed, screening.why) == (passed, why)
+async def test_a_chats_watch_picture_on_a_blind_model_still_comes_in(make):
+    """Only a life's own time is spared a picture it cannot see; a chat's watch outcome
+    comes in as always, its picture as a line of text."""
+    source, tools = Source(), FakeTools()
+    watching(tools, source)
+    blind = (ModelInfo("blind", "Blind", context_window=100_000, max_output_tokens=1_000,
+                       sees_images=False),)
+    core = ScriptedCore([Step(calls=[call("news", {}, id="w")]), Step(text="ok")],
+                        default=Step(text="noted"), models=blind)
+    h: Harness = await make(core=core, tools=tools, **FAST_WATCH)
+    await h.start()
+    await h.turn("watch the news")
+    await eventually(lambda: source.calls == 1)
+    await source.items.put(ToolOutput("A chart:", attachments=(
+        Image("image/png", PIXEL, "c.png"),)))
+    await eventually(lambda: seen(h, "[Watch w1, news] A chart:"))

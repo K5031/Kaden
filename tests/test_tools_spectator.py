@@ -57,14 +57,14 @@ async def gives_nothing(watch: spectator.ScreenWatch) -> bool:
     return False
 
 
-async def test_the_first_settled_screen_is_given_shrunk_and_screened_first():
+async def test_the_first_settled_screen_is_given_shrunk():
     capture = Screens(png(40, (3200, 1800)))
     output = await gives(watcher(capture), within=10)  # a large picture, on a busy machine
     [picture] = output.attachments
     assert isinstance(picture, Image) and picture.media_type == "image/jpeg"
     width, height = Picture.open(io.BytesIO(base64.b64decode(picture.data))).size
     assert max(width, height) == spectator.LONG_EDGE
-    assert output.screen_first and output.confirm is not None
+    assert output.confirm is not None
     assert capture.taken == 2  # looked twice: changed, then settled
 
 
@@ -165,3 +165,24 @@ def test_how_often_it_looks_is_the_users_with_a_floor(tmp_path: Path, monkeypatc
     tools = factory({"root": str(tmp_path), spectator.EVERY: 12},
                     InstancePaths(data_dir=tmp_path))
     assert tools._screen_watch is not None and tools._screen_watch._look_s == 12.0
+
+
+async def test_the_users_wait_between_looks_follows_each_screen_given():
+    watch = spectator.ScreenWatch(Screens(png(40)), look_s=0.001, gap_s=0.3)
+    (await gives(watch)).confirm()
+    watch._capture = Screens(png(200))
+    assert await gives_nothing(watch)
+    assert watch._capture.taken == 0  # not even looking meanwhile
+    await gives(watch, within=1.0)
+
+
+def test_the_wait_is_the_users_none_by_default(tmp_path: Path, monkeypatch):
+    from kaden.api import InstancePaths
+
+    [gap] = [s for s in factory.user_config  # type: ignore[attr-defined]
+             if s.name == spectator.GAP]
+    assert gap.type == "number" and gap.default == 0 and gap.minimum == 0
+    monkeypatch.setattr(screen, "find", lambda: Screens(png(40)))
+    tools = factory({"root": str(tmp_path), spectator.GAP: 90},
+                    InstancePaths(data_dir=tmp_path))
+    assert tools._screen_watch is not None and tools._screen_watch._gap_s == 90.0
