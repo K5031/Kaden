@@ -16,6 +16,7 @@ from pathlib import Path
 from PySide6.QtCore import QEvent, QPoint, QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QBitmap,
+    QGuiApplication,
     QImage,
     QMouseEvent,
     QPainter,
@@ -43,6 +44,7 @@ DRAG_PX = 4  # a press that moves further is a drag, not a click
 BUBBLE_WIDTH = 380  # logical pixels of text: lines long enough to read
 BUBBLE_CHARS = 600  # longer words end in "…"; the rest is in Kaden's window
 BUBBLE_GAP = 8  # between the picture and the bubble
+TITLE, ON_TOP = "Kaden mascot", " (on top)"  # its window's title, which KWin's script reads
 
 
 @dataclass(frozen=True)
@@ -73,8 +75,8 @@ class Pack:
 class MascotChoice:
     """What Settings shows of the mascot and how it changes it, at once: the packs found,
     the one chosen (None: off), its size; what chooses one, sizes it and imports a folder
-    (giving the new pack's name); and whether what is said shows beside it, and what
-    turns that on or off."""
+    (giving the new pack's name); whether what is said shows beside it, and whether it
+    keeps on top, and what turns each on or off."""
 
     packs: list[str]
     chosen: str | None
@@ -84,6 +86,8 @@ class MascotChoice:
     import_folder: Callable[[Path], Awaitable[str]]
     says: bool
     set_says: Callable[[bool], None]
+    on_top: bool
+    set_on_top: Callable[[bool], None]
 
 
 def packs(folder: Path) -> list[str]:
@@ -180,7 +184,7 @@ class Mascot(QWidget):
     def __init__(self) -> None:
         super().__init__(None, Qt.WindowType.FramelessWindowHint | Qt.WindowType.Tool
                          | Qt.WindowType.WindowStaysOnTopHint)
-        self.setWindowTitle("Kaden mascot")  # what a KWin rule matches
+        self.setWindowTitle(TITLE + ON_TOP)  # what KWin's script follows (kwin.py)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.pack: Pack | None = None
         self.state = "idle"
@@ -207,6 +211,19 @@ class Mascot(QWidget):
         self._menu = QMenu(self)
         self._menu.addAction("Open Kaden", self.opened.emit)
         self._menu.addAction("Hide mascot", self.hidden.emit)
+
+    def set_on_top(self, on: bool) -> None:
+        """Keep above other windows, or not: the title, which KWin's script follows on
+        Wayland, and elsewhere the stay-on-top hint, which X11 and macOS go by. Not the
+        hint on Wayland, where it does nothing and changing it opens the window anew,
+        wherever the window manager puts it."""
+        self.setWindowTitle(TITLE + ON_TOP if on else TITLE)
+        if QGuiApplication.platformName() == "wayland":
+            return
+        shown = self.isVisible()
+        self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, on)
+        if shown:  # a changed flag hides the window
+            self.show()
 
     def set_pack(self, pack: Pack | None) -> None:
         self.pack = pack

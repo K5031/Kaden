@@ -28,8 +28,8 @@ an edit applies at once.
 
 Raising or removing the spending limit, or letting the agent do more, asks you to confirm
 first. **Load voice at start**, **Suggest my next message**, **Desktop mascot**, **Mascot
-size** and **Show what they say** are the app's own and apply as soon as you switch them,
-without **Save**.
+size**, **Show what they say** and **Keep mascot on top** are the app's own and apply as
+soon as you switch them, without **Save**.
 
 ## Changes that apply at restart
 

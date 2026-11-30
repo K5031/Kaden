@@ -98,7 +98,7 @@ from kaden.frontends.common import (
     prompt_summary,
     raises_limit,
 )
-from kaden.frontends.desktop import app_menu, theme
+from kaden.frontends.desktop import app_menu, kwin, theme
 from kaden.frontends.desktop import mascot as mascot_module
 from kaden.frontends.desktop.composer import AttachmentStrip, MessageBox
 from kaden.frontends.desktop.conversation import ConversationView
@@ -202,15 +202,17 @@ async def save_look(path: Path, voice: str = DEFAULT_VOICE, *, life: bool = Fals
                     load_voice: bool = False, suggest: bool = False,
                     life_voice: str | None = None, mascot: str | None = None,
                     mascot_size: int = mascot_module.DEFAULT_SIZE,
-                    mascot_says: bool = False) -> None:
+                    mascot_says: bool = False, mascot_on_top: bool = True) -> None:
     """Remember the zoom and the theme in use, the voice chosen, whether the life's view
     was open (so the app opens on it again), whether voice loads at start, whether a
     chat suggests the user's next message, the life's own voice (None: the chats'), and
-    the desktop mascot (None: off), its size and whether it shows what is said."""
+    the desktop mascot (None: off), its size, whether it shows what is said and whether
+    it keeps on top."""
     look = json.dumps({"zoom": theme.zoom(), "theme": theme.choice(), "voice": voice,
                        "life": life, "load_voice": load_voice, "suggest": suggest,
                        "life_voice": life_voice, "mascot": mascot,
-                       "mascot_size": mascot_size, "mascot_says": mascot_says})
+                       "mascot_size": mascot_size, "mascot_says": mascot_says,
+                       "mascot_on_top": mascot_on_top})
     await asyncio.to_thread(path.write_text, look, encoding="utf-8")
 
 
@@ -252,6 +254,17 @@ async def load_mascot(path: Path) -> tuple[str | None, int]:
             size = mascot_module.DEFAULT_SIZE
         return (name if isinstance(name, str) else None,
                 min(mascot_module.MAX_SIZE, max(mascot_module.MIN_SIZE, size)))
+    return await asyncio.to_thread(read)
+
+
+async def load_mascot_on_top(path: Path) -> bool:
+    """Whether the mascot keeps above other windows: unless the user turned it off."""
+    def read() -> bool:
+        try:
+            return json.loads(path.read_text(encoding="utf-8")).get("mascot_on_top") \
+                is not False
+        except (OSError, ValueError, AttributeError):
+            return True
     return await asyncio.to_thread(read)
 
 
@@ -348,6 +361,8 @@ class MainWindow(QMainWindow):
         self.mascot_size = mascot_module.DEFAULT_SIZE
         self._mascot_chosen = 0  # counts choices, so a slow load does not undo a later one
         self.mascot_says = False  # what is said shows beside it (desktop.json)
+        self.mascot_on_top = True  # it keeps above other windows (desktop.json)
+        self._kwin_asked = False  # KWin keeps it above, on KDE Wayland: asked once a run
         self._life_said_seen = 0  # how many of the life's words (Life.said) were seen
         self._themes_watch = QFileSystemWatcher(self)
         # One save may change a file and the folder both: one read for them, a moment on.
@@ -1342,10 +1357,19 @@ class MainWindow(QMainWindow):
         self.mascot_name = name
         shown.set_pack(pack)
         shown.set_size(self.mascot_size)
+        shown.set_on_top(self.mascot_on_top)
         shown.opened.connect(self.bring_forward)
         shown.hidden.connect(lambda: self.home.command(self.use_mascot(None)))
         self._mascot_follows()
         shown.show()
+        if not self._kwin_asked:
+            self._kwin_asked = True
+            self.home.command(kwin.keep_mascot(QApplication.platformName()))
+
+    def set_mascot_on_top(self, on: bool) -> None:
+        self.mascot_on_top = on
+        if self.mascot is not None:
+            self.mascot.set_on_top(on)
 
     def set_mascot_says(self, on: bool) -> None:
         """Show what is said beside the mascot, or not (what shows is put away)."""
@@ -1367,7 +1391,8 @@ class MainWindow(QMainWindow):
         return MascotChoice(names, self.mascot_name, self.mascot_size,
                             lambda name: self.home.command(self.use_mascot(name)),
                             self.set_mascot_size, import_, self.mascot_says,
-                            self.set_mascot_says)
+                            self.set_mascot_says, self.mascot_on_top,
+                            self.set_mascot_on_top)
 
     def _mascot_heard(self, event: RuntimeEvent) -> None:
         """An event of the chats: an expression their agent made shows on the mascot, and

@@ -174,6 +174,9 @@ async def test_the_chosen_mascot_and_its_size_are_kept_with_the_look(tmp_path):
     assert await window_module.load_mascot_says(saved) is False  # off by default
     await window_module.save_look(saved, mascot="fox", mascot_says=True)
     assert await window_module.load_mascot_says(saved) is True
+    assert await window_module.load_mascot_on_top(saved) is True  # on unless turned off
+    await window_module.save_look(saved, mascot="fox", mascot_on_top=False)
+    assert await window_module.load_mascot_on_top(saved) is False
     saved.write_text('{"mascot": 3, "mascot_size": "big"}')
     assert await window_module.load_mascot(saved) == (None, mascot.DEFAULT_SIZE)
     saved.write_text('{"mascot": "fox", "mascot_size": 5}')  # held to what Settings allows
@@ -250,3 +253,18 @@ def test_a_right_click_on_the_bubble_is_its_menu(tmp_path, qapp):
     widget.bubble.mousePressEvent(event)
     assert not event.isAccepted()  # on to the mascot, whose menu it is
     assert widget.bubble.isVisibleTo(widget)
+
+
+def test_its_title_says_whether_it_keeps_on_top(tmp_path, qapp):
+    """What KWin's script follows (a window cannot keep itself above on Wayland), and the
+    stay-on-top hint the rest go by."""
+    widget = Mascot()
+    widget.set_pack(load_pack(pack(tmp_path / "fox", "idle")))
+    assert widget.windowTitle() == mascot.TITLE + mascot.ON_TOP  # on by default
+    assert widget.windowFlags() & Qt.WindowType.WindowStaysOnTopHint
+    widget.show()
+    widget.set_on_top(False)
+    assert widget.windowTitle() == mascot.TITLE
+    assert not widget.windowFlags() & Qt.WindowType.WindowStaysOnTopHint
+    assert widget.isVisible()  # shown again after the flag changed
+    widget.close()

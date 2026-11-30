@@ -3461,6 +3461,8 @@ async def test_the_mascot_is_chosen_in_the_lifes_settings_too(make, qapp, tmp_pa
     life, its own settings show it."""
     from PySide6.QtGui import QColor, QImage
 
+    from kaden.frontends.desktop import mascot as mascot_module
+
     folder = tmp_path / "mascots" / "fox"
     folder.mkdir(parents=True)
     image = QImage(32, 32, QImage.Format.Format_ARGB32)
@@ -3488,6 +3490,10 @@ async def test_the_mascot_is_chosen_in_the_lifes_settings_too(make, qapp, tmp_pa
     assert not dialog.mascot_rows.says.isChecked()
     dialog.mascot_rows.says.click()  # Show what they say: at once
     assert window.mascot_says
+    assert dialog.mascot_rows.on_top.isChecked()
+    dialog.mascot_rows.on_top.click()  # Keep mascot on top: at once
+    assert not window.mascot_on_top
+    assert window.mascot.windowTitle() == mascot_module.TITLE
     # Import…: a folder of pictures becomes a pack, listed and shown; one without an
     # idle picture is said in the window.
     other = tmp_path / "Cat"

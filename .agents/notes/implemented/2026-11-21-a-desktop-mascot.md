@@ -49,8 +49,20 @@ model, which the user makes.
 ### The window
 
 - `frontends/desktop/mascot.py`, `Mascot`: frameless, see-through, a tool window with no
-  taskbar entry, with the stay-on-top hint, titled "Kaden mascot" for a KWin rule. It
-  stays while Kaden's window is closed to the tray, and closes with Kaden.
+  taskbar entry. It stays while Kaden's window is closed to the tray, and closes with
+  Kaden.
+- **Keep mascot on top** (`desktop.json` `mascot_on_top`, on by default): the
+  stay-on-top hint, which X11 and macOS go by, and its title, "Kaden mascot (on top)" or
+  "Kaden mascot" (`TITLE`, `ON_TOP`). On Wayland a window cannot keep itself above others
+  or choose where it opens, so on KDE (`kwin.on_kwin_wayland`: Qt on Wayland in a KDE
+  session) Kaden loads a KWin script over D-Bus once a session (`kwin.keep_mascot`,
+  `kwin_mascot.js`, named after a hash of its content, so a changed script is loaded
+  anew; KWin given `TIMEOUT_S` 5 s to answer): it keeps the window above while its title
+  asks for it, follows the title as the setting changes (on Wayland only the title
+  changes: changing the hint there would open the window anew, elsewhere), and puts the
+  mascot back where it was last dropped when it opens again, on top or not. Nothing is
+  written to KWin's settings; the script, and where the mascot was, go with the session.
+  Other Wayland desktops (GNOME) cannot keep it on top.
 - **Interaction:** a click opens Kaden's window (`bring_forward`); a drag of more than a
   few pixels moves it (`startSystemMove`); a right click gives **Open Kaden** and **Hide
   mascot** (which turns it off).
@@ -105,6 +117,11 @@ model, which the user makes.
 - **Animated GIFs** (`QMovie`): one bit of transparency, so anime hair gets jagged edges.
 - **Layer shell on Wayland** (`layer-shell-qt`): pins a surface above windows, but has no
   Python bindings.
+- **A KWin window rule** (`kwinrulesrc`, written by Kaden or by the user from the docs).
+  Keeps the position across logins, but Kaden would change the user's desktop settings,
+  and they stay after Kaden is gone.
+- **A setting for the stay-on-top hint alone.** KWin ignores it on Wayland, where the
+  user is.
 - **The art in Kaden's repository as the only mascot.** Simple, but the character is the
   user's choice; packs make it one of many.
 - **A manifest per pack** (frame counts, names). Names by file say the same with nothing
@@ -121,8 +138,8 @@ model, which the user makes.
 
 - With a pack chosen, the mascot shows Kaden's state on the desktop, window open or not
   (`tests/test_desktop_mascot.py`, `tests/test_desktop_window.py`).
-- On Wayland, KWin decides stacking and placement: it opens where KWin puts it, and the
-  docs show the window rule that keeps it above and where it was left.
+- On KDE it stays above and comes back where it was left, but only while the user stays
+  logged in; after logging in again it opens where KWin puts it.
 - A moving figure can distract: its motion is slow, and **Hide mascot** is one right
   click.
 - Generated pictures differ slightly between poses; one scale and baseline even out what

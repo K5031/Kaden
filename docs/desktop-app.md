@@ -210,10 +210,11 @@ when Kaden's window is closed to the tray.
   `laughing`, `cheering`, `waving`, `surprised`, `pouting`, `embarrassed` and `sad`, as
   many as your pack has. **Import…** next to the mascot setting copies the folder in, to
   `~/.kaden/mascots/`.
-- **On KDE Wayland** the system decides where windows go and what stays on top. To keep
-  it above other windows and where you left it, add a window rule (System Settings →
-  Window Management → Window Rules) for the window title **Kaden mascot**, with **Keep
-  above other windows** and **Position: Remember**.
+- **Keep mascot on top** (on by default) keeps it above other windows. On KDE, where
+  apps cannot do that themselves, Kaden asks KWin to; KWin also puts the mascot back
+  where you last left it, on top or not, while you stay logged in. Nothing is written to
+  your KWin settings. On other Wayland desktops, such as GNOME, it cannot be kept on
+  top.
 
 ## Settings
 

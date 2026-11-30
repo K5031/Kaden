@@ -152,6 +152,8 @@ class MascotRows:
         self.size = QSpinBox(minimum=MASCOT_MIN_SIZE, maximum=MASCOT_MAX_SIZE, suffix=" px")
         self.says = Switch()
         self.says.setEnabled(mascot is not None)
+        self.on_top = Switch()
+        self.on_top.setEnabled(mascot is not None)
         self.folder: QFileDialog | None = None
         if mascot is not None:
             self.choice.setCurrentIndex(max(0, self.choice.findData(mascot.chosen)))
@@ -161,6 +163,8 @@ class MascotRows:
             self.size.valueChanged.connect(mascot.resize)
             self.says.setChecked(mascot.says)
             self.says.toggled.connect(mascot.set_says)
+            self.on_top.setChecked(mascot.on_top)
+            self.on_top.toggled.connect(mascot.set_on_top)
             self.import_button.clicked.connect(self._choose_folder)
         row = QHBoxLayout()
         row.addWidget(self.choice)
@@ -169,6 +173,7 @@ class MascotRows:
             _setting("Desktop mascot", "A small character on your desktop that shows what "
                      "Kaden is doing; a click opens Kaden.", row),
             _setting("Mascot size", "Its height on the desktop.", self.size),
+            _setting("Keep mascot on top", "Above other windows.", self.on_top),
             _setting("Show what they say", "Beside the mascot, while Kaden's window is not "
                      "in front, until you click it or they say more.", self.says))
 
