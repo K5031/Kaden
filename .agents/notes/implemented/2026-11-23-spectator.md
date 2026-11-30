@@ -72,12 +72,12 @@ changed (a new tab, scrolled code, a loading screen) are nothing it would remark
   standing watches again (`_keep_standing_soon`), so a watch starts or ends without a
   restart or a turn. What the Tools have is what their factory was given, config.toml's
   options included (`ModuleState.tools_given`). A life is told at its next turn, which this does not start: `[The
-  user turned off Watch my screen]`. Other tool settings still apply at the next start.
+  user turned off Spectator]`. Other tool settings still apply at the next start.
   `RuntimeAPI` gains nothing: a program driving Kaden sees a new field only.
 
 ### The built-in module
 
-- The setting **Watch my screen** (`spectator`, quick, `screen` icon, off by default).
+- The setting **Spectator** (`spectator`, quick, `screen` icon, off by default).
   While it is on and there is a way to capture, the module offers `ScreenWatch`
   (`ToolSpec.watch`, read-only, deferred) and names it among its standing watches (not
   `as_user`). Standing watches are kept only on a conversation with a life, so only the

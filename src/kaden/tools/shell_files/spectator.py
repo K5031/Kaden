@@ -34,7 +34,7 @@ SPEC = ToolSpec(
     name=NAME,
     icon="screen",
     description=(
-        "The user's screen, while they let you watch it (their Watch my screen switch): "
+        "The user's screen, while they let you watch it (their Spectator switch): "
         "Kaden keeps this watch for you and wakes you with a picture when the screen "
         "changed and settled and you would likely want to see it. You need not call it."),
     parameters={"type": "object", "properties": {}, "additionalProperties": False},
@@ -42,7 +42,7 @@ SPEC = ToolSpec(
 )
 
 USER_SETTING = ToolSetting(
-    SETTING, "Watch my screen", "boolean", False,
+    SETTING, "Spectator", "boolean", False,
     "Lets them see your screen while you use the computer and say something when they "
     "want to. While on, a picture of the whole screen, Kaden's own window included, goes "
     "to the AI provider each time it changes: first to the maintenance model, which "

@@ -177,7 +177,7 @@ Open questions for the user:
 - Should the life be able to use the computer, or only chats and sub-sessions?
 - Is "Allow for this conversation" enough, or should desktop control also be a switch
   in Settings, off until turned on, as Claude's computer use is (`/mcp` in Claude Code)?
-  That would be one ability setting, as Spectator's "Watch my screen" is, not the
+  That would be one ability setting, as Spectator is, not the
   per-tool switches [rejected](../rejected/2026-11-22-tools-turned-on-and-off.md): the
   user can judge "use my computer", not a list of tool names. It adds one step before
   the first use; the per-conversation prompt is there either way.

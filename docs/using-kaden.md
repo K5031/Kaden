@@ -319,7 +319,7 @@ conversation like an attached picture.
 In Ambient you can let them watch your screen while you use the computer, and say
 something when they want to, as someone beside you would. The screen button next to
 their name turns it on and off at once, and is lit while they can see; the same switch
-is **Watch my screen** in their settings. It is off until you turn it on, and they are
+is **Spectator** in their settings. It is off until you turn it on, and they are
 told each time you turn it on or off.
 
 - **It looks every 15 seconds** and only acts when the screen changed and then settled,

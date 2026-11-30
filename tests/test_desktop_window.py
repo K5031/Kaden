@@ -3206,7 +3206,7 @@ async def test_a_quick_switch_sits_in_the_lifes_header_and_flips_at_once(make, q
     from kaden.api import ToolSetting
     from kaden.runtime import ModuleState
 
-    switch = ToolSetting("spectator", "Watch my screen", "boolean", False, icon="screen")
+    switch = ToolSetting("spectator", "Spectator", "boolean", False, icon="screen")
     h: Harness = await make()
     await h.start()
     them: Harness = await make(modules=ModuleState(tool_settings=(switch,)))
@@ -3220,7 +3220,7 @@ async def test_a_quick_switch_sits_in_the_lifes_header_and_flips_at_once(make, q
     await eventually(lambda: window.findChildren(QToolButton, "quickSwitch"))
     [button] = window.findChildren(QToolButton, "quickSwitch")
     assert button.isVisibleTo(window) and not button.isChecked()
-    assert "Watch my screen" in button.toolTip() and "off" in button.toolTip()
+    assert "Spectator" in button.toolTip() and "off" in button.toolTip()
     button.click()
     await eventually(lambda: them.runtime._modules.tool_values.get("spectator") is True)
     await eventually(lambda: button.isChecked() and "on" in button.toolTip())

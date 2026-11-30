@@ -725,7 +725,7 @@ async def test_a_gate_that_cannot_answer_lets_the_outcome_through(make):
     await eventually(lambda: seen(h, "[Watch w1, inbox] The screen now:"))
 
 
-SPECTATOR = ToolSetting("spectator", "Watch my screen", "boolean", False, icon="screen")
+SPECTATOR = ToolSetting("spectator", "Spectator", "boolean", False, icon="screen")
 
 
 class Switching(FakeTools):
@@ -760,8 +760,8 @@ async def test_a_quick_switch_applies_at_once_and_the_life_is_told(make):
     await eventually(lambda: "inbox" not in {w.name for w in h.runtime._watch_list()})
     assert turns(h) == woken  # being told costs no turn of its own
     await h.turn("hi")
-    assert seen(h, "[The user turned on Watch my screen]")
-    assert seen(h, "[The user turned off Watch my screen]")
+    assert seen(h, "[The user turned on Spectator]")
+    assert seen(h, "[The user turned off Spectator]")
 
 
 async def test_another_tool_setting_still_waits_for_the_next_start(make):
@@ -807,7 +807,7 @@ async def test_turning_the_switch_off_drops_a_picture_still_on_its_way(make):
     await h.runtime.update_settings(SettingsUpdate(tool_settings={"spectator": False}))
     await eventually(lambda: "inbox" not in {w.name for w in h.runtime._watch_list()})
     await h.turn("hi")
-    assert seen(h, "[The user turned off Watch my screen]")
+    assert seen(h, "[The user turned off Spectator]")
     assert not seen(h, "The screen now:") and not pictures(h)
 
 
