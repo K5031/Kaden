@@ -1304,9 +1304,10 @@ class Tools(abc.ABC):
         return ()
 
     async def apply_setting(self, name: str, value: ToolValue) -> None:
-        """Optional: a quick switch's new value (ToolSetting.quick), saved already, from
-        now on; the runtime then reads standing_watches() again. Every module is told:
-        one that did not declare `name` ignores it (the default)."""
+        """Optional: the new value of a setting that applies at once (ToolSetting.live),
+        saved already, from now on; after a quick switch the runtime reads
+        standing_watches() again. Every module is told: one that did not declare `name`
+        ignores it (the default)."""
 
     async def use_folder(self, folder: Path | None) -> None:
         """Optional. Make `folder` the work folder of the calls that follow, creating it
@@ -1759,7 +1760,7 @@ class McpServer:
     env: Mapping[str, str] = field(default_factory=dict)
 
 
-TOOL_SETTING_TYPES = ("boolean", "string", "choice", "number")
+TOOL_SETTING_TYPES = ("boolean", "string", "choice", "number", "screen")
 
 type ToolValue = bool | str | float  # a ToolSetting's value: a "number" is an int or a float
 
@@ -1775,7 +1776,11 @@ class ToolSetting:
 
     A "boolean" with an `icon` is a quick switch: a frontend may show it beside the
     conversation, and a change applies at once (Tools.apply_setting), the conversation's
-    standing watches read again; any other applies at the next start."""
+    standing watches read again. A "screen" is the screen a frontend's window is on, which
+    a frontend that knows it keeps current and no settings screen shows: a string
+    "x y w h W H", that screen and the whole desktop in the frontend's logical pixels, ""
+    for the whole desktop; a change applies at once too, with nothing read again. Any
+    other applies at the next start."""
 
     name: str  # letters, digits and _; unique in the module
     title: str  # for display
@@ -1790,6 +1795,11 @@ class ToolSetting:
     @property
     def quick(self) -> bool:
         return self.type == "boolean" and self.icon is not None
+
+    @property
+    def live(self) -> bool:
+        """Whether a change applies at once: a quick switch, or a "screen"."""
+        return self.quick or self.type == "screen"
 
 
 @dataclass(frozen=True, slots=True)

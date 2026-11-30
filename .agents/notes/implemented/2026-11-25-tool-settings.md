@@ -49,13 +49,15 @@ on every start, so a setting of the life's own would not last.
 ### Settings
 
 - **The chats:** a **Tools** page in Settings, after Instructions, when the Tools module
-  declares settings (`ToolSettingRows`: a switch, a field, options), applied at the next
+  declares settings (`ToolSettingRows`: a switch, a field, options, a number; a "screen"
+  is the frontend's and not shown), applied at the next
   start as module settings are (Restart now).
 - **The life:** in its view, the gear and ☰ → Settings open **Settings · <name>**
   (`LifeSettingsDialog`), its tool settings only; its provider, models, limits and
   instructions follow the user's chats and its life, as the app writes them. Saving sends
-  them to the life's runtime and restarts its process (`Life.restart`), since the life's
-  runtime cannot restart itself over its channel.
+  them to the life's runtime; they apply when its process restarts, which **Restart now**
+  in that window starts (`Life.restart`, since the life's runtime cannot restart itself
+  over its channel). Until then the window says a restart is due.
 - **Lasting:** when the app writes the life's `settings.toml` from the chats' on start, the
   life's own `[tool_settings]` replace the chats' (none if it has none).
 - A declared setting is the instance's: the chats' page shows it too, and there it applies
@@ -93,6 +95,6 @@ on every start, so a setting of the life's own would not last.
 - The life's settings dialog shows only its tools' settings; a user looking there for its
   model or limits finds them in the chats' Settings, as the dialog says.
 - A new follow wakes it within 10 minutes, not at once.
-- Tool settings apply only after a restart: the chats' need Restart now; the life's
-  restart on saving.
+- Tool settings apply only after a restart, in the chats and the life alike: the user
+  starts it with Restart now, so a save never cuts off a turn under way.
 - Values of a module that is not the running one are dropped when this one's are saved.

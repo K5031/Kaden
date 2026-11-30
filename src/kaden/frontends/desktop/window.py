@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import getpass
 import json
+import logging
 import shutil
 import tempfile
 from collections.abc import Callable, Sequence
@@ -43,6 +44,7 @@ from PySide6.QtGui import (
     QImage,
     QKeySequence,
     QShortcut,
+    QShowEvent,
 )
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -146,6 +148,8 @@ from kaden.frontends.remote import RemoteRuntime
 from kaden.frontends.sessions import SubSession, SubSessions
 
 VOICE_DIR = "voice"  # the speech models, in the data folder
+
+logger = logging.getLogger(__name__)
 
 
 EMPTY_TITLE = "Start a conversation"
@@ -299,6 +303,9 @@ class MainWindow(QMainWindow):
             self._ask)
         self.voice.changed.connect(self._show_voice)
         self.life_voice: str | None = None  # the life's own (desktop.json "life_voice")
+        self._screen_followed = False  # its window's moves to another screen are followed
+        self._screen_told: object | None = None  # the life's runtime last told it
+        self._screen_sending = asyncio.Lock()  # one at a time, so the newest is the last
         # Custom themes, kept beside the zoom's file; saving one restyles the app at once.
         self._themes_dir = zoom_file.parent / theme.THEMES_DIR if zoom_file else None
         self._themes_watch = QFileSystemWatcher(self)
@@ -1428,6 +1435,45 @@ class MainWindow(QMainWindow):
         self._open()
         self._life_frame(True)
         self._settle()
+        self._tell_screen()  # its runtime may be a new one
+
+    def showEvent(self, event: QShowEvent) -> None:
+        super().showEvent(event)
+        handle = self.windowHandle()
+        if handle is not None and not self._screen_followed:
+            self._screen_followed = True
+            handle.screenChanged.connect(lambda _screen: self._tell_screen())
+            self._tell_screen()
+
+    def _tell_screen(self) -> None:
+        """The screen the window is on, to each runtime whose Tools keep it (a "screen"
+        ToolSetting): the chats' and the life's."""
+        handle = self.windowHandle()
+        if handle is None or handle.screen() is None:
+            return
+        screen = handle.screen()
+        g, whole = screen.geometry(), screen.virtualGeometry()
+        value = (f"{g.x() - whole.x()} {g.y() - whole.y()} {g.width()} {g.height()} "
+                 f"{whole.width()} {whole.height()}")
+        runtimes = [self.runtime]
+        if self.life is not None and self.life.running:
+            self._screen_told = self.life.runtime
+            runtimes.append(self.life.runtime)
+        for runtime in runtimes:
+            self.home.command(self._send_screen(runtime, value))
+
+    async def _send_screen(self, runtime: RuntimeAPI, value: str) -> None:
+        """Only a changed value is saved; a runtime closing meanwhile is no matter of the
+        user's, so a failure is only logged."""
+        async with self._screen_sending:  # in order: a quick move back is not lost
+            try:
+                changes: dict[str, ToolValue] = {
+                    t.name: value for t in (await runtime.settings()).tool_settings
+                    if t.type == "screen" and t.value != value}
+                if changes:
+                    await runtime.update_settings(SettingsUpdate(tool_settings=changes))
+            except Exception:  # logged; the next move tells it again
+                logger.warning("could not tell the window's screen", exc_info=True)
 
     def _fade_out(self) -> None:
         """Lay the window as it shows now over it and fade that out, while what replaces
@@ -1683,6 +1729,8 @@ class MainWindow(QMainWindow):
         it when the window is not in front; what it asks the user is one too."""
         if self.life is None:
             return
+        if self.life.running and self.life.runtime is not self._screen_told:
+            self._tell_screen()  # a process of its that started, shown or not
         for prompt in self.life.take_questions():
             self._notify(self.life.name, prompt, life=True)
         said = self.life.take_messages()
@@ -1902,7 +1950,8 @@ class MainWindow(QMainWindow):
 
         async def saved(identity: tuple[str, str] | None, daily: Any,
                         changes: dict[str, ToolValue],
-                        rules: tuple[PermissionRule, ...] | None, model: Any) -> None:
+                        rules: tuple[PermissionRule, ...] | None, model: Any,
+                        restart_now: bool) -> None:
             if rules is not None:
                 await life.runtime.update_settings(SettingsUpdate(permission_rules=rules))
             if identity is not None:
@@ -1915,7 +1964,7 @@ class MainWindow(QMainWindow):
                 await life.runtime.update_settings(SettingsUpdate(tool_settings=changes))
             if model is not UNCHANGED:
                 await life.set_model(model)
-            if changes or model is not UNCHANGED:
+            if restart_now:  # else it applies when they restart: the user's call
                 self.home.command(restart())
 
         async def load() -> None:
@@ -1923,12 +1972,15 @@ class MainWindow(QMainWindow):
                 models: Sequence[ModelInfo] = await self.runtime.list_models()
             except Exception:  # noqa: BLE001 - offline, say: its settings open all the same
                 models = ()
+            settings = await life.runtime.settings()
             dialog = LifeSettingsDialog(self, self.home, life.name, life.about,
-                                        await life.runtime.settings(), life.daily_usd,
+                                        settings, life.daily_usd,
                                         models=models, model=life.model,
                                         memory=self.controller,  # its own: the view's
                                         voice=(self.voice, self.life_voice,
-                                               self.set_life_voice))
+                                               self.set_life_voice),
+                                        restart_due=settings.restart_needed
+                                        or life.model_waits)
             dialog.saved = saved
             self._dialog = dialog
             if page is not None:

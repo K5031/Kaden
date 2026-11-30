@@ -142,6 +142,8 @@ class ToolSettingRows:
         # changed, the number is given back as it was.
         self._numbers: dict[str, tuple[ToolValue, float]] = {}
         for setting in settings:
+            if setting.type == "screen":  # the frontend's to keep, not the user's to set
+                continue
             value = setting.default if setting.value is None else setting.value
             control: QWidget
             if setting.type == "boolean":
@@ -162,6 +164,18 @@ class ToolSettingRows:
                 control = QLineEdit(str(value))
             self.controls[setting.name] = control
             self.rows.append(_setting(setting.title, setting.description, control))
+
+    def on_change(self, changed: Callable[[], None]) -> None:
+        """Call `changed` whenever a control is changed."""
+        for control in self.controls.values():
+            if isinstance(control, QCheckBox):
+                control.toggled.connect(lambda _: changed())
+            elif isinstance(control, QComboBox):
+                control.currentIndexChanged.connect(lambda _: changed())
+            elif isinstance(control, QDoubleSpinBox):
+                control.valueChanged.connect(lambda _: changed())
+            elif isinstance(control, QLineEdit):
+                control.textChanged.connect(lambda _: changed())
 
     def values(self) -> dict[str, ToolValue]:
         values: dict[str, ToolValue] = {}
@@ -188,14 +202,16 @@ class LifeSettingsDialog(QDialog):
                  models: Sequence[ModelInfo] = (), model: str | None = None,
                  memory: Controller,
                  voice: tuple[VoiceMode, str | None, Callable[[str | None], None]]
-                 | None = None) -> None:
+                 | None = None, restart_due: bool = False) -> None:
         """`memory`: the controller of the life's own view, whose memory its Memory page
         shows (the chats' controller, `controller`, runs the save). `voice`: voice mode,
-        the life's own voice (None: the chats') and what sets it, at once."""
+        the life's own voice (None: the chats') and what sets it, at once. `restart_due`:
+        a change saved before waits for them to restart."""
         super().__init__(parent)
         self._controller = controller  # runs the save
         self.settings, self.daily_usd, self.chosen_model = settings, daily_usd, model
         self.identity = (name, about)
+        self.restart_due = restart_due
         self.setWindowTitle(f"Settings · {name}")
         self.resize(780, 600)  # pages scroll: it keeps this size however much they hold
         self.name = QLineEdit(name)
@@ -238,15 +254,16 @@ class LifeSettingsDialog(QDialog):
             _setting("Name", "What they are called.", self.name),
             _setting("Who they are", "In your words. Applies at once.", self.about,
                      below=True),
-            _setting("Model", "Runs all they do: replies, their own time, upkeep. A change "
-                     "restarts them.", self.model),
+            _setting("Model", "Runs all they do: replies, their own time, upkeep. Applies "
+                     "after they restart.", self.model),
             _setting("Voice", "When you talk with them; one of your voice provider's. "
                      "Applies at once.", voice_row),
             _setting("Daily amount (US$)", "What their own time may cost a day. Your "
                      "messages always reach them.", self.daily))}
         if self.tool_rows.rows:
             pages["Tools"] = _page("Tools", *self.tool_rows.rows, text_label(
-                f"A change to their tools restarts {name}.", selectable=False, role="small"))
+                f"A change applies after {name} restarts, except a quick switch, which "
+                "applies at once.", selectable=False, role="small"))
         pages["Saved answers"] = _page("Saved answers", _setting(
             "Saved answers", "What you said always or never to in their view. Theirs, apart "
             "from your chats'.", self.answers, below=True))
@@ -269,12 +286,25 @@ class LifeSettingsDialog(QDialog):
         self.save_button = primary(buttons.button(QDialogButtonBox.StandardButton.Save))
         buttons.accepted.connect(self._save)
         buttons.rejected.connect(self.reject)
+        # A change to the model or a tool waits for them to restart, which the user starts.
+        self.restart_notice = text_label(f"Changes to their model and tools apply after "
+                                         f"{name} restarts.", selectable=False,
+                                         tone="warning")
+        self.restart_button = buttons.addButton("Restart now",
+                                                QDialogButtonBox.ButtonRole.ActionRole)
+        self.restart_button.clicked.connect(lambda: self._save(restart=True))
+        self.model.currentIndexChanged.connect(lambda _: self._show_restart())
+        self.tool_rows.on_change(self._show_restart)
+        self._show_restart()
         body = QHBoxLayout()
         body.setSpacing(12)
         body.addWidget(self.nav)
         body.addWidget(self.stack, 1)
+        notes = QVBoxLayout()
+        notes.addWidget(self.restart_notice)
+        notes.addWidget(self.error)
         footer = QHBoxLayout()
-        footer.addWidget(self.error, 1)
+        footer.addLayout(notes, 1)
         footer.addWidget(buttons)
         outer = QVBoxLayout(self)
         outer.setContentsMargins(16, 14, 16, 14)
@@ -282,10 +312,24 @@ class LifeSettingsDialog(QDialog):
         outer.addLayout(footer)
         # Called with the new name and who they are (None if unchanged), the new daily
         # amount (UNCHANGED if it is not), the tool settings changed, the saved answers
-        # kept (None if unchanged), and the model (UNCHANGED if it is not).
+        # kept (None if unchanged), the model (UNCHANGED if it is not), and whether to
+        # restart them now.
         self.saved: Callable[[tuple[str, str] | None, Any, dict[str, ToolValue],
-                              tuple[PermissionRule, ...] | None, Any],
+                              tuple[PermissionRule, ...] | None, Any, bool],
                              Awaitable[None]] | None = None
+
+    def _waits_for_restart(self) -> bool:
+        """Whether a change shown here applies only when they restart: the model, or a
+        tool setting that is not a quick switch."""
+        quick = {t.name for t in self.settings.tool_settings if t.quick}
+        changed = tool_changes(self.settings, self.tool_rows.values())
+        return (self.model.currentData() != self.chosen_model
+                or any(name not in quick for name in changed))
+
+    def _show_restart(self) -> None:
+        due = self.restart_due or self._waits_for_restart()
+        self.restart_notice.setVisible(due)
+        self.restart_button.setVisible(due)
 
     def show_page(self, name: str) -> None:
         self.nav.setCurrentRow(list(self.pages).index(name))
@@ -295,7 +339,7 @@ class LifeSettingsDialog(QDialog):
         if self.stack.currentWidget() is self.memory:
             self.memory.refresh()  # read again each time it is shown
 
-    def _save(self) -> None:
+    def _save(self, *, restart: bool = False) -> None:
         changes = tool_changes(self.settings, self.tool_rows.values())
         text = self.daily.text().strip().lstrip("$")
         try:
@@ -318,7 +362,7 @@ class LifeSettingsDialog(QDialog):
         model = self.model.currentData()
         model = UNCHANGED if model == self.chosen_model else model
         if (not changes and daily is UNCHANGED and identity is None and rules is None
-                and model is UNCHANGED or self.saved is None):
+                and model is UNCHANGED and not restart or self.saved is None):
             self.accept()
             return
         self.save_button.setEnabled(False)
@@ -327,7 +371,7 @@ class LifeSettingsDialog(QDialog):
         async def save() -> None:
             assert self.saved is not None
             try:
-                await self.saved(identity, daily, changes, rules, model)
+                await self.saved(identity, daily, changes, rules, model, restart)
             except Exception as e:  # noqa: BLE001 - shown in the dialog
                 self.save_button.setEnabled(True)
                 say(self.error, user_message(e))

@@ -121,8 +121,9 @@ def declared_settings(target: str) -> tuple[ToolSetting, ...]:
 
 
 def takes(setting: ToolSetting, value: object) -> bool:
-    """Whether `value` is one of `setting`'s type (bool is not a string, nor a number), and
-    a number at least its minimum."""
+    """Whether `value` is one of `setting`'s type (bool is not a string, nor a number), a
+    number at least its minimum, and a "screen" "" or six finite numbers whose sizes are
+    above 0."""
     if setting.type == "boolean":
         return isinstance(value, bool)
     if setting.type == "number":
@@ -131,7 +132,19 @@ def takes(setting: ToolSetting, value: object) -> bool:
                 and (setting.minimum is None or value >= setting.minimum))
     if not isinstance(value, str):
         return False
+    if setting.type == "screen":
+        return value == "" or _screen(value)
     return setting.type == "string" or value in setting.choices
+
+
+def _screen(value: str) -> bool:
+    """"x y w h W H": finite, the sizes above 0."""
+    try:
+        numbers = [float(n) for n in value.split()]
+    except ValueError:
+        return False
+    return (len(numbers) == 6 and all(math.isfinite(n) for n in numbers)
+            and min(numbers[2:]) > 0)
 
 
 def tool_values(declared: tuple[ToolSetting, ...], saved: dict[str, Any]
@@ -176,12 +189,12 @@ class ModuleSettings:
         self.tools_given = {**state.tool_values, **state.tools_given}  # what the Tools have
 
     def take_live(self) -> dict[str, ToolValue]:
-        """The quick switches (ToolSetting.quick) saved with another value than the running
-        Tools have, which apply now: from here on the running ones."""
+        """The settings that apply at once (ToolSetting.live) saved with another value than
+        the running Tools have, which apply now: from here on the running ones."""
         live = {}
         for t in self.tool_settings:
             value = self.tool_values.get(t.name, t.default)
-            if t.quick and value != self.tools_given.get(t.name, t.default):
+            if t.live and value != self.tools_given.get(t.name, t.default):
                 live[t.name] = value
         self.tools_given = {**self.tools_given, **live}
         running = dict(self.tools_running)

@@ -186,3 +186,63 @@ def test_the_wait_is_the_users_none_by_default(tmp_path: Path, monkeypatch):
     tools = factory({"root": str(tmp_path), spectator.GAP: 90},
                     InstancePaths(data_dir=tmp_path))
     assert tools._screen_watch is not None and tools._screen_watch._gap_s == 90.0
+
+
+def two_screens(left: int, right: int) -> bytes:
+    """A desktop of two screens side by side, 320 × 200 each, of those shades: the
+    proportions of a 3414 × 1067 desktop."""
+    picture = Picture.new("L", (640, 200), left)
+    picture.paste(right, (320, 0, 640, 200))
+    out = io.BytesIO()
+    picture.convert("RGB").save(out, "PNG")
+    return out.getvalue()
+
+
+def shown(output) -> Picture.Image:
+    [picture] = output.attachments
+    return Picture.open(io.BytesIO(base64.b64decode(picture.data))).convert("L")
+
+
+async def test_it_watches_only_the_screen_kadens_window_is_on():
+    """The window's screen, in the desktop's logical pixels ("x y w h W H"): its share of
+    the picture is what is compared and given; the other screen is never seen."""
+    watch = watcher(Screens(two_screens(40, 200)))
+    watch.screen = "1707 0 1707 1067 3414 1067"  # the right one, of two at any scale
+    output = await gives(watch)
+    picture = shown(output)
+    assert picture.size == (320, 200) and abs(picture.getpixel((160, 100)) - 200) < 3
+    output.confirm()
+    watch._capture = Screens(two_screens(250, 200))  # the left one changed: not watched
+    assert await gives_nothing(watch)
+    watch.screen = "0 0 1707 1067 3414 1067"  # moved to the left screen: a change, given
+    assert abs(shown(await gives(watch)).getpixel((160, 50)) - 250) < 3
+
+
+async def test_a_picture_of_other_proportions_than_the_desktop_is_kept_whole():
+    """A capture of one display only (macOS's), or no screen known: the whole picture."""
+    watch = watcher(Screens(png(40, (320, 180))))
+    watch.screen = "1707 0 1707 1067 3414 1067"  # a 3.2:1 desktop; the picture is 16:9
+    assert shown(await gives(watch)).size == (320, 180)
+    watch = watcher(Screens(two_screens(40, 200)))
+    watch.screen = ""
+    assert shown(await gives(watch)).size == (640, 200)
+
+
+async def test_the_screen_is_a_setting_the_frontend_keeps_and_it_applies_at_once(
+        tmp_path: Path, monkeypatch):
+    from kaden.api import InstancePaths
+
+    [setting] = [s for s in factory.user_config  # type: ignore[attr-defined]
+                 if s.name == spectator.SCREEN]
+    assert setting.type == "screen" and setting.default == ""
+    capture = Screens(two_screens(40, 200))
+    watch = watcher(capture)
+    tools = ShellFilesTools(tmp_path, screen_tools=screen.Screen(capture), screen_watch=watch)
+    await tools.apply_setting(spectator.SCREEN, "0 0 1707 1067 3414 1067")
+    assert watch.screen == "0 0 1707 1067 3414 1067"
+    await tools.aclose()
+    monkeypatch.setattr(screen, "find", lambda: Screens(png(40)))
+    given = factory({"root": str(tmp_path), spectator.SCREEN: "0 0 1 1 2 1"},
+                    InstancePaths(data_dir=tmp_path))
+    assert given._screen_watch is not None and given._screen_watch.screen == "0 0 1 1 2 1"
+    await given.aclose()

@@ -309,7 +309,7 @@ def _page_range(pages: str | None, total: int) -> tuple[int, int]:
 def factory(options: dict[str, Any], paths: InstancePaths) -> ShellFilesTools:
     """Options: root (default: the current directory), shell_timeout, shell_stall_timeout,
     bilibili_wake, spectator, spectator_every and spectator_gap (settings of the user's:
-    user_config)."""
+    user_config), and spectator_screen (the frontend's)."""
     options = dict(options)
     account = bili_account.Account(paths.data_dir,
                                    wake=options.pop("bilibili_wake", "follows"))
@@ -318,6 +318,7 @@ def factory(options: dict[str, Any], paths: InstancePaths) -> ShellFilesTools:
                            watch_screen=bool(options.pop(spectator.SETTING, False)),
                            screen_every=float(options.pop(spectator.EVERY, spectator.LOOK_S)),
                            screen_gap=float(options.pop(spectator.GAP, 0.0)),
+                           screen_area=str(options.pop(spectator.SCREEN, "")),
                            **options)
 
 
@@ -330,6 +331,7 @@ factory.user_config = (  # type: ignore[attr-defined]
     spectator.USER_SETTING,
     spectator.EVERY_SETTING,
     spectator.GAP_SETTING,
+    spectator.SCREEN_SETTING,
 )
 
 
@@ -356,12 +358,13 @@ class ShellFilesTools(Tools):
         watch_screen: bool = False,
         screen_every: float = spectator.LOOK_S,
         screen_gap: float = 0.0,
+        screen_area: str = "",
     ) -> None:
         """`account`: the instance's own Bilibili account (its data folder's); none without.
         `read_record`: where what each conversation read is kept; None keeps it in memory.
         `watch_screen`: the user's Spectator switch, which keeps ScreenWatch on a life;
         `screen_every`: seconds between its captures; `screen_gap`: its wait after each
-        screen given."""
+        screen given; `screen_area`: the screen it watches (ScreenWatch.screen)."""
         self._default = Path(root).expanduser().resolve()
         self._found = sandbox.find()  # this system's, if it works here
         # Files the user attached: the sandbox shows each, read-only, where it is.
@@ -373,7 +376,8 @@ class ShellFilesTools(Tools):
         self._screen = screen_tools or screen.Screen(screen.find())
         capture = self._screen.capture
         self._screen_watch = screen_watch or (
-            spectator.ScreenWatch(capture, look_s=screen_every, gap_s=screen_gap)
+            spectator.ScreenWatch(capture, look_s=screen_every, gap_s=screen_gap,
+                                  screen=screen_area)
             if capture is not None else None)
         self._watch_screen = watch_screen
         self._account = account
@@ -426,6 +430,8 @@ class ShellFilesTools(Tools):
     async def apply_setting(self, name: str, value: ToolValue) -> None:
         if name == spectator.SETTING:
             self._watch_screen = bool(value)
+        elif name == spectator.SCREEN and self._screen_watch is not None:
+            self._screen_watch.screen = str(value)
 
     def panels(self) -> AsyncIterator[Sequence[Panel]]:
         """Its account's panel, when it has one (bili_account.Account.panels)."""

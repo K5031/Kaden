@@ -2580,6 +2580,11 @@ class FakeLife:
         self.asked: list[Any] = []
         self.has_lived, self.name, self.about = has_lived, "Kaden", ""
         self.model: str | None = None
+        self.started_model: str | None = None  # as its process started
+
+    @property
+    def model_waits(self) -> bool:
+        return self.running and self.model != self.started_model
 
     async def set_identity(self, name: str, about: str) -> None:
         self.name, self.about = name, about
@@ -2599,6 +2604,7 @@ class FakeLife:
 
     async def restart(self) -> None:
         self.restarted += 1
+        self.started_model = self.model
 
     async def set_daily_usd(self, usd: float | None) -> None:
         self.daily_usd = usd
@@ -2985,8 +2991,8 @@ async def test_a_failed_restart_goes_back_to_the_chats_and_says_so(make, qapp):
     window.open_settings()
     dialog = await eventually(lambda: isinstance(window._dialog, LifeSettingsDialog)
                               and window._dialog.isVisible() and window._dialog)
-    dialog.model.setCurrentIndex(dialog.model.count() - 1)  # a change of model restarts
-    dialog._save()
+    dialog.model.setCurrentIndex(dialog.model.count() - 1)
+    dialog.restart_button.click()
     await eventually(lambda: not window.continuous_switch.isChecked())
     assert not window.showing_life and window.waking.isHidden()
     await eventually(lambda: any("could not restart" in getattr(i, "text", "")
@@ -3247,13 +3253,59 @@ async def test_in_the_lifes_view_settings_are_its_own(make, qapp):
     dialog = window._dialog
     assert dialog.windowTitle() == "Settings · Kaden"
     assert dialog.name.text() == "Kaden"
+    assert dialog.restart_button.isHidden() and dialog.restart_notice.isHidden()
     wake = dialog.tool_rows.controls["wake"]
     wake.setCurrentIndex(wake.findData("anyone"))
     dialog._save()
-    await eventually(lambda: life.restarted == 1)
+    await eventually(lambda: not dialog.isVisible())
     values = {t.name: t.value for t in (await them.runtime.settings()).tool_settings}
     assert values["wake"] == "anyone"
+    assert life.restarted == 0  # saved; it applies when they restart, which the user chooses
+    window.view_gear_button.click()
+    await eventually(lambda: isinstance(window._dialog, LifeSettingsDialog)
+                     and window._dialog is not dialog and window._dialog.isVisible())
+    dialog = window._dialog
+    assert "restart" in dialog.restart_notice.text() and not dialog.restart_notice.isHidden()
+    dialog.restart_button.click()
+    await eventually(lambda: life.restarted == 1)
     await eventually(lambda: window.showing_life and window.controller is not window.home)
+
+
+async def test_the_window_tells_the_tools_which_screen_it_is_on(make, qapp):
+    """A "screen" tool setting is the frontend's to keep: the window's screen and the
+    whole desktop, sent when its view shows; no settings screen offers it."""
+    from kaden.api import ToolSetting
+
+    where = ToolSetting("spectator_screen", "Spectator's screen", "screen", "")
+    h: Harness = await make()
+    await h.start()
+    them: Harness = await make(modules=ModuleState(tool_settings=(where,)))
+    await them.start()
+    life = FakeLife(them.runtime)
+    controller = Controller(h.runtime, ConversationModel())
+    window = MainWindow(h.runtime, controller, life=life)
+    asyncio.create_task(controller.run())
+    window.show()
+    window.continuous_switch.click()
+    await eventually(lambda: window.showing_life)
+    screen = window.windowHandle().screen()
+    g, whole = screen.geometry(), screen.virtualGeometry()
+    expected = (f"{g.x() - whole.x()} {g.y() - whole.y()} {g.width()} {g.height()} "
+                f"{whole.width()} {whole.height()}")
+
+    for _ in range(100):
+        [setting] = (await them.runtime.settings()).tool_settings
+        if setting.value == expected:
+            break
+        await asyncio.sleep(0.05)
+    assert setting.value == expected
+    window.view_gear_button.click()
+    await eventually(lambda: isinstance(window._dialog, LifeSettingsDialog)
+                     and window._dialog.isVisible())
+    assert "spectator_screen" not in window._dialog.tool_rows.controls
+    assert "Tools" not in window._dialog.pages  # nothing of the user's to set
+    window._dialog.reject()
+    window.close()
 
 
 async def test_the_lifes_memory_is_read_and_deleted_but_never_rewritten(make, qapp):
@@ -3367,9 +3419,21 @@ async def test_the_lifes_model_is_chosen_in_its_settings(make, qapp):
     choices = [dialog.model.itemData(i) for i in range(dialog.model.count())]
     assert choices[0] is None and "fake-2" in choices  # the chats', then the provider's
     assert dialog.model.currentData() is None
+    assert dialog.restart_button.isHidden()
     dialog.model.setCurrentIndex(dialog.model.findData("fake-2"))
-    dialog._save()
+    assert not dialog.restart_button.isHidden()  # before saving: it waits for a restart
+    assert not dialog.restart_notice.isHidden()
+    dialog.model.setCurrentIndex(0)
+    assert dialog.restart_button.isHidden()  # back to what runs
+    dialog.model.setCurrentIndex(dialog.model.findData("fake-2"))
+    dialog.restart_button.click()  # saved and restarted at once
     await eventually(lambda: life.model == "fake-2" and life.restarted == 1)
+    await eventually(lambda: window.showing_life and window.waking.isHidden())
+    window.open_settings()
+    await eventually(lambda: isinstance(window._dialog, LifeSettingsDialog)
+                     and window._dialog is not dialog and window._dialog.isVisible())
+    assert window._dialog.restart_button.isHidden()  # what was saved runs
+    window._dialog.reject()
 
 
 async def test_the_lifes_settings_are_pages_that_do_not_grow(make, qapp):

@@ -94,6 +94,7 @@ class Life:
         self._starting: asyncio.Task[None] | None = None
         self._closing: set[asyncio.Task[int]] = set()  # processes that ended by themselves
         self._own_model: str | None = None  # the user's cheaper model, for its own time
+        self._started_model: str | None = None  # `model` as its process started
         record = self._read()
         self.name: str = record.get("name", NAME)
         self.about: str = record.get("about", "")  # who it is, in the user's words
@@ -117,6 +118,12 @@ class Life:
     @property
     def running(self) -> bool:
         return self._live is not None
+
+    @property
+    def model_waits(self) -> bool:
+        """It runs and its model was changed since its process started: the change
+        applies when it restarts."""
+        return self.running and self.model != self._started_model
 
     @property
     def has_lived(self) -> bool:
@@ -267,6 +274,7 @@ class Life:
             settings.pop(key, None)
             if key in mine:
                 settings[key] = mine[key]
+        self._started_model = self.model
         if self.model is not None:  # a model of its own, for all it does, upkeep too
             settings["model"] = settings["maintenance_model"] = self.model
             self._own_model = self.model

@@ -8,7 +8,8 @@ Related: [seeing the screen](2026-11-12-seeing-the-screen.md),
 [the life judges the screen itself](2026-11-30-the-life-judges-the-screen-itself.md),
 [the agent owns its working state](2026-11-29-the-agent-owns-its-working-state.md),
 [panel buttons](../rejected/2026-11-29-panel-buttons.md),
-[desktop control](../proposed/2026-11-23-desktop-control.md).
+[desktop control](../proposed/2026-11-23-desktop-control.md),
+[Spectator watches Kaden's screen](2026-11-30-spectator-watches-kadens-screen.md).
 
 ## Problem
 
@@ -34,7 +35,9 @@ off nothing about the screen reaches the life.
 
 1. **Change filter** (`ScreenWatch`, `kaden.tools.shell_files.spectator`): a capture
    every `LOOK_S` (5 s; the user's **Spectator looks every**, `spectator_every`, a number
-   of at least 2 s), shrunk to a 64 × 36 greyscale thumbnail (Pillow), compared with
+   of at least 2 s), cut to the screen Kaden's window is on ([Spectator watches Kaden's
+   screen](2026-11-30-spectator-watches-kadens-screen.md)), shrunk to a 64 × 36
+   greyscale thumbnail (Pillow), compared with
    the thumbnail of the last outcome it gave: the mean difference of pixels, 0–1. Above
    `CHANGE` (0.08) it looks once more and gives an outcome only if that look is within
    `CHANGE` of it (a settled screen, not a scroll or a video in motion). Comparing with
@@ -66,8 +69,9 @@ off nothing about the screen reaches the life.
   standing watches again (`_keep_standing_soon`), so a watch starts or ends without a
   restart or a turn. What the Tools have is what their factory was given, config.toml's
   options included (`ModuleState.tools_given`). A life is told at its next turn, which
-  this does not start: `[The user turned off Spectator]`. Other tool settings still apply
-  at the next start. `RuntimeAPI` gains nothing: a program driving Kaden sees a new field
+  this does not start: `[The user turned off Spectator]`. A "screen" setting applies at
+  once too ([Spectator watches Kaden's screen](2026-11-30-spectator-watches-kadens-screen.md));
+  other tool settings apply at the next start. `RuntimeAPI` gains nothing: a program driving Kaden sees a new field
   only.
 
 ### The built-in module
@@ -77,9 +81,9 @@ off nothing about the screen reaches the life.
   (`ToolSpec.watch`, read-only, deferred, titled "Spectator") and names it among its
   standing watches (not `as_user`). Standing watches are kept only on a conversation with
   a life, so only the life watches.
-- Its description says that pictures of the whole screen, Kaden's own window included,
-  go to the provider each time it changes and settles, and that each screen shown counts
-  toward the daily amount.
+- Its description says that pictures of the screen Kaden's window is on, the window
+  included, go to the provider each time it changes and settles, and that each screen
+  shown counts toward the daily amount.
 
 ### The desktop
 

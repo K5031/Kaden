@@ -747,6 +747,31 @@ async def test_another_tool_setting_still_waits_for_the_next_start(make):
     assert s.restart_needed and not tools.on
 
 
+async def test_the_frontends_screen_applies_at_once_and_the_life_is_not_told(make):
+    """Where the user's window is changes what a watch sees, not whether it runs: no
+    restart, no word to the life, the standing watches not read again."""
+    class Placed(Switching):
+        screen = ""
+
+        async def apply_setting(self, name: str, value: bool | str) -> None:
+            if name == "spectator_screen":
+                self.screen = str(value)
+
+    tools = Placed()
+    where = ToolSetting("spectator_screen", "Spectator's screen", "screen", "")
+    life = Duty("You are Mira.", DutyKind.LIFE, min_interval_s=30, max_interval_s=60)
+    h: Harness = await make(core=ScriptedCore([Step(text="")], default=Step(text="")),
+                            tools=tools, modules=ModuleState(tool_settings=(where,)))
+    await h.start()
+    await h.runtime.set_duty(life)
+    await idle(h)
+    s = await h.runtime.update_settings(
+        SettingsUpdate(tool_settings={"spectator_screen": "0 0 10 10 20 10"}))
+    assert not s.restart_needed and tools.screen == "0 0 10 10 20 10"
+    await h.turn("hi")
+    assert not seen(h, "[The user turned")
+
+
 async def test_a_picture_the_lifes_model_cannot_see_wakes_nothing(make):
     """Its turns would get a line of text for the screen: not worth a wake."""
     models = (ModelInfo("blind", "Blind", context_window=100_000, max_output_tokens=1_000,

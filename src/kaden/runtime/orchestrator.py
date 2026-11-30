@@ -1422,9 +1422,10 @@ class Runtime:
         return settings
 
     async def _apply_live(self, values: Mapping[str, ToolValue]) -> None:
-        """Quick switches: to every Tools module at once, then its standing watches read
-        again; a life is told at its next turn, which they do not start."""
-        titles = {t.name: t.title for t in self._modules.tool_settings}
+        """Settings that apply at once, to every Tools module. After a quick switch its
+        standing watches are read again, and a life is told at its next turn, which it does
+        not start; a "screen" changes what a watch sees, not whether it runs."""
+        declared = {t.name: t for t in self._modules.tool_settings}
         for name, value in values.items():
             self._log.decision("setting_applied", name=name, value=value)
             for module in self._tools:
@@ -1432,10 +1433,14 @@ class Runtime:
                     await module.apply_setting(name, value)
                 except Exception:  # a module's failure costs its own switch only
                     logger.exception("%s.apply_setting failed", type(module).__name__)
+            if not declared[name].quick:
+                continue
             if self._conversation is not None and self._conversation.duty is not None:
                 said = "on" if value else "off"
-                self._fired.append(_Firing(f"[The user turned {said} {titles[name]}]", None))
-        self._keep_standing_soon()
+                self._fired.append(
+                    _Firing(f"[The user turned {said} {declared[name].title}]", None))
+        if any(declared[name].quick for name in values):
+            self._keep_standing_soon()
 
     def _loosened(self, u: SettingsUpdate) -> list[str]:
         """Changes a frontend must have confirmed with the user."""

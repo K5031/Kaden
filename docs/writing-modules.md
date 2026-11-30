@@ -157,7 +157,8 @@ dice = "my_package.dice:factory"
 
 `factory.display_name` is shown instead of the id. A Tools factory may also set
 `factory.user_config` (settings the user sees on Settings → Tools, a list of
-`ToolSetting`) and `factory.work_folder_option` (the name of the option it takes its work
+`ToolSetting`; one of type `"screen"` is not shown but kept by the desktop app as the
+screen its window is on, and reaches `apply_setting` at once) and `factory.work_folder_option` (the name of the option it takes its work
 folder in: Kaden fills it with the folder it was started in, or the one the user chose).
 A module is a program that runs with the user's permissions, so say plainly what yours
 does.

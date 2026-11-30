@@ -329,7 +329,7 @@ told each time you turn it on or off.
 - **It looks every 5 seconds** and only acts when the screen changed and then settled,
   not while a video plays or a page scrolls. An unchanged screen costs no model calls.
   **Spectator looks every** in their settings changes how often, down to 2 seconds
-  (it applies when they restart, which saving does).
+  (it applies after they restart: **Restart now** in their settings).
 - **They decide what to say.** Each settled change wakes them with the picture, and they
   say something or stay quiet, as someone beside you would. A screen that changes while
   they are thinking waits for them, so they get at most one each time they think.
@@ -342,7 +342,10 @@ told each time you turn it on or off.
 - **Each screen they are shown counts toward their daily amount**, about 2 to 3 cents on
   Sonnet 5.5 (a cheaper model for their own time costs less). A picture on its way when you turn it
   off never reaches them.
-- **Everything on screen is sent to the AI provider**, Kaden's own window included.
+- **With more than one screen, they watch the one Kaden's window is on.** Move the
+  window to another screen and they watch that one from then on. The other screens are
+  never sent.
+- **Everything on that screen is sent to the AI provider**, Kaden's own window included.
   Turn it off before you open something private.
 - On Linux it uses the same desktop portal as the screenshot tool.
 
