@@ -58,8 +58,7 @@ about $10 per 1 000 searches.
   instance; server blocks the API will not take back (a 400 that names one) are sent
   again as text.
 
-Choices are listed in `.agents/decisions.md` (The provider's web search). Kaden's own
-search stays for other providers: [web search](2026-11-10-web-search.md).
+Kaden's own search stays for other providers: [web search](2026-11-10-web-search.md).
 
 ## Alternatives considered
 
@@ -83,3 +82,7 @@ search stays for other providers: [web search](2026-11-10-web-search.md).
   a page again when it needs more.
 - The message format has one more block type, which every Core, Memory and frontend
   handles.
+- The token estimate counts the thinking and text kept among replayed server blocks
+  twice (as their own blocks and inside the server blocks' state), though they are sent
+  once: it errs high by their length, which only moves compaction a little earlier. The
+  runtime does not read a Core's state to avoid it.

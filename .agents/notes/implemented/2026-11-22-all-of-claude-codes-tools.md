@@ -49,7 +49,12 @@ Two mechanisms in the runtime carry this:
 - **`ToolSpec.deferrable`** (every tool server's tool): once such tools' definitions would
   together take about 10k tokens, they are listed by name in the system prompt and
   `ToolSearch` is offered; a tool it loads, or one called directly, is offered from then
-  on in the conversation.
+  on in the conversation. Rarely used built-ins (`ToolSpec.deferred`: `TaskStop`, the
+  plan-mode tools and `NotebookEdit`, which Claude Code defers too, and `Monitor`, the
+  screenshot, Spectator and the occasional Bilibili tools) are deferred always, however
+  few tools there are, which keeps several thousand characters out of every request. `WebSearch` and `WebFetch` stay
+  loaded, though Claude Code defers web search: Kaden's agents, the life most, search all
+  the time.
 
 ## Alternatives considered
 

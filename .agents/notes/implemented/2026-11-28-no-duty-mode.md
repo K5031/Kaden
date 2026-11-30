@@ -46,7 +46,23 @@ What duty mode built for every conversation stays:
   is in view through the agent's own `TodoWrite` call while that call is among the
   request's messages; otherwise (the user edited it, the conversation was opened again,
   the call was summarized away) it is in the system prompt. Compaction never loses it,
-  and an update does not change the prompt, which keeps the provider's cache valid.
+  and an update does not change the prompt, which keeps the provider's cache valid
+  ([Claude's prompt cache](2026-11-12-claudes-prompt-cache.md)).
+- **When to make one** is said in `TodoWrite`'s description (a task that edits files,
+  runs more than one command or has several steps gets a plan with its first tool call; a
+  plain answer or a single action none), not in the system prompt, which the user can
+  replace.
+- **Closing it.** While a conversation without a life has open steps, the plan section
+  asks for the plan to be brought up to date before the turn ends. A turn that ends in a
+  plain reply with steps open that wait for nothing is sent back once with a notice
+  (`Runtime._send_back`); when the turn ends, steps still open are marked done
+  (`_close_plan`), as Claude's app checks off its task list. The user asked for that,
+  knowing a step may be ticked that was not done. Steps with a due time, a life's plan
+  and a turn with background work running are left alone.
+- **Shown as a checklist.** The desktop app draws the newest `TodoWrite` call as one
+  checklist under the newest message while the agent works, and removes it when the agent
+  stops or a new turn starts, as Claude's app shows its task list; the user chose this
+  behaviour after comparing the two apps.
 - **Stored as metadata** with the life (`ConversationInfo.duty`, `plan`) by the optional
   `Memory.save_duty`. Memory knows nothing of their meaning; the runtime reads them to
   schedule. "Continue from" copies neither.

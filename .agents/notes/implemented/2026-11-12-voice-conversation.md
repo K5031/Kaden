@@ -71,6 +71,13 @@ connects it to the window, the controller's events, the microphone and the downl
   made into sound while the one before plays. Code
   blocks, tables, links' addresses, markup and symbols that are not words are left out of
   the speech and stay on screen.
+- **Playback** is one stream for the whole conversation (`audio.Speaker`), with 50 ms
+  of silence kept queued between sounds, in 16-bit stereo with each sample in both
+  channels: a one-channel stream reaches only the left ear on PipeWire through Qt's
+  output, and a stream opened per sentence started cold, so a sound chip that sleeps in
+  pauses (`snd_hda_intel` power saving) lost the first syllable while waking. A Qt
+  stream stays on the device it was opened on, so each sound checks the default output
+  as it starts and reopens there if it changed: a switch is heard from the next sentence.
 - While Kaden speaks, the microphone is not listened to: without echo cancellation it
   would hear itself. Esc stops the speech and listens; what is left of that reply stays
   unread, whoever set the agent going. With nothing being read, Esc stops the agent as
@@ -101,6 +108,9 @@ connects it to the window, the controller's events, the microphone and the downl
   of the message: the conversation's title was then made of the notice ("Voice Chat
   Response Style Instructions"). A message says who wrote it (`Message.author`), so titles
   and previews read only what the user wrote.
+- **Moving a sound already playing when the default output changes**
+  (`audioOutputsChanged`). It needs the interrupted sound's position carried to the new
+  stream; switching at the next sentence needs nothing.
 - **`RuntimeAPI.set_spoken(on)`**, a mode on the runtime. A flag on each message says the
   same without state a frontend has to keep in step.
 

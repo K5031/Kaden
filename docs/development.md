@@ -204,11 +204,9 @@ coding agents rather than users:
 
 | Path | Holds |
 |---|---|
-| `.agents/notes/` | Agent Notes: design decisions, the alternatives and their costs |
-| `.agents/contract-issues.md` | Problems found in the spec and how each was settled |
-| `.agents/decisions.md` | Implementation choices: defaults, formats, live test results |
-| `.agents/plan.md` | Each specified behavior and the test that covers it |
-| `.agents/process/` | The briefs earlier build phases followed |
+| `.agents/notes/` | Agent Notes: design decisions, the alternatives and their costs, and open problems in the spec. Their rules are in `.agents/notes/README.md` |
+| `.agents/skills/` | Workflows for coding agents, such as committing (also at `.claude/skills/`) |
+| `.agents/todo.md` | What is wanted and not started |
 
 `AGENTS.md` holds the rules for working on the code.
 

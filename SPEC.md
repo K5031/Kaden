@@ -1,5 +1,5 @@
 Kaden v1 — Specification
-Status: Product spec with module contracts (Draft 3.0); implementation choices are recorded in .agents/decisions.md and open contract issues in .agents/contract-issues.md
+Status: Product spec with module contracts (Draft 3.0); implementation choices and open contract issues are recorded as Agent Notes in .agents/notes/
 Purpose: Define the product, runtime responsibilities, module boundaries, and observable behavior before delegating implementation to coding agents.
 Repository: this repository is the v1 implementation; the previous Kaden repository is kept as a reference.
 
@@ -391,8 +391,8 @@ Test end-to-end workflows.
 Prioritize useful product progress over architectural sophistication.
 15. Remaining Design Work
 Resolved by the API design (section 16): the Core, Memory, Tools and Frontend contracts; the Runtime API exposed to frontends; the Memory-to-Core inference mechanism; streaming event representation; tool cancellation; permission model; module discovery (entry points, or import-path factories in the configuration).
-The storage formats and numeric defaults that are now decided are recorded in .agents/decisions.md.
-New decisions of this kind are recorded in the same log without reopening settled product requirements.
+The storage formats and numeric defaults that are now decided live in the code and its tests; their reasons, where they are not obvious, in Agent Notes (.agents/notes/).
+New decisions of this kind are made the same way, without reopening settled product requirements.
 
 16. Module API Contracts (Draft 3.0)
 Normative source: src/kaden/api.py (Python 3.12+, asyncio). Types and signatures live there, and so do the runtime guarantees in its module docstring (durability order, serialization, resume repair, validation, wrapping, turn boundary). This section records the rest of the behavior the code cannot express.

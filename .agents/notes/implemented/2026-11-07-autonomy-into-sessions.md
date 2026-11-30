@@ -125,7 +125,8 @@ control what the agent sees; deletion controls what the disk keeps.
 - `SqliteMemory` runs with `PRAGMA secure_delete = ON`. Deletion happens in one
   transaction: the conversation is listed in `erasing`, which the no-delete trigger on
   `messages` exempts; each message is removed from the contentless FTS index with its
-  original text; everything else is deleted; the FTS index is optimized so no segment keeps
+  original text (so `codec.searchable_text` cannot change without a new schema version);
+  everything else is deleted; the FTS index is optimized so no segment keeps
   the terms. Deletion and forgetting then checkpoint the write-ahead log (`TRUNCATE`).
 - The event log holds no content, so deletion leaves nothing there: messages, tool calls
   and results are logged by id, kind and size, and titles, previews and the system prompt
@@ -223,11 +224,13 @@ command-line flags of the per-mode versions.
   each change what the agent sees; long-term memory is visible and correctable.
 - **Deletion is real but bounded.** Content is overwritten in `memory.db` and the
   write-ahead log, and the event log never holds it, but backups and the provider are out
-  of reach. The content-free log is less useful for debugging what the agent said or ran;
+  of reach. The write-ahead log cannot be emptied while another connection reads the
+  store: the checkpoint is then logged as incomplete, and erased text may stay in
+  `memory.db-wal` until the next one. One process per data folder (the instance lock)
+  makes that rare. The content-free log is less useful for debugging what the agent said or ran;
   the conversation itself has that until it is deleted.
-- **Forgetting is by wording.** A forgotten fact does not come back in the same words; a
-  reworded one can, and the user forgets it again. Forgetting a fact does not delete the
-  messages it came from.
+- **Forgetting a fact is deleting its note.** The messages it came from stay, so the
+  agent can write it again from them; the user then deletes that note too.
 - **The agent can spend without a new message.** A wake-up costs a cycle the user did not
   start by hand. It follows only work the user asked for, budgets apply, and the desktop
   app shows spending above the conversation.

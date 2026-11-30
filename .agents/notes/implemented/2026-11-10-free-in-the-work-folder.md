@@ -101,6 +101,9 @@ user choose each chat's folder.
 
 ## Alternatives considered
 
+- **Comparing `os.fstat` of the opened file with a `stat` of the path after the open.** A
+  command that swaps a folder for a link and back between the two can pass it; opening
+  each step with `O_NOFOLLOW` cannot be passed that way.
 - **Not asking inside the work folder, without a sandbox.** One line of policy, but shell
   commands cannot be told apart by where they act, so every command would run unasked
   with the user's full rights.

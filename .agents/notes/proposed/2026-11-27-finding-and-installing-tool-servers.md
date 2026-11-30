@@ -102,8 +102,8 @@ Files:
 - `src/kaden/frontends/desktop/settings.py`: a Browse… button on the Tool servers page
   opens a `BrowseDialog` with a search box, results (title, publisher, description,
   Install or Installed or "Needs …"), and a variables form on Install.
-- `docs/settings.md` (Tool servers), `.agents/decisions.md` (a registry row: API version,
-  page size, runner commands).
+- `docs/settings.md` (Tool servers); the registry's API version, page size and runner
+  commands as constants in the code.
 
 Tests first:
 - `tests/test_registry.py`, with recorded registry JSON and no network:
@@ -124,7 +124,7 @@ Tests first:
 Steps:
 1. Write `registry.py` and its tests.
 2. Add BrowseDialog and its tests.
-3. Update the docs and decisions.
+3. Update the docs.
 
 Open questions for the user:
 - **What "certified" means.** Recommended: show every installable entry with its checked

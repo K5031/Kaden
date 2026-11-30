@@ -129,3 +129,12 @@ and facts (the user can see its folder), never routines, quotas, schedules or mo
 - A life is paid for by the call: it spends only when something wakes it or it chose a
   time; between those it costs nothing, and does nothing.
 - A long life outgrows any context: what it is depends on compaction and its memory.
+- Its own time runs on the cheaper model because at Opus prices US$1 a day bought only a
+  couple dozen turns. A model of its own that the provider no longer lists stops the life
+  from starting, with the error shown, rather than falling back to the chats' model: it
+  would quietly run on, and cost, another model than the one chosen.
+- Once read, its view stays while the chats show, so switching back is one step with no
+  waking line; the price is a hidden view that keeps growing with what it does.
+- A switch between the views fades the old picture out over 160 ms. On Wayland the user
+  still saw a first-frame shift that X11 and offscreen rendering do not show, cause not
+  found; the fade softens it.

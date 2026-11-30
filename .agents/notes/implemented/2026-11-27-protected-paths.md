@@ -9,8 +9,8 @@ Replaces `always_ask` in [automatic permission handling](2026-11-10-auto-permiss
 A rule that makes a call ask, without a review, whenever any of its arguments mentions a
 credential file or Kaden's data folder (`always_ask`) is checked before a saved "always"
 and before the automatic review, but not before a conversation grant, the read-only level
-or the work folder's shortcut, though the docs say such calls "always" ask
-([P9](../../contract-issues.md)). Checking it on those paths too does not work: it matches
+or the work folder's shortcut, though the docs say such calls "always" ask.
+Checking it on those paths too does not work: it matches
 words anywhere in the arguments, file contents and search text included, and
 the data folder by its bare name, so Continuous (data folder `life`) would ask before
 writing "my life" in a file of its own.
@@ -72,4 +72,4 @@ classifier decides them.
   reviewed or asked about.
 - A command that changes a protected file without naming it (`git commit` writing
   `.git`, `git config --global`) is not caught, as with Claude Code's own rule.
-- SPEC.md 16.4, `docs/settings.md` and `.agents/decisions.md` say the same.
+- SPEC.md 16.4 and `docs/settings.md` say the same.

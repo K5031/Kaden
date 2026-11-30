@@ -62,7 +62,7 @@ model, which the user makes.
 - **Registration:** the same scale, the character centered, feet on the same baseline
   (about 24 px from the bottom) in every frame of every state, so switching states does
   not make the pet jump.
-- **States and frames** (fps is set in code, recorded in `decisions.md`):
+- **States and frames** (fps is set in code):
 
   | Sheet           | Frames | fps | What it shows |
   |-----------------|--------|-----|---------------|
@@ -136,8 +136,8 @@ Steps:
 3. `window.py`: create the pet when the switch is on; feed it the chats' and the life's
    state, `DutyScheduled` and `playing`; `save_look` gains `pet`.
 4. `settings.py`: the switch, shown only when `idle.png` exists.
-5. `docs/using-kaden.md`: the pet, and the KWin rule for Wayland. `decisions.md`: sizes,
-   fps, precedence.
+5. `docs/using-kaden.md`: the pet, and the KWin rule for Wayland. Sizes, fps and
+   precedence as constants in the code.
 
 Placeholder sheets (flat silhouettes) let the code land before the art; the switch
 stays hidden until real sheets are in.

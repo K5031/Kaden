@@ -106,7 +106,7 @@ the tools are listed, so a login reaches the life on its next turn); until then 
   the user would see its follows in their own feed.
 - **The window logs in** (a QR code in the life's identity dialog, the login written to the
   keychain for the Tools module to read). The window would know Bilibili's login, and a
-  frontend would hand a Tools module a secret outside the contract (contract issue P6).
+  frontend would hand a Tools module a secret outside the contract.
 - **Messages with the user's account only** (a UID the user set in the life's identity
   dialog, passed to its tools as an option). It held the life to the user's account, but
   put one website in who the life is, and the tool worked only once set up. The user wants

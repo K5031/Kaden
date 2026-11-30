@@ -64,8 +64,6 @@ allow workspace, auto.
 Prompts of the other levels end with "Why it asks: …" when there is a reason, such as a
 protected path (`frontends.common.request_note`). Settings lists the new level first. Loosening to it is confirmed like any loosening.
 
-Choices and limits are listed in `.agents/decisions.md` (Automatic permissions).
-
 ## Alternatives considered
 
 - **Rules on the command text** (an allow list of commands, patterns for dangerous ones).

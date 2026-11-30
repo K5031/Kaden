@@ -46,7 +46,7 @@ conversation and does not set `restart_needed`.
 
 - **Desktop app.** A new chat shows a folder button: recent folders and a folder picker,
   and a chat starts in the one chosen (`Controller.new_in_folder`); an unused chat left
-  behind was never stored (`.agents/decisions.md`, New chats). The chat is not used before
+  behind was never stored (a new chat is a draft until its first use). The chat is not used before
   a folder is chosen for it
   ([a desktop chat is given its folder](2026-11-14-a-desktop-chat-is-given-its-folder.md)).
 - `frontends.common.folder_path` shows paths with `~` for the home folder.

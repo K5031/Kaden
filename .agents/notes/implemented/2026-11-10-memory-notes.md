@@ -56,6 +56,14 @@ asks for what the user said or decided, not the agent's suggestions, and nothing
 exchange does not state. A failed request is logged and the exchange read again after the
 next answer. Compaction writes only the rolling summary.
 
+The pass keeps what stays true and the agent cannot find again (the user, how they want
+answers, their decisions and why, lasting facts about their work or setup), skips news,
+what files, code or git already say, small talk and one-off requests, and saves a note
+shown in full again without what is no longer true. It writes from the notes as it read
+them before its request: a `<save>` of a note that changed meanwhile (the user's edit,
+the agent's `save_note`) is skipped and logged, so that edit stays; an `<append>` adds to
+the current text and still applies.
+
 ### The user's side
 
 `RuntimeAPI.notes`, `save_note` and `delete_note`. The desktop app's Memory window lists
@@ -66,7 +74,7 @@ notes by title and description and opens one in an editor.
 The SQLite store moved to schema 7; a store of schema 6 is refused, as for every schema
 change. The user's store is converted once, by hand.
 
-Choices and limits are listed in `.agents/decisions.md` (Memory notes). Another Memory,
+Another Memory,
 [Memory like Claude Code](2026-11-11-memory-like-claude-code.md), keeps long-term memory
 as a folder of files per project instead and can be chosen in its place.
 
@@ -93,6 +101,8 @@ as a folder of files per project instead and can be chosen in its place.
   turns.
 - One light request after each answer; the agent stays busy ("Tidying up memory…") for a
   few seconds after the answer is shown.
+- Notes listed by title only are not reviewed by the pass: cleaning them would mean
+  showing them, which costs the light model's input.
 - The pass can save something wrong or miss something; the user sees and edits everything,
   and can tell the agent to correct a note.
 - The old `remember` and `forget` tools and the fact list are gone; a store of the old

@@ -110,7 +110,7 @@ Code: `api.py` (`Settings`, `SettingsUpdate`, `ModuleChoice`, `ModuleInfo`,
 - Any frontend, and whatever drives it, can loosen permissions or raise the budget; the
   confirmation rule binds well-behaved frontends only, and the event log records it.
 - After a provider switch and restart, earlier reasoning comes from another model and is
-  not replayed (M10); the conversation continues without it.
+  not replayed; the conversation continues without it.
 - Headless Linux machines may have no keychain backend; there `update_settings` refuses a
   key with a message to set the environment variable instead.
 - Built-in Claude prices are dated 2026-10-06 and nothing refreshes them; Haiku 5.5 uses its

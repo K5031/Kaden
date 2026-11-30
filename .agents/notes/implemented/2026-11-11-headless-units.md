@@ -63,8 +63,7 @@ process and knows nothing of ranks, teams or other units (SPEC 10.2).
 - **Quitting:** stdin closing answers what was already asked, then shuts the instance
   down as on quit (running calls cancelled or abandoned, never interrupted).
 
-The user page is `docs/headless.md`; choices are in `.agents/decisions.md` (Headless
-frontend).
+The user page is `docs/headless.md`.
 
 ### What the KFM does (a separate project, not built)
 

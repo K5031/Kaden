@@ -55,7 +55,7 @@ max_cost_usd = 5.0
   keychain, and refuses a missing key at construction. That one-line message, like any
   module that rejects its options, opens the frontend's settings with it.
 
-Reference: `.agents/decisions.md`, "Running Kaden"; user docs: `docs/settings.md`.
+User docs: `docs/settings.md`.
 
 ## Alternatives considered
 

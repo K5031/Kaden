@@ -34,6 +34,13 @@ The shell, files and web module offers:
 - **Grep** lists only the files that match unless `output_mode` says `content` or `count`;
   `-A`, `-B` and `-C` are lines after, before and around each match; `head_limit` keeps
   the first entries of the result.
+- **Glob** and **Grep** leave out what `.gitignore` files ignore, as ripgrep does: those
+  of the folders from the work folder down to where the walk starts, and each folder's
+  own on the way, read with `pathspec` (a dependency the user agreed to).
+- **Write** over a file that exists and **Edit** refuse unless the conversation read the
+  file and it is as it was then (size, time of change, inode), as Claude Code's do. The
+  record survives a restart (`files-read.json`, the newest 2000 files); losing it costs
+  only a read again.
 - The Anthropic Core offers its own search as `WebSearch` too, sent to the API under
   Anthropic's name `web_search`, so it still takes the module's place.
 - Claude Code's per-call `description` on `Bash` is Kaden's `step_summary`, declared in

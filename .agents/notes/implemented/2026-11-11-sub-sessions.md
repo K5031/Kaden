@@ -93,8 +93,6 @@ therefore shows a child with the same code as its own conversation.
 - **Row actions:** open, resume, stop, rename, archive and delete.
 - The parent conversation shows each child as a step, with its final reply as the result.
 
-Choices are in `.agents/decisions.md` (Sub-sessions).
-
 ## Alternatives considered
 
 - **A Tools module owns the children, outside the frontend.** No frontend change, but the

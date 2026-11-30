@@ -37,10 +37,19 @@ models at speaking speed.
 - On an RTX 5060, it makes speech about twice as fast as it plays, in 3.7 GB of GPU
   memory; as each sentence is made while the one before plays, only the first of a reply
   is waited for. Sentences are spoken as each is
-  ready, as with Kokoro.
+  ready, as with Kokoro. It makes one sound ahead and no further: with nothing playing,
+  one sentence alone, joined by the next ones while under 20 characters (`turns.FIRST`:
+  "Okay." plays too briefly to cover making what follows); behind one playing, the
+  sentences waiting together up to 120 characters (`turns.TOGETHER`), since each costs
+  Chatterbox about a second however short and more text reads more naturally.
 - Chatterbox sometimes repeats a word or phrase, or adds sounds like "hmm" (its English
-  model has no guard against it): each sound it makes is heard back by Whisper and made
-  again when it strays from its text.
+  model has no guard against it): each sound it makes behind one playing is heard back by
+  Whisper and made again, up to 3 takes, when it strays from its text (`engine.flaws`).
+  The first sound of a reply is not checked: the check would add 0.2 s to every reply and
+  1 to 2 s to a retry. Kokoro's sounds are not checked.
+- **Freed when off.** Once the microphone and speaker are both off and nothing previews
+  a voice, the engine is dropped and the models leave the GPU, unless **Load voice at
+  start** is on (the user chose a voice ready at once over the memory).
 - Chatterbox's watermark (Perth, inaudible) stays on.
 
 ## Alternatives considered
@@ -64,6 +73,11 @@ models at speaking speed.
   with nothing sent away.
 - The extra is a few GB of PyTorch, a fast-moving dependency, and ties the install to
   Python 3.14.
+- Measured on the user's machine: 4.8 s of imports, 5.2 s loading Chatterbox and
+  Whisper, 1.2 s making the voice ready and 1.9 s for the first sentence, which **Load
+  voice at start** spends in the background as the app opens; hearing a sound back takes 0.1 to 0.3 s. Freeing the models brings the
+  GPU from 5.3 GB back to 360 MiB (torch's CUDA context stays while Kaden runs), and the
+  next start loads them again.
 - Whether CUDA works is known only when voice mode loads: with the extra but no usable
   GPU, voice mode says so and does not start, where Kokoro would have worked.
 - Copying a voice from a recording copies anyone's voice: the user is the one who

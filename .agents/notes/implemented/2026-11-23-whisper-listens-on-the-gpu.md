@@ -19,8 +19,12 @@ more than models trained on more varied speech.
   changes. Without the natural voice, Parakeet stays.
 - **Not speech, dropped:** Whisper writes something even for noise ("so", "Okay.",
   "you"), but unsure of it. What it writes with an average log-probability below −0.8
-  is dropped. The turbo model's own no-speech probability stays at zero even for silence,
-  so it cannot serve.
+  is dropped: on the user's recordings, noise and silence scored −1.06 or lower and
+  speech −0.37 or higher. The turbo model's own no-speech probability stays at zero even
+  for silence, so it cannot serve.
+- **Loaded at float32 and halved on the GPU**, not loaded at float16: loading at float16
+  sets torch's default type for the whole process while it loads, and Chatterbox, loading
+  at the same time on another thread, then built layers in half precision and failed.
 - Its weights (1.6 GB) are fetched into the voice folder with the other models, under
   the same question; Parakeet's are not fetched where Whisper listens.
 

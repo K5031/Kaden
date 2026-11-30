@@ -64,8 +64,6 @@ A Frontend offers whole Tools modules with `Frontend.tools()`, after every other
   (`InstanceConfig.extra_tools`). The desktop app (**Kaden → Tool servers (MCP)…**)
   adds, edits and removes them, and warns that a server is someone else's program.
 
-Choices and limits are listed in `.agents/decisions.md` (MCP servers).
-
 ## Alternatives considered
 
 - **Keep tools in the runtime and move only the matching into Memory**

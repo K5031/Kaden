@@ -114,6 +114,13 @@ frontend's package imports PySide6 and qasync at the top, so it is listed only w
 - Frontends offer Restart now in their settings and after saving a module setting;
   `kaden.frontends.common.restart_notice` words what waits for it.
 
+### The interface is not offered either
+
+Kaden ships one interface, the desktop app: `kaden`, `kaden-desktop` and the app menu all
+open it, headless mode is for programs, and the settings offer no frontend. A frontend
+saved under `[modules]` in `settings.toml` or named in `config.toml` is still run by the
+launchers and `restart()`, so a terminal frontend can be installed as a module.
+
 ### Memory is not offered in the app
 
 A different Memory module is a different archive: conversations and long-term memory of the
@@ -135,6 +142,9 @@ Code: `api.py` (`ModuleInfo`, `ModuleChoice`, `Settings`, `SettingsUpdate`,
 - **Offering Memory in the app too**, with a warning before saving. Built and removed:
   Kaden has one memory module, a switch only hides every conversation, and the warning
   had to explain why. Users who want another archive edit `config.toml`.
+- **A terminal app shipped beside the desktop app,** chosen in Settings. Built and
+  removed at the user's request: it was not used, and it was a second implementation of
+  the conversation that had drifted from the one the desktop app and KFM share.
 - **Swapping modules live, while running.** A frontend cannot replace itself, a different
   Memory under an open conversation has none of its messages, and the live Core swap needed
   quiescence checks and rollback. Restart-applied changes need none of that.

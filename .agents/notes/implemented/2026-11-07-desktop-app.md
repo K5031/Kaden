@@ -29,8 +29,9 @@ loop on the main thread.
   `asyncio.to_thread` and the shell tool's subprocesses run as under plain `asyncio.run`.
   Qt signals call into coroutines with `asyncio.create_task`.
 - **`QtEventLoop`** is qasync's loop with fixes of Kaden's own (garbage collection on the
-  Qt thread, callbacks left for the next run, the `context` argument on Python 3.15);
-  `.agents/decisions.md`, Desktop app, says why each is needed.
+  Qt thread, callbacks left for the next run, the `context` argument on Python 3.15,
+  timers killed on close); its docstring says why each is needed. Without the one on
+  close, the test suite crashed about one full run in three.
 - **Rich text without a web engine.** `QTextBrowser.setMarkdown` renders Markdown, tables
   and code blocks included, so no QtWebEngine is needed.
 - **Dependencies:** the `desktop` extra in `pyproject.toml`: PySide6 (essentials, and
@@ -118,6 +119,14 @@ widgets. One indigo accent (`#5B5BD6` light, `#8C8CF5` dark); the rest neutral g
 and dark follow the system and switch live. Your messages are bubbles on the right; Kaden's
 replies are plain text. Only the widget modules and `theme.py` know about the look.
 
+The window has no title bar from the desktop (`FramelessWindowHint`): the header and the
+sidebar's top row move the window (`startSystemMove`), the header ends with the window
+buttons, and `WindowEdges` resizes from the border. `RoundedCorners`, an overlay that
+lets the mouse through, rounds the corners (12 px, a hairline outline) by clearing what
+lies outside them, and paints a shadow in a 24 px margin around the frame, because a
+window without a title bar gets none from the desktop. Square and without the margin
+while maximized or full screen.
+
 ### Packaging
 
 Briefcase builds the bundles (`[tool.briefcase]` in `pyproject.toml`). The release workflow
@@ -154,6 +163,13 @@ have notes of their own:
 - **QML (Qt Quick).** Easier chat visuals, but a second UI technology beside Widgets; a
   style sheet reached the approved design with small widget changes.
 - **PyQt6.** Same Qt and loop story, but a GPL or commercial license.
+- **A window mask for the rounded corners.** Its edge is not smoothed.
+- **A mask (on Wayland, the input region) that passes clicks on the shadow through.**
+  Tried and taken out: at a display scale of 150 % it left part of the window itself deaf
+  to clicks. The shadow takes clicks and does nothing with them.
+- **Telling the compositor where the window is** (`xdg_surface.set_window_geometry`), so
+  snapping and placement ignore the shadow's margin. Qt keeps that call in its private C++
+  interface, which PySide6 does not expose, and KDE's shadow API has no Python binding.
 - **A React UI in Electron or Tauri, with Kaden as a Python sidecar.** The most polished UI
   for the effort and the same UI for a later web frontend, but the UI cannot call
   `RuntimeAPI` directly: the runtime would be exposed over a local connection that has to
@@ -181,6 +197,13 @@ have notes of their own:
 - The bundle is large, mostly PySide6 (sizes in [releases](2026-11-25-releases.md)).
 - A Linux desktop without a Secret Service cannot keep the key in a keychain; such a user
   must set an environment variable.
+- The frameless window needs a compositing desktop for its corners and shadow. The
+  desktop counts the shadow's margin as part of the window, so snapping and tiling are off
+  by 24 px; a window tiled to half the screen keeps its corners, as Qt does not report
+  tiling.
+- A refusal is marked only while it is seen live (`MessageCommitted.stop`): `Message`
+  keeps no stop reason, so after a restart or in older history the reply reads as ordinary
+  text. Keeping it would take a schema change, not worth it for a display detail.
 - The look is Kaden's own on every platform: it follows the system's font size and light or
   dark, not its accent color, widget shapes or high-contrast themes.
 - Web reuse is limited to the view model and `frontends.common`; a web frontend needs its

@@ -43,8 +43,13 @@ in `kaden/tools/shell_files/web.py`:
 - **Testing.** `Web` takes the search function, the HTTP transport and the resolver as
   arguments; the suite uses fakes and `httpx2.MockTransport`, never the network
   (`tests/test_tools_web.py`).
-
-Choices and limits are listed in `.agents/decisions.md` (Web tools).
+- **Retries.** ddgs picks engines at random and reports "No results found" when those
+  refuse, so the same query can fail and then work: an empty or failed search is tried 3
+  times in all, 1 s apart, and then the result says the engines may be refusing searches
+  for a while.
+- **Blocked sites.** A page that answers 403 is reported as a site that refuses programs
+  reading it, with a hint to use another source. Kaden does not pose as a browser to get
+  past such blocks.
 
 ## Alternatives considered
 

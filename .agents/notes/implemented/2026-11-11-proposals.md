@@ -67,8 +67,6 @@ waits on it.
   judgment](2026-11-28-subagents-on-their-own.md)), and proposes one only as it would
   any other call it is unsure the user wants.
 
-Choices are in `.agents/decisions.md` (Proposals).
-
 ## Alternatives considered
 
 - **Per-tool proposal modes** (as `Agent` had). Each tool would need its own

@@ -105,7 +105,8 @@ Steps:
    clicks.
 3. The pointer overlay and the backdrop.
 4. Run it in both themes; add the GIFs to the README with the scripted-replies line.
-5. `docs/development.md`: how to redo the demo. `decisions.md`: sizes, fps, the scene.
+5. `docs/development.md`: how to redo the demo; sizes, fps and the scene as constants in
+   the script.
 
 ### Open questions for the user
 

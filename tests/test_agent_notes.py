@@ -1,5 +1,5 @@
-"""Agent Notes keep the format AGENTS.md gives them: the header, the status their folder
-says, the sections of that folder, and links that resolve."""
+"""Agent Notes keep the format .agents/notes/README.md gives them: the header, the status
+their folder says, the sections of that folder, and links that resolve."""
 
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ LINK = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
 
 
 def notes() -> list[Path]:
-    return sorted(NOTES.rglob("*.md"))
+    return sorted(p for p in NOTES.rglob("*.md") if p != NOTES / "README.md")
 
 
 def headings(text: str) -> list[str]:
