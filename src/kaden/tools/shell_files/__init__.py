@@ -68,6 +68,7 @@ from kaden.tools.shell_files import (
     attachments,
     bili_account,
     bilibili,
+    expression,
     monitor,
     office,
     sandbox,
@@ -415,7 +416,7 @@ class ShellFilesTools(Tools):
             shell = replace(shell, description=shell.description + SANDBOX_NOTE)
             watch = replace(watch, description=watch.description + MONITOR_SANDBOX_NOTE)
         self._spec_list = (shell, watch, *FILE_SPECS, *web.SPECS, *self._bili.specs,
-                           *self._screen.specs)
+                           *self._screen.specs, expression.SPEC)
         self._specs = {spec.name: spec for spec in self._spec_list}
 
     async def list_tools(self) -> Sequence[ToolSpec]:
@@ -453,8 +454,8 @@ class ShellFilesTools(Tools):
         self._set_root(root)
 
     async def confined(self, call: ToolCall) -> bool:
-        if call.name in web.NAMES or call.name in bilibili.NAMES:
-            return True
+        if call.name in web.NAMES or call.name in bilibili.NAMES or call.name == expression.NAME:
+            return True  # reading the web; an expression touches nothing
         if call.name in bili_account.NAMES:  # reading the account's feed and follows only
             return call.name in bili_account.READ_ONLY
         if not self._bounded or call.name not in self._handlers:  # the screen too
@@ -508,6 +509,8 @@ class ShellFilesTools(Tools):
             return await self._bili.run(call.name, call.arguments)
         if call.name == screen.NAME:
             return await self._screen.run()
+        if call.name == expression.NAME:
+            return await expression.run(call.arguments["expression"])
         if call.name == spectator.NAME and self._screen_watch is not None:
             return await self._screen_watch.look()
         return await self._handlers[call.name](call.arguments, ctx)

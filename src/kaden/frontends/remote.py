@@ -272,8 +272,9 @@ def _applied(snap: RuntimeSnapshot, envelope: EventEnvelope) -> RuntimeSnapshot:
             return replace(snap, duty_wake_at=wake_at)
         case PlanModeChanged(on=on):
             return replace(snap, plan_mode=on)
-        case ToolTitles(titles=titles, icons=icons):
-            return replace(snap, tool_titles=titles, tool_icons=icons)
+        case ToolTitles(titles=titles, icons=icons, expressions=expressions):
+            return replace(snap, tool_titles=titles, tool_icons=icons,
+                           expression_tools=tuple(expressions))
         case PanelsChanged(panels=panels):
             return replace(snap, panels=tuple(panels))
         case WatchesChanged(watches=watches):

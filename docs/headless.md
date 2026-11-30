@@ -74,7 +74,10 @@ Bilibili tools ask for one). For another, the tool's name for people is in the s
 `tool_titles` (by tool name), and `ToolTitles` carries all of them whenever they change,
 such as when a tool server starts; most tools have none. Each tool's icon, if it declares
 one (`message`, `video`, `write`, `read`, `web`, `memory`, `command`, `screen`), comes the
-same way: the snapshot's `tool_icons` and `ToolTitles`'s `icons`.
+same way: the snapshot's `tool_icons` and `ToolTitles`'s `icons`. A tool whose calls show
+an expression of the agent (Kaden's `Expression`, which the desktop mascot shows) is
+named in the snapshot's `expression_tools` and `ToolTitles`'s `expressions`; its call's
+`expression` argument names the face.
 
 **States.** `StateChanged` carries `not_started`, `idle`, `thinking`, `running_tools`,
 `awaiting_permission`, `finishing`, `stopping`, `stopped` or `failed`. The agent is at

@@ -35,6 +35,8 @@ from kaden.api import (
     SettingsUpdate,
     StartOptions,
     Text,
+    ToolStarted,
+    ToolTitles,
 )
 from kaden.frontends import child
 from kaden.frontends.remote import RemoteRuntime
@@ -89,6 +91,8 @@ class Life:
         self.replies: list[str] = []  # what it said answering the user, this session
         self._messages: list[str] = []  # what it said by itself, not yet taken
         self._questions: list[Prompt] = []  # what it waits on the user for, not yet taken
+        self._expressions: list[str] = []  # the expressions it made, not yet taken
+        self._expression_tools: set[str] = set()  # its tools that make one (ToolTitles)
         self._asked = False  # the turn under way was started by the user
         self._live: RemoteRuntime | None = None
         self._starting: asyncio.Task[None] | None = None
@@ -139,6 +143,18 @@ class Life:
     def home(self) -> Path:
         """Its own folder, its work folder: what it keeps there, the user can see."""
         return self.folder / HOME
+
+    def take_expressions(self) -> list[str]:
+        """The expressions it made (a call of a ToolSpec.expression tool) since this was
+        last called."""
+        made, self._expressions = self._expressions, []
+        return made
+
+    def _makes_expressions(self) -> set[str]:
+        """Its tools that make an expression: as last said, or as its snapshot has them
+        when it attached."""
+        snapshot = self.snapshot
+        return self._expression_tools | set(snapshot.expression_tools if snapshot else ())
 
     def take_questions(self) -> list[Prompt]:
         """What it began to wait on the user for (a permission, a question) since this was
@@ -239,6 +255,12 @@ class Life:
             self._ended()
         if envelope is not None and isinstance(envelope.event, PromptOpened):
             self._questions.append(envelope.event.prompt)
+        if envelope is not None and isinstance(envelope.event, ToolTitles):
+            self._expression_tools = set(envelope.event.expressions)
+        if (envelope is not None and isinstance(envelope.event, ToolStarted)
+                and envelope.event.call.name in self._makes_expressions()
+                and isinstance(made := envelope.event.call.arguments.get("expression"), str)):
+            self._expressions.append(made)
         if envelope is not None and isinstance(envelope.event, MessageCommitted):
             message = envelope.event.message
             text = "".join(b.text for b in message.blocks if isinstance(b, Text)).strip()
@@ -250,6 +272,7 @@ class Life:
 
     def _ended(self) -> None:
         live, self._live = self._live, None
+        self._expression_tools = set()  # a process of its to come says its own
         if live is None:
             return
         live.detach()

@@ -41,6 +41,8 @@ from kaden.api import (
     PermissionPolicy,
     Role,
     SettingsUpdate,
+    ToolCall,
+    ToolStarted,
     ToolStatus,
 )
 from kaden.frontends.desktop import app_menu, theme
@@ -2580,6 +2582,7 @@ class FakeLife:
         self.asked: list[Any] = []
         self.has_lived, self.name, self.about = has_lived, "Kaden", ""
         self.model: str | None = None
+        self.made: list[str] = []  # expressions it made, not yet taken
         self.started_model: str | None = None  # as its process started
 
     @property
@@ -2619,6 +2622,10 @@ class FakeLife:
     def take_questions(self) -> list[Any]:
         asked, self.asked = self.asked, []
         return asked
+
+    def take_expressions(self) -> list[str]:
+        made, self.made = self.made, []
+        return made
 
 
 async def test_the_life_takes_over_the_window_and_gives_it_back(make, qapp):
@@ -3343,11 +3350,42 @@ async def test_the_mascot_shows_on_the_desktop_and_follows_kaden(make, qapp, tmp
     h.runtime.snapshot = lambda: thinking  # type: ignore[method-assign]
     window._mascot_follows()
     assert shown.state == "thinking"
+    # An expression the agent makes, by a tool the snapshot names as one, shows a while.
+    shown.pack.pictures["happy"] = shown.pack.pictures["thinking"]
+    marked = replace(thinking, expression_tools=("Expression",))
+    h.runtime.snapshot = lambda: marked  # type: ignore[method-assign]
+    window._mascot_heard(ToolStarted(ToolCall("x", "Expression", {"expression": "happy"})))
+    assert shown._expression == "happy"
     window.hide()
     shown.opened.emit()  # a click on it
     assert window.isVisible()
     shown.hidden.emit()  # Hide mascot, from its menu
     await eventually(lambda: window.mascot is None and window.mascot_name is None)
+    window.close()
+
+
+async def test_an_expression_the_life_makes_shows_on_the_mascot(make, qapp, tmp_path):
+    from PySide6.QtGui import QColor, QImage
+
+    folder = tmp_path / "mascots" / "fox"
+    folder.mkdir(parents=True)
+    for n, name in enumerate(("idle", "happy")):
+        image = QImage(32, 32, QImage.Format.Format_ARGB32)
+        image.fill(QColor(10 + n * 10, 0, 0))
+        image.save(str(folder / f"{name}.png"))
+    h: Harness = await make()
+    await h.start()
+    them: Harness = await make()
+    await them.start()
+    life = FakeLife(them.runtime)
+    controller = Controller(h.runtime, ConversationModel())
+    window = MainWindow(h.runtime, controller, tmp_path / "desktop.json", life=life)
+    asyncio.create_task(controller.run())
+    await window.use_mascot("fox")
+    assert window.mascot is not None
+    life.made = ["happy"]
+    window._life_expressed()  # as a change of the life's calls it
+    assert window.mascot._expression == "happy" and life.made == []
     window.close()
 
 

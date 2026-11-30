@@ -388,6 +388,9 @@ class ToolSpec:
     #   server's own title for its tool. Never sent to the model.
     icon: str | None = None  # one of TOOL_ICONS, which frontends may draw beside its calls
     #   (Continuous's timeline); None, or one a frontend does not know: a plain mark.
+    expression: bool = False  # True: a call shows an expression of the agent, named by
+    #   its `expression` argument, on a frontend that draws the agent (a desktop mascot).
+    #   Frontends learn which tools these are from RuntimeSnapshot.expression_tools.
     #   Never sent to the model.
 
 
@@ -1885,6 +1888,7 @@ class RuntimeSnapshot:
     # permission or proposal prompt's details carry its tool's as "title".
     tool_titles: Mapping[str, str] = field(default_factory=dict)
     tool_icons: Mapping[str, str] = field(default_factory=dict)  # ToolSpec.icon, likewise
+    expression_tools: Sequence[str] = ()  # those with ToolSpec.expression, likewise
     panels: Sequence[Panel] = ()  # the Tools modules' (Tools.panels, PanelsChanged)
     watches: Sequence[WatchInfo] = ()  # the open conversation's (WatchesChanged)
 
@@ -2053,12 +2057,14 @@ class WatchesChanged:
 
 @dataclass(frozen=True, slots=True)
 class ToolTitles:
-    """The offered tools' titles or icons changed (RuntimeSnapshot.tool_titles, tool_icons):
-    a listing found a tool server's tools, at a request or soon after a conversation opened
-    (a server may take a while to start). Both whole."""
+    """The offered tools' titles, icons or expression tools changed (RuntimeSnapshot
+    .tool_titles, tool_icons, expression_tools): a listing found a tool server's tools, at a
+    request or soon after a conversation opened (a server may take a while to start). All
+    whole."""
 
     titles: Mapping[str, str]
     icons: Mapping[str, str] = field(default_factory=dict)
+    expressions: Sequence[str] = ()
 
 
 @dataclass(frozen=True, slots=True)

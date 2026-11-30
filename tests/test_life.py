@@ -246,6 +246,49 @@ def test_what_it_asks_the_user_reaches_the_app(tmp_path):
     assert heard == [prompt]
 
 
+def test_the_expressions_it_makes_reach_the_app(tmp_path):
+    """A call of a tool that shows an expression (named so by ToolTitles) is heard, so
+    the app's mascot can show it; other calls are not."""
+    from kaden.api import EventEnvelope, ToolCall, ToolStarted, ToolTitles
+
+    life = Life(tmp_path)
+    shown: list[str] = []
+    life.listeners.append(lambda: shown.extend(life.take_expressions()))
+    happy = ToolCall("c0", "Expression", {"expression": "happy"})
+    life._event(EventEnvelope(1, ToolStarted(happy)))
+    assert shown == []  # not known yet as one
+    life._event(EventEnvelope(2, ToolTitles({}, {}, ("Expression",))))
+    life._event(EventEnvelope(3, ToolStarted(happy)))
+    life._event(EventEnvelope(4, ToolStarted(ToolCall("c2", "Read", {"file_path": "x"}))))
+    assert shown == ["happy"]
+    # A new process of its says its own: what the last one said is forgotten.
+    life._ended()
+    life._event(EventEnvelope(1, ToolStarted(happy)))
+    assert shown == ["happy"]
+
+
+def test_the_expression_tools_it_had_when_attached_count_too(tmp_path, monkeypatch):
+    """Named in its snapshot, before any ToolTitles reached the app."""
+    from kaden.api import (
+        AgentState,
+        EventEnvelope,
+        RuntimeSnapshot,
+        ToolCall,
+        ToolStarted,
+        Usage,
+        UsageSnapshot,
+    )
+
+    snapshot = RuntimeSnapshot(1, AgentState.IDLE, None, None, None,
+                               UsageSnapshot(Usage(), 0, 0.0), (), (),
+                               expression_tools=("Expression",))
+    monkeypatch.setattr(Life, "snapshot", property(lambda _life: snapshot))
+    life = Life(tmp_path)
+    life._event(EventEnvelope(1, ToolStarted(ToolCall("c", "Expression",
+                                                      {"expression": "waving"}))))
+    assert life.take_expressions() == ["waving"]
+
+
 async def test_it_lives_without_a_ceiling_on_what_the_user_allows_it(
         tmp_path, child_env, monkeypatch):
     """The ceiling is for a Kaden an agent starts, whose saved answers an agent could have

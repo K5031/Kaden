@@ -200,8 +200,10 @@ when Kaden's window is closed to the tray.
   at the same scale with its feet on the same line. `idle.png` is required; `thinking`,
   `working`, `asking`, `talking` and `resting` are shown when Kaden does that (else
   `idle`); `idle-blink.png` (any state with `-blink`) is swapped in for blinks, and
-  `talking-open.png` while it talks. Any other picture, such as `happy.png`, is an
-  expression. **Import…** next to the mascot setting copies the folder in, to
+  `talking-open.png` while it talks. **Expressions** are shown for a few seconds when
+  Kaden makes one (Ambient does, waving hello or laughing at a joke): `happy`,
+  `laughing`, `cheering`, `waving`, `surprised`, `pouting`, `embarrassed` and `sad`, as
+  many as your pack has. **Import…** next to the mascot setting copies the folder in, to
   `~/.kaden/mascots/`.
 - **On KDE Wayland** the system decides where windows go and what stays on top. To keep
   it above other windows and where you left it, add a window rule (System Settings →

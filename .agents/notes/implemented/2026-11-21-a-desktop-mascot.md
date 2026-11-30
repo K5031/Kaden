@@ -2,7 +2,7 @@
 
 Status: implemented — a small character on the desktop shows what Kaden is doing, from a mascot pack the user chose or imported
 
-Related: [the life's expressions](../proposed/2026-11-30-the-lifes-expressions.md).
+Related: [the life's expressions](2026-11-30-the-lifes-expressions.md).
 
 ## Problem
 
@@ -29,8 +29,8 @@ model, which the user makes.
     `idle`.
   - **Variants**, swapped in by the animation: `<state>-blink.png` (eyes closed) and
     `talking-open.png` (mouth open). A missing one is not swapped in.
-  - **Expressions**: any other PNG, named by its file (`happy`, `waving`), for the life
-    to choose ([the life's expressions](../proposed/2026-11-30-the-lifes-expressions.md)).
+  - **Expressions**: any other PNG, named by its file (`happy`, `waving`), shown when
+    the agent makes one ([the life's expressions](2026-11-30-the-lifes-expressions.md)).
 - **Every picture the same frame**: the same size, the character at the same scale, feet
   on the same line, so a change of pose does not make it jump.
 - **Choosing and importing:** Settings → General → **Desktop mascot** lists **Off** (the

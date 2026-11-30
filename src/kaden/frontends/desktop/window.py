@@ -78,7 +78,9 @@ from kaden.api import (
     Prompt,
     PromptKind,
     RuntimeAPI,
+    RuntimeEvent,
     SettingsUpdate,
+    ToolStarted,
     ToolValue,
 )
 from kaden.frontends.common import (
@@ -368,7 +370,8 @@ class MainWindow(QMainWindow):
         if life is not None:
             life.listeners.append(self._life_said)
             life.listeners.append(self._mascot_follows)
-        controller.listeners.append(lambda _event: self._mascot_follows())
+            life.listeners.append(self._life_expressed)
+        controller.listeners.append(self._mascot_heard)
         self.voice.changed.connect(self._mascot_follows)
 
     @property
@@ -1344,6 +1347,23 @@ class MainWindow(QMainWindow):
         return MascotChoice(names, self.mascot_name, self.mascot_size,
                             lambda name: self.home.command(self.use_mascot(name)),
                             self.set_mascot_size, import_)
+
+    def _mascot_heard(self, event: RuntimeEvent) -> None:
+        """An event of the chats: an expression their agent made shows on the mascot, and
+        it follows their state."""
+        if (self.mascot is not None and isinstance(event, ToolStarted)
+                and event.call.name in self.runtime.snapshot().expression_tools
+                and isinstance(made := event.call.arguments.get("expression"), str)):
+            self.mascot.express(made)
+        self._mascot_follows()
+
+    def _life_expressed(self) -> None:
+        """An expression the life made shows on the mascot."""
+        if self.life is None:
+            return
+        for made in self.life.take_expressions():
+            if self.mascot is not None:
+                self.mascot.express(made)
 
     def _mascot_follows(self) -> None:
         """The mascot shows what the life does while it runs, else the chats' agent; a
