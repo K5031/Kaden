@@ -927,6 +927,38 @@ async def test_steps_that_end_while_another_runs_become_one_line(make, qapp):
     window.close()
 
 
+async def test_a_thought_in_an_opened_group_is_a_row_like_its_steps(make, qapp):
+    """Lined up with the steps, ruled like them, and as tall as its line: no room kept for
+    a reply's footer it never shows."""
+    h: Harness = await make()
+    h.tools.instant("look", "nothing")
+    h.core.add(Step(reasoning="First, the journal.", calls=[call("look", {"q": "a"})]),
+               Step(reasoning="Then the page.", calls=[call("look", {"q": "b"})]),
+               Step(text="Done."))
+    await h.start()
+    window, controller, _ = await open_window(h)
+    window.show()
+    controller.send("go")
+    await eventually(lambda: not controller.model.busy and len(widgets(window, ToolCard)) == 2)
+    [group] = [g for g in window.findChildren(StepGroup) if not g.isHidden()]
+    group.toggle.click()
+    qapp.processEvents()
+    thoughts = [w for w in group.members() if isinstance(w, AssistantBubble)
+                and not w.isHidden()]
+    cards = [w for w in group.members() if isinstance(w, ToolCard)]
+    assert len(thoughts) == 2 and cards
+    left = cards[0].title.mapTo(group, QPoint(0, 0)).x()
+    for thought in thoughts:
+        assert abs(thought.thinking.mapTo(group, QPoint(0, 0)).x() - left) <= 4
+        assert thought.height() <= thought.thinking.height() + 2 * 8 + 4  # line, padding
+    assert all(t.objectName() == "stepThought" for t in thoughts)  # ruled as the steps
+    assert thoughts[0].property("first") is True  # the box's edge is its line
+    assert thoughts[1].property("first") is False
+    reply = [w for w in widgets(window, AssistantBubble) if w.item.text == "Done."]
+    assert reply and reply[0].layout().contentsMargins().left() == 0  # a reply is no row
+    window.close()
+
+
 async def test_a_first_page_too_short_to_scroll_brings_the_one_before(make, qapp):
     """With no room to scroll up, the page before comes by itself, and the view stays
     with the newest message."""

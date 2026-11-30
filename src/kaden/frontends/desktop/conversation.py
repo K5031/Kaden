@@ -238,8 +238,10 @@ class ConversationView(QScrollArea):
         groups: dict[int, StepGroup] = {}
         gap = STEP_GAP_S if self.model.days else None  # a life's wakes: lines of their own
         folded: set[int] = set()  # steps shown as the line of the same step before them
+        grouped: set[int] = set()  # items in a group
         for index, segment in enumerate(step_segments(self.model.items, gap_s=gap)):
             if isinstance(segment, list):
+                grouped.update(id(item) for item in segment)
                 runs = {id(run[0]): run[1:] for run in repeats(segment)}
                 folded.update(id(item) for again in runs.values() for item in again)
                 for item in segment:
@@ -257,7 +259,10 @@ class ConversationView(QScrollArea):
             else:
                 place(self.items_layout, index, self._widgets[id(segment)])
         for item in self.model.items:
-            self._widgets[id(item)].setVisible(
+            widget = self._widgets[id(item)]
+            if isinstance(widget, AssistantBubble):
+                widget.set_in_steps(id(item) in grouped)
+            widget.setVisible(
                 (not isinstance(item, AssistantItem) or item.shown) and id(item) not in folded)
         for group in groups.values():
             group.rule_lines()

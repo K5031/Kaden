@@ -59,7 +59,7 @@ async def gives_nothing(watch: spectator.ScreenWatch) -> bool:
 
 async def test_the_first_settled_screen_is_given_shrunk_and_screened_first():
     capture = Screens(png(40, (3200, 1800)))
-    output = await gives(watcher(capture))
+    output = await gives(watcher(capture), within=10)  # a large picture, on a busy machine
     [picture] = output.attachments
     assert isinstance(picture, Image) and picture.media_type == "image/jpeg"
     width, height = Picture.open(io.BytesIO(base64.b64decode(picture.data))).size

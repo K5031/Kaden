@@ -410,13 +410,18 @@ class ThinkingLine(QToolButton):
         chevron.paint(painter, left, (self.height() - self.ICON) // 2 + 1, self.ICON, self.ICON)
 
 
+STEP_THOUGHT = "stepThought"  # the object name of thinking shown as a step group's row
+STEP_PADDING = 12  # a step row's side padding (ToolCard's)
+
+
 class AssistantBubble(QWidget):
     """Kaden's reply: an avatar, then the text with no bubble, easy to read when long."""
 
     def __init__(self, item: AssistantItem) -> None:
         super().__init__()
         self.item = item
-        row = QHBoxLayout(self)
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)  # ruled as a step's row
+        self._row = row = QHBoxLayout(self)
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(10)
         layout = QVBoxLayout()
@@ -468,6 +473,20 @@ class AssistantBubble(QWidget):
         self.ticking = QTimer(self, interval=1000)  # the thinking line's seconds, as they pass
         self.ticking.timeout.connect(self._render_thinking)
         self._render()
+
+    def set_in_steps(self, on: bool) -> None:
+        """Thinking between steps, in a step group: a row as the steps are (their padding,
+        their rule), with no room kept for a reply's footer, which it never shows."""
+        if (self.objectName() == STEP_THOUGHT) == on:
+            return
+        self.setObjectName(STEP_THOUGHT if on else "")
+        self._row.setContentsMargins(*((STEP_PADDING, 8, STEP_PADDING, 8) if on
+                                       else (0, 0, 0, 0)))
+        policy = self.footer.sizePolicy()
+        policy.setRetainSizeWhenHidden(not on)
+        self.footer.setSizePolicy(policy)
+        self.style().unpolish(self)
+        self.style().polish(self)
 
     def refresh(self) -> None:
         if self.item.final or not self._timer.isActive():
@@ -644,7 +663,7 @@ class ToolCard(QFrame):
         self.ticking = QTimer(self, interval=1000)  # its seconds, while it runs
         self.ticking.timeout.connect(lambda: self.state.setText(self.item.state_label))
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(12, 8, 12, 8)
+        layout.setContentsMargins(STEP_PADDING, 8, STEP_PADDING, 8)
         layout.setSpacing(6)
         head = QHBoxLayout()
         head.setSpacing(6)

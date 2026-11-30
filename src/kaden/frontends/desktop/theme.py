@@ -443,6 +443,8 @@ QFrame#user:disabled {{ background: transparent; border: 1px dashed {c.line}; }}
 QFrame#user QLabel:disabled {{ color: {c.muted}; }}
 QFrame#tool {{ background: transparent; border: none; border-top: 1px solid {c.line}; }}
 QFrame#tool[first="true"] {{ border-top: none; }}
+QWidget#stepThought {{ background: transparent; border-top: 1px solid {c.line}; }}
+QWidget#stepThought[first="true"] {{ border-top: none; }}
 QToolButton#stepArrow {{ background: transparent; border: none; padding: 0; }}
 QFrame#stepsHeader {{ background: transparent; }}
 QFrame#stepsBody {{ background: transparent; border: 1px solid {c.line}; border-radius: 10px; }}
