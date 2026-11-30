@@ -54,7 +54,9 @@ model, which the user makes.
 - **Interaction:** a click opens Kaden's window (`bring_forward`); a drag of more than a
   few pixels moves it (`startSystemMove`); a right click gives **Open Kaden** and **Hide
   mascot** (which turns it off).
-- **Clicks go through the empty parts:** the window's mask is the picture's opaque pixels.
+- **Clicks go through the empty parts:** the native window's mask (`QWindow.setMask`) is
+  the picture's opaque pixels: the input region on Wayland; on X11 a shape that also
+  clips what shows, with hard edges.
 
 ### What it shows
 
@@ -97,6 +99,9 @@ model, which the user makes.
   user's choice; packs make it one of many.
 - **A manifest per pack** (frame counts, names). Names by file say the same with nothing
   to write.
+- **The widget's mask** (`QWidget.setMask`) for the click-through. Qt repaints a masked
+  widget only inside its mask, so after a change of pose the last one's pixels stayed
+  outside it (a second tail, black patches on KDE Wayland).
 
 ## Consequences
 

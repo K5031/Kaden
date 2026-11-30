@@ -135,10 +135,19 @@ def test_its_size_is_the_users_and_clicks_pass_its_empty_parts(tmp_path, qapp):
     widget.set_size(10)
     assert widget.height() - (widget.height() - mascot.MIN_SIZE) == mascot.MIN_SIZE
     widget.set_size(128)
-    region = widget.mask()
+    # Where clicks land is the window's, not the widget's: a widget mask would keep Qt
+    # from repainting outside it, and the last pose's pixels stayed there.
+    assert widget.mask().isEmpty()
+    widget.show()
+    region = widget.windowHandle().mask()
     assert region.contains(QPoint(64, top + 64)) and not region.contains(QPoint(2, top + 2))
     # Breathing in, the picture's top rises into the room above, still within the mask.
     assert region.contains(QPoint(64, top + 32 - 1))
+    # Another picture shown: the clicks follow its shape.
+    widget.pack.pictures["thinking"] = widget.pack.pictures["idle"].scaled(64, 32)
+    widget.set_state("thinking")
+    assert widget.windowHandle().mask() != region
+    widget.close()
 
 
 def test_a_click_opens_kaden_and_a_drag_does_not(tmp_path, qapp):

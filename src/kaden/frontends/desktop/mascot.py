@@ -146,6 +146,7 @@ class Mascot(QWidget):
         self.state = "idle"
         self.current = QImage()  # the picture shown, unscaled
         self._size = DEFAULT_SIZE
+        self._clickable = QRegion()  # where its picture is, at its size
         self._scaled: dict[int, tuple[QPixmap, QRegion]] = {}  # by picture, at this size
         self._expression: str | None = None
         self._swapped = False  # the state's variant shows (eyes closed, mouth open)
@@ -230,8 +231,16 @@ class Mascot(QWidget):
         self.current = image
         pixmap, region = self._at_size(image)
         self.setFixedSize(pixmap.width(), self._headroom() + self._size)
-        self.setMask(region)
+        self._clickable = region
+        self._set_clickable()
         self.update()
+
+    def _set_clickable(self) -> None:
+        """Clicks land on its picture only: the window's mask (the input region on
+        Wayland). Not the widget's, which would also keep Qt from repainting outside it,
+        so the last pose's pixels would stay there."""
+        if (handle := self.windowHandle()) is not None:
+            handle.setMask(self._clickable)
 
     def _headroom(self) -> int:
         """Room above the picture for its breath."""
@@ -258,6 +267,7 @@ class Mascot(QWidget):
 
     def showEvent(self, event) -> None:
         super().showEvent(event)
+        self._set_clickable()
         self._frame_timer.start()
         self._blink_timer.start(round(random.uniform(*BLINK_S) * 1000))
 
