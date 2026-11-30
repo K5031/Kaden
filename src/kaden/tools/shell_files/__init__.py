@@ -71,6 +71,7 @@ from kaden.tools.shell_files import (
     office,
     sandbox,
     screen,
+    spectator,
     web,
 )
 
@@ -306,12 +307,13 @@ def _page_range(pages: str | None, total: int) -> tuple[int, int]:
 
 def factory(options: dict[str, Any], paths: InstancePaths) -> ShellFilesTools:
     """Options: root (default: the current directory), shell_timeout, shell_stall_timeout,
-    bilibili_wake (a setting of the user's: user_config)."""
+    bilibili_wake and spectator (settings of the user's: user_config)."""
     options = dict(options)
     account = bili_account.Account(paths.data_dir,
                                    wake=options.pop("bilibili_wake", "follows"))
     return ShellFilesTools(Path(options.pop("root", Path.cwd())), account=account,
-                           read_record=paths.data_dir / READ_RECORD, **options)
+                           read_record=paths.data_dir / READ_RECORD,
+                           watch_screen=bool(options.pop(spectator.SETTING, False)), **options)
 
 
 factory.display_name = "Shell, files and web"  # type: ignore[attr-defined]
@@ -320,6 +322,7 @@ factory.user_config = (  # type: ignore[attr-defined]
     ToolSetting("bilibili_wake", "Woken by Bilibili messages", "choice", "follows",
                 "Whose messages start a turn. The rest wait unread.",
                 dict(bili_account.WAKE)),
+    spectator.USER_SETTING,
 )
 
 
@@ -340,11 +343,14 @@ class ShellFilesTools(Tools):
         web_tools: web.Web | None = None,
         bilibili_tools: bilibili.Bilibili | None = None,
         screen_tools: screen.Screen | None = None,
+        screen_watch: spectator.ScreenWatch | None = None,
         account: bili_account.Account | None = None,
         read_record: Path | None = None,
+        watch_screen: bool = False,
     ) -> None:
         """`account`: the instance's own Bilibili account (its data folder's); none without.
-        `read_record`: where what each conversation read is kept; None keeps it in memory."""
+        `read_record`: where what each conversation read is kept; None keeps it in memory.
+        `watch_screen`: the user's Spectator switch, which keeps ScreenWatch on a life."""
         self._default = Path(root).expanduser().resolve()
         self._found = sandbox.find()  # this system's, if it works here
         # Files the user attached: the sandbox shows each, read-only, where it is.
@@ -354,6 +360,10 @@ class ShellFilesTools(Tools):
         self._web = web_tools or web.Web()
         self._bili = bilibili_tools or bilibili.Bilibili()
         self._screen = screen_tools or screen.Screen(screen.find())
+        capture = self._screen.capture
+        self._screen_watch = screen_watch or (
+            spectator.ScreenWatch(capture) if capture is not None else None)
+        self._watch_screen = watch_screen
         self._account = account
         # Each conversation's files as it last read or wrote them: (conversation, file)
         # to what _version says of it, the most recent last; read from `read_record` at
@@ -393,16 +403,25 @@ class ShellFilesTools(Tools):
         self._specs = {spec.name: spec for spec in self._spec_list}
 
     async def list_tools(self) -> Sequence[ToolSpec]:
+        specs = (*self._spec_list, *((spectator.SPEC,) if self._watching() else ()))
         if self._account is None:
-            return self._spec_list
-        return (*self._spec_list, *await self._account.specs())  # with a login, more
+            return specs
+        return (*specs, *await self._account.specs())  # with a login, more
+
+    def _watching(self) -> bool:
+        return self._watch_screen and self._screen_watch is not None
+
+    async def apply_setting(self, name: str, value: bool | str) -> None:
+        if name == spectator.SETTING:
+            self._watch_screen = bool(value)
 
     def panels(self) -> AsyncIterator[Sequence[Panel]]:
         """Its account's panel, when it has one (bili_account.Account.panels)."""
         return self._account.panels() if self._account is not None else super().panels()
 
     async def standing_watches(self) -> Sequence[StandingWatch]:
-        return await self._account.standing() if self._account is not None else ()
+        kept = list(await self._account.standing()) if self._account is not None else []
+        return [*kept, StandingWatch(spectator.NAME)] if self._watching() else kept
 
     async def aclose(self) -> None:
         await self._monitors.aclose()
@@ -445,7 +464,8 @@ class ShellFilesTools(Tools):
     async def execute(self, call: ToolCall, ctx: ToolContext) -> ToolOutput:
         if call.name in bili_account.NAMES and self._account is not None:
             return await self._account_call(call)
-        spec = self._specs.get(call.name)
+        spec = self._specs.get(call.name) or (
+            spectator.SPEC if call.name == spectator.NAME and self._watching() else None)
         if spec is None:
             return ToolOutput(f"Unknown tool: {call.name}", is_error=True)
         try:
@@ -470,6 +490,8 @@ class ShellFilesTools(Tools):
             return await self._bili.run(call.name, call.arguments)
         if call.name == screen.NAME:
             return await self._screen.run()
+        if call.name == spectator.NAME and self._screen_watch is not None:
+            return await self._screen_watch.look()
         return await self._handlers[call.name](call.arguments, ctx)
 
     async def _account_call(self, call: ToolCall) -> ToolOutput:

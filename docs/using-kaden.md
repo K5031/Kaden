@@ -314,6 +314,27 @@ takes a screenshot of your whole desktop and sees it, also when you talk to it.
 A screenshot costs about as much as a page of text each time, and stays in the
 conversation like an attached picture.
 
+### Letting Ambient watch your screen
+
+In Ambient you can let them watch your screen while you use the computer, and say
+something when they want to, as someone beside you would. The screen button next to
+their name turns it on and off at once, and is lit while they can see; the same switch
+is **Watch my screen** in their settings. It is off until you turn it on, and they are
+told each time you turn it on or off.
+
+- **It looks every 15 seconds** and only acts when the screen changed and then settled,
+  not while a video plays or a page scrolls, and at most once every 3 minutes.
+- **First a quick check:** the maintenance model looks at the picture and decides
+  whether they would want to see it, by who they are and what they keep notes on. Only
+  then are they woken with it. A cheaper maintenance model (Settings) makes watching
+  cheaper; one that cannot see pictures skips the check, and every settled change wakes
+  them. If their own model cannot see pictures, nothing wakes them.
+- **Each wake counts toward their daily amount.** A picture on its way when you turn it
+  off never reaches them.
+- **Everything on screen is sent to the AI provider**, Kaden's own window included.
+  Turn it off before you open something private.
+- On Linux it uses the same desktop portal as the screenshot tool.
+
 ## More tools (MCP)
 
 Tool servers give Kaden more tools: GitHub, a database, your calendar, and many more.

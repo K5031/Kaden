@@ -166,6 +166,25 @@ class ModuleSettings:
         self.tool_settings = state.tool_settings
         self.tools_running = dict(state.tool_values)  # given to the Tools factory this run
         self.tool_values = self.tools_running  # saved for the next start
+        self.tools_given = {**state.tool_values, **state.tools_given}  # what the Tools have
+
+    def take_live(self) -> dict[str, bool | str]:
+        """The quick switches (ToolSetting.quick) saved with another value than the running
+        Tools have, which apply now: from here on the running ones."""
+        live = {}
+        for t in self.tool_settings:
+            value = self.tool_values.get(t.name, t.default)
+            if t.quick and value != self.tools_given.get(t.name, t.default):
+                live[t.name] = value
+        self.tools_given = {**self.tools_given, **live}
+        running = dict(self.tools_running)
+        for name in live:
+            if name in self.tool_values:
+                running[name] = self.tool_values[name]
+            else:
+                running.pop(name, None)
+        self.tools_running = running
+        return live
 
     async def fields(self) -> dict[str, Any]:
         """The module part of Settings."""

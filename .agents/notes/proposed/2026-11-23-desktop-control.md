@@ -5,7 +5,7 @@ Status: proposed — a `computer` tool lets the agent click, type and scroll on 
 Related: [seeing the screen](../implemented/2026-11-12-seeing-the-screen.md),
 [screenshots on each system](../implemented/2026-11-26-screenshots-on-each-system.md),
 [protected paths](../implemented/2026-11-27-protected-paths.md),
-[Spectator](2026-11-23-spectator.md).
+[Spectator](../implemented/2026-11-23-spectator.md).
 
 ## Problem
 
@@ -158,8 +158,7 @@ Files:
 - `src/kaden/tools/shell_files/control.py`: `Input` protocol, `find()` per system,
   `PortalInput`, `QuartzInput`, the `computer` tool, the lock.
 - `src/kaden/tools/shell_files/screen.py`: shrinking and coordinate scale shared with
-  the tool (Pillow; whichever of this and [Spectator](2026-11-23-spectator.md) lands
-  first adds the dependency).
+  the tool (Pillow, a dependency since [Spectator](../implemented/2026-11-23-spectator.md)).
 - `src/kaden/tools/shell_files/__init__.py`: offer it.
 - `src/kaden/frontends/common.py`: its phrase when no `step_summary` ("Click", "Type").
 - `docs/using-kaden.md`, `docs/settings.md`: what it can do, how to stop it, the

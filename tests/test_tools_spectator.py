@@ -1,0 +1,163 @@
+"""Spectator's screen watch: it looks every few seconds and gives the screen once it changed
+and settled, compared with the last one it gave, at most once per gap
+(.agents/notes/implemented/2026-11-23-spectator.md)."""
+
+from __future__ import annotations
+
+import asyncio
+import base64
+import io
+from pathlib import Path
+
+from PIL import Image as Picture
+
+from kaden.api import Image, ToolCall
+from kaden.tools.shell_files import ShellFilesTools, factory, screen, spectator
+from kaden.tools.shell_files.screen import ScreenError
+
+
+def png(shade: int, size: tuple[int, int] = (320, 180), box: int = 0) -> bytes:
+    """A grey screen; `box` paints that many pixels square white at the top left."""
+    picture = Picture.new("L", size, shade)
+    if box:
+        picture.paste(255, (0, 0, box, box))
+    out = io.BytesIO()
+    picture.convert("RGB").save(out, "PNG")
+    return out.getvalue()
+
+
+class Screens:
+    """A capture that shows each of `shots` in turn, the last again and again."""
+
+    def __init__(self, *shots: bytes | ScreenError) -> None:
+        self.shots = list(shots)
+        self.taken = 0
+
+    async def capture(self) -> bytes:
+        shot = self.shots[min(self.taken, len(self.shots) - 1)]
+        self.taken += 1
+        if isinstance(shot, ScreenError):
+            raise shot
+        return shot
+
+
+def watcher(capture: Screens, gap: float = 0.0) -> spectator.ScreenWatch:
+    return spectator.ScreenWatch(capture, look_s=0.001, gap_s=gap)
+
+
+async def gives(watch: spectator.ScreenWatch, within: float = 0.5):
+    return await asyncio.wait_for(watch.look(), within)
+
+
+async def gives_nothing(watch: spectator.ScreenWatch) -> bool:
+    try:
+        await asyncio.wait_for(watch.look(), 0.1)
+    except TimeoutError:
+        return True
+    return False
+
+
+async def test_the_first_settled_screen_is_given_shrunk_and_screened_first():
+    capture = Screens(png(40, (3200, 1800)))
+    output = await gives(watcher(capture))
+    [picture] = output.attachments
+    assert isinstance(picture, Image) and picture.media_type == "image/jpeg"
+    width, height = Picture.open(io.BytesIO(base64.b64decode(picture.data))).size
+    assert max(width, height) == spectator.LONG_EDGE
+    assert output.screen_first and output.confirm is not None
+    assert capture.taken == 2  # looked twice: changed, then settled
+
+
+async def test_an_unchanged_screen_is_not_given_again():
+    watch = watcher(Screens(png(40)))
+    output = await gives(watch)
+    output.confirm()
+    assert await gives_nothing(watch)
+
+
+async def test_a_changed_screen_is_given_once_it_settles():
+    watch = watcher(Screens(png(40)))
+    (await gives(watch)).confirm()
+    watch._capture = Screens(png(200), png(120), png(90), png(90))  # moving, then still
+    await gives(watch)
+    assert watch._capture.taken == 4
+
+
+async def test_slow_change_adds_up():
+    """Each look only a little from the one before, but far from the one given."""
+    watch = watcher(Screens(png(40)))
+    (await gives(watch)).confirm()
+    watch._capture = Screens(*(png(40 + 6 * i) for i in range(1, 12)))
+    output = await gives(watch)
+    assert output.attachments
+
+
+async def test_a_small_change_is_not_given():
+    watch = watcher(Screens(png(40)))
+    (await gives(watch)).confirm()
+    watch._capture = Screens(png(40, box=10))  # a cursor's worth
+    assert await gives_nothing(watch)
+
+
+async def test_until_confirmed_what_it_gave_is_not_the_one_compared_with():
+    """An outcome never delivered (a crash, a restart) is given again."""
+    watch = watcher(Screens(png(40)))
+    await gives(watch)
+    assert (await gives(watch)).attachments
+
+
+async def test_after_an_outcome_it_waits_out_the_gap():
+    watch = watcher(Screens(png(40)), gap=0.3)
+    (await gives(watch)).confirm()
+    watch._capture = Screens(png(200))
+    assert await gives_nothing(watch)
+    assert watch._capture.taken == 0  # not even looking meanwhile
+    await gives(watch, within=1.0)
+
+
+async def test_a_failed_capture_gives_nothing_and_it_keeps_looking():
+    capture = Screens(ScreenError("locked"), ScreenError("locked"), png(40))
+    output = await gives(watcher(capture))
+    assert output.attachments and capture.taken == 4
+
+
+async def test_the_switch_offers_the_watch_and_keeps_it(tmp_path: Path):
+    capture = Screens(png(40))
+    tools = ShellFilesTools(tmp_path, screen_tools=screen.Screen(capture),
+                            screen_watch=watcher(capture))
+    assert spectator.NAME not in {s.name for s in await tools.list_tools()}
+    assert not await tools.standing_watches()
+    await tools.apply_setting("spectator", True)
+    assert spectator.NAME in {s.name for s in await tools.list_tools()}
+    assert [w.name for w in await tools.standing_watches()] == [spectator.NAME]
+    output = await asyncio.wait_for(tools.execute(ToolCall("1", spectator.NAME, {}), None),
+                                    30)  # type: ignore[arg-type]
+    assert output.attachments
+    await tools.apply_setting("spectator", False)
+    assert not await tools.standing_watches()
+    await tools.aclose()
+
+
+async def test_without_a_way_to_capture_there_is_nothing_to_switch_on(tmp_path: Path):
+    tools = ShellFilesTools(tmp_path, screen_tools=screen.Screen(None))
+    await tools.apply_setting("spectator", True)
+    assert not await tools.standing_watches()
+    assert spectator.NAME not in {s.name for s in await tools.list_tools()}
+    await tools.aclose()
+
+
+def test_the_switch_is_a_quick_one_and_off_by_default():
+    [setting] = [s for s in factory.user_config if s.name == "spectator"]  # type: ignore[attr-defined]
+    assert setting.quick and setting.default is False
+
+
+async def test_one_look_at_a_time():
+    """A second call while one looks (the agent's own, beside the one Kaden keeps) is
+    refused for good, so the screen is never watched twice."""
+    watch = watcher(Screens(png(40)), gap=60)
+    (await gives(watch)).confirm()  # the next waits out the gap
+    first = asyncio.create_task(watch.look())
+    await asyncio.sleep(0.01)
+    second = await gives(watch)
+    assert second.is_error and not second.retry
+    first.cancel()

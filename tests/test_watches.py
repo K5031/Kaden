@@ -11,17 +11,24 @@ from typing import Any
 from kaden.api import (
     AgentState,
     Budget,
+    CoreError,
     Duty,
     DutyKind,
+    Image,
+    InferenceRequest,
+    ModelInfo,
     SettingsUpdate,
     StandingWatch,
     Text,
     ToolOutput,
+    ToolSetting,
     ToolSpec,
     ToolStatus,
     Usage,
     UsageUpdated,
 )
+from kaden.runtime import ModuleState
+from kaden.runtime.orchestrator import SCREEN_SYSTEM
 from tests.conftest import Harness, eventually
 from tests.fakes.core import ScriptedCore, Step, call
 from tests.fakes.tools import FakeTools
@@ -584,3 +591,232 @@ async def test_only_what_a_watch_saw_counts_and_an_ended_watchs_count_goes_with_
     await h.turn("watch b")
     [again] = h.runtime.snapshot().watches
     assert again.id == "w1" and again.fired == 0 and again.last_fired_at is None
+
+
+PIXEL = ("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAA"
+         "AABJRU5ErkJggg==")
+
+
+def pictures(h: Harness) -> list[Image]:
+    return [b for r in h.core.requests for m in r.messages for b in m.blocks
+            if isinstance(b, Image)]
+
+
+async def test_a_firings_picture_reaches_the_model_as_a_picture(make):
+    """In a chat, where a firing comes as a queued notice."""
+    source, tools = Source(), FakeTools()
+    watching(tools, source)
+    core = ScriptedCore([Step(calls=[call("news", {}, id="w")]), Step(text="ok"),
+                         Step(text="a cat")])
+    h: Harness = await make(core=core, tools=tools, **FAST_WATCH)
+    await h.start()
+    await h.turn("watch the news")
+    await eventually(lambda: source.calls == 1)
+    await source.items.put(ToolOutput("The screen now:", attachments=(
+        Image("image/png", PIXEL, "screen.png"),)))
+    await eventually(lambda: pictures(h))
+    assert seen(h, "[Watch w1, news] The screen now:")
+    assert not seen(h, "[Image attached")  # the picture itself, not a line about it
+
+
+async def test_a_lifes_own_firing_brings_its_picture(make):
+    """On a life, where a firing of its own watch comes as its own time."""
+    inbox = Source()
+    tools = Keeping()
+    tools.as_user = False
+    watching(tools, inbox, "inbox")
+    life = Duty("You are Mira.", DutyKind.LIFE, min_interval_s=30, max_interval_s=60)
+    h: Harness = await make(core=ScriptedCore([Step(text="")]), tools=tools, **FAST_WATCH)
+    await h.start()
+    await h.runtime.set_duty(life)
+    await eventually(lambda: inbox.calls == 1)
+    await idle(h)
+    await inbox.items.put(ToolOutput("The screen now:", attachments=(
+        Image("image/png", PIXEL, "screen.png"),)))
+    await eventually(lambda: pictures(h))
+    assert seen(h, "The screen now:")
+
+
+class Gate:
+    """The maintenance model as the gate asks it: says `answer` to each screening."""
+
+    def __init__(self, answer: str) -> None:
+        self.answer = answer
+        self.asked: list[InferenceRequest] = []
+
+    def __call__(self, request: InferenceRequest) -> Step:
+        if request.system != SCREEN_SYSTEM:
+            return Step(text="")  # other upkeep
+        self.asked.append(request)
+        return Step(text=self.answer)
+
+
+def screened(question: str = "Would they want to see this?") -> ToolOutput:
+    return ToolOutput("The screen now:", attachments=(Image("image/png", PIXEL, "s.png"),),
+                      screen_first=question)
+
+
+async def gated_life(make, gate: Gate, models: Any = None,
+                     **config: Any) -> tuple[Harness, Source]:
+    screen = Source()
+    tools = Keeping()
+    tools.as_user = False
+    watching(tools, screen, "inbox")
+    life = Duty("You are Mira. You love birds.", DutyKind.LIFE, min_interval_s=30,
+                max_interval_s=60)
+    options = {"models": models} if models is not None else {}
+    core = ScriptedCore([Step(text="")], maintenance=gate, **options)
+    h: Harness = await make(core=core, tools=tools, **FAST_WATCH, **config)
+    await h.start()
+    await h.runtime.set_duty(life)
+    await eventually(lambda: screen.calls == 1)
+    await idle(h)
+    return h, screen
+
+
+def turns(h: Harness) -> int:
+    return sum(not r.maintenance for r in h.core.requests)
+
+
+async def test_an_outcome_the_gate_turns_away_wakes_nothing_and_is_seen(make):
+    gate = Gate("no\nJust a code editor scrolling.")
+    h, screen = await gated_life(make, gate)
+    woken = turns(h)
+    await screen.items.put(screened())
+    await eventually(lambda: screen.calls == 2)  # looked at again: what it gave is seen
+    assert turns(h) == woken
+    [asked] = gate.asked
+    assert asked.maintenance and "You love birds." in asked.system + "".join(
+        b.text for m in asked.messages for b in m.blocks if isinstance(b, Text))
+    assert any(isinstance(b, Image) for m in asked.messages for b in m.blocks)
+    assert not seen(h, "[Watch w1")  # not in the conversation
+    log = (h.data_dir / "events.jsonl").read_text()
+    assert '"watch_screened"' in log and "code editor scrolling" in log
+
+
+async def test_an_outcome_the_gate_lets_through_wakes_it_with_the_picture(make):
+    gate = Gate("yes\nA bird on screen.")
+    h, screen = await gated_life(make, gate)
+    woken = turns(h)
+    await screen.items.put(screened())
+    await eventually(lambda: seen(h, "[Watch w1, inbox] The screen now:"))
+    assert turns(h) > woken and len(gate.asked) == 1
+
+
+async def test_without_a_maintenance_model_that_sees_the_outcome_is_not_screened(make):
+    gate = Gate("no")
+    models = (ModelInfo("seeing", "Seeing", context_window=100_000, max_output_tokens=1_000),
+              ModelInfo("blind", "Blind", context_window=100_000, max_output_tokens=1_000,
+                        sees_images=False))
+    h, screen = await gated_life(make, gate, models=models, maintenance_model="blind")
+    await screen.items.put(screened())
+    await eventually(lambda: seen(h, "[Watch w1, inbox] The screen now:"))
+    assert not gate.asked
+
+
+async def test_a_gate_that_cannot_answer_lets_the_outcome_through(make):
+    def failing(request: InferenceRequest) -> Step:
+        if request.system == SCREEN_SYSTEM:
+            return Step(error=CoreError("overloaded"))
+        return Step(text="")
+
+    h, screen = await gated_life(make, failing)  # type: ignore[arg-type]
+    await screen.items.put(screened())
+    await eventually(lambda: seen(h, "[Watch w1, inbox] The screen now:"))
+
+
+SPECTATOR = ToolSetting("spectator", "Watch my screen", "boolean", False, icon="screen")
+
+
+class Switching(FakeTools):
+    """A module whose quick switch keeps a watch while on, applied live."""
+
+    on = False
+
+    async def standing_watches(self) -> list[StandingWatch]:
+        return [StandingWatch("inbox")] if self.on else []
+
+    async def apply_setting(self, name: str, value: bool | str) -> None:
+        if name == "spectator":
+            self.on = bool(value)
+
+
+async def test_a_quick_switch_applies_at_once_and_the_life_is_told(make):
+    screen, tools = Source(), Switching()
+    watching(tools, screen, "inbox")
+    life = Duty("You are Mira.", DutyKind.LIFE, min_interval_s=30, max_interval_s=60)
+    core = ScriptedCore([Step(text="")], default=Step(text=""))
+    h: Harness = await make(core=core, tools=tools, modules=ModuleState(
+        tool_settings=(SPECTATOR,)), **FAST_WATCH)
+    await h.start()
+    await h.runtime.set_duty(life)
+    await idle(h)
+    woken = turns(h)
+    s = await h.runtime.update_settings(SettingsUpdate(tool_settings={"spectator": True}))
+    assert not s.restart_needed and s.tool_settings[0].value is True
+    await eventually(lambda: screen.calls == 1)  # watching, with no turn and no restart
+    s = await h.runtime.update_settings(SettingsUpdate(tool_settings={"spectator": False}))
+    assert not s.restart_needed
+    await eventually(lambda: "inbox" not in {w.name for w in h.runtime._watch_list()})
+    assert turns(h) == woken  # being told costs no turn of its own
+    await h.turn("hi")
+    assert seen(h, "[The user turned on Watch my screen]")
+    assert seen(h, "[The user turned off Watch my screen]")
+
+
+async def test_another_tool_setting_still_waits_for_the_next_start(make):
+    tools = Switching()
+    slow = ToolSetting("greet", "Greet", "boolean", False)
+    h: Harness = await make(tools=tools, modules=ModuleState(tool_settings=(SPECTATOR, slow)))
+    await h.start()
+    s = await h.runtime.update_settings(SettingsUpdate(tool_settings={"greet": True}))
+    assert s.restart_needed and not tools.on
+
+
+async def test_a_picture_the_lifes_model_cannot_see_wakes_nothing(make):
+    """Its turns would get a line of text for the screen: not worth a wake."""
+    gate = Gate("yes")
+    models = (ModelInfo("blind", "Blind", context_window=100_000, max_output_tokens=1_000,
+                        sees_images=False),
+              ModelInfo("seeing", "Seeing", context_window=100_000, max_output_tokens=1_000))
+    h, screen = await gated_life(make, gate, models=models, maintenance_model="seeing")
+    woken = turns(h)
+    await screen.items.put(screened())
+    await eventually(lambda: screen.calls == 2)
+    assert turns(h) == woken and not gate.asked
+    assert "cannot see images" in (h.data_dir / "events.jsonl").read_text()
+
+
+async def test_turning_the_switch_off_drops_a_picture_still_on_its_way(make):
+    """It passed the gate on a spent day, so it waits for the life's next turn: off means
+    it never comes in."""
+    screen, tools = Source(), Switching()
+    watching(tools, screen, "inbox")
+    life = Duty("You are Mira.", DutyKind.LIFE, min_interval_s=30, max_interval_s=60)
+    h: Harness = await make(core=ScriptedCore([Step(text="")], default=Step(text="")),
+                            tools=tools, modules=ModuleState(tool_settings=(SPECTATOR,)),
+                            budget=Budget(max_cost_usd_per_day=1e-9), **FAST_WATCH)
+    await h.start()
+    await h.runtime.set_duty(life)
+    await idle(h)
+    await h.runtime.update_settings(SettingsUpdate(tool_settings={"spectator": True}))
+    await eventually(lambda: screen.calls == 1)
+    await screen.items.put(ToolOutput("The screen now:", attachments=(
+        Image("image/png", PIXEL, "s.png"),)))  # no release of its own
+    await eventually(lambda: h.runtime._fired)
+    await h.runtime.update_settings(SettingsUpdate(tool_settings={"spectator": False}))
+    await eventually(lambda: "inbox" not in {w.name for w in h.runtime._watch_list()})
+    await h.turn("hi")
+    assert seen(h, "[The user turned off Watch my screen]")
+    assert not seen(h, "The screen now:") and not pictures(h)
+
+
+async def test_a_switch_set_in_the_configuration_is_applied_from_there(make):
+    """config.toml turned it on: the factory got True, though nothing is saved."""
+    tools = Switching()
+    tools.on = True
+    h: Harness = await make(tools=tools, modules=ModuleState(
+        tool_settings=(SPECTATOR,), tools_given={"spectator": True}))
+    await h.start()
+    s = await h.runtime.update_settings(SettingsUpdate(tool_settings={"spectator": False}))
+    assert not tools.on and not s.restart_needed

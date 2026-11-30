@@ -612,7 +612,8 @@ def test_the_built_in_tools_declare_whose_messages_wake_it(tmp_path):
     from kaden.api import InstancePaths
     from kaden.tools.shell_files import factory
 
-    [wake] = factory.user_config  # type: ignore[attr-defined]
+    [wake] = [s for s in factory.user_config  # type: ignore[attr-defined]
+              if s.name == "bilibili_wake"]
     assert wake.name == "bilibili_wake" and wake.type == "choice"
     assert wake.default == "follows" and set(wake.choices) == {"follows", "anyone", "nobody"}
     paths = InstancePaths(data_dir=tmp_path)

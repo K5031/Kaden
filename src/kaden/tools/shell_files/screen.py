@@ -81,16 +81,16 @@ class Screen:
     """The screenshot tool, offered when there is a `capture`."""
 
     def __init__(self, capture: Capture | None) -> None:
-        self._capture = capture
+        self.capture = capture
 
     @property
     def specs(self) -> tuple[ToolSpec, ...]:
-        return (SPEC,) if self._capture is not None else ()
+        return (SPEC,) if self.capture is not None else ()
 
     async def run(self) -> ToolOutput:
-        if self._capture is None:
+        if self.capture is None:
             raise ScreenError("There is no way to take a screenshot on this computer.")
-        raw = await self._capture.capture()
+        raw = await self.capture.capture()
         if len(raw) > MAX_IMAGE_BYTES:
             raise ScreenError(f"The screenshot is too large to look at "
                               f"({len(raw) // 2 ** 20} MB): pictures up to "

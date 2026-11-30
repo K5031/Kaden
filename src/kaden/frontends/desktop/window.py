@@ -465,6 +465,11 @@ class MainWindow(QMainWindow):
         titles.addWidget(self.files_button)
         titles.addWidget(self.made_button)
         titles.addWidget(self.tools_button)
+        # The user's quick switches of the life's runtime (ToolSetting.quick), its view's.
+        self._switch_row = QHBoxLayout()
+        self._switch_row.setSpacing(2)
+        self._switches: dict[str, QToolButton] = {}
+        titles.addLayout(self._switch_row)
         titles.addStretch(1)
         titles.addWidget(self.duty_label)
         head.addLayout(titles, 1)
@@ -871,6 +876,7 @@ class MainWindow(QMainWindow):
         theme.set_theme(app, name)
         if (chosen := self.theme_actions.get(theme.choice())) is not None:
             chosen.setChecked(True)
+        self._show_switches()  # their icons are drawn in the theme's colours
 
     def _fill_custom_themes(self) -> None:
         """The custom themes after the built-in ones, by name; a file's skipped parts in
@@ -1059,6 +1065,7 @@ class MainWindow(QMainWindow):
         self._offer_suggestion()
         self._show_duty()
         self._show_panels_button()  # the view's modules' panels, whichever view it is
+        self._show_switches()
         known = () if self._models is None or isinstance(self._models, str) else self._models
         names = {m.id: m.name for m in known}
         self.model_button.setText(names.get(model.model or "", model.model or ""))
@@ -1586,6 +1593,32 @@ class MainWindow(QMainWindow):
         if not has:
             self.tools_button.setChecked(False)
         self.show_panels(self.tools_button.isChecked())
+
+    def _show_switches(self) -> None:
+        """A button per quick switch of the life's, in its view: lit while on, a click
+        flips it at once."""
+        shown = self.model.switches if self._life_on else ()
+        for name in [n for n in self._switches if n not in {t.name for t in shown}]:
+            gone = self._switches.pop(name)
+            gone.setParent(None)
+            gone.deleteLater()
+        for setting in shown:
+            button = self._switches.get(setting.name)
+            if button is None:
+                button = QToolButton(objectName="quickSwitch", checkable=True)
+                button.setCursor(Qt.CursorShape.PointingHandCursor)
+                button.setAccessibleName(setting.title)
+                button.clicked.connect(
+                    lambda on, name=setting.name: self.controller.set_switch(name, on))
+                self._switch_row.addWidget(button)
+                self._switches[setting.name] = button
+            on = setting.value is True
+            button.setChecked(on)
+            colors = theme.current()
+            button.setIcon(theme.icon(setting.icon or "screen",
+                                      colors.accent if on else colors.muted, 16))
+            button.setToolTip(f"{setting.title}: {'on' if on else 'off'}. "
+                              f"{setting.description}".strip())
 
     def show_made(self, on: bool) -> None:
         """Open or close the panel of what the life made, read afresh;

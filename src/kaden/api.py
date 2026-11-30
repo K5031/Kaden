@@ -424,6 +424,9 @@ class ModelInfo:
     # How long the provider keeps a turn's request cached after it was sent, so a request
     # that repeats it is read at the cached price; None = no prompt cache.
     cache_ttl_s: float | None = None
+    # False: the Core sends a picture as a line of text (attachment_text), so the model
+    # cannot look at one.
+    sees_images: bool = True
 
 
 @dataclass(frozen=True, slots=True)
@@ -1213,6 +1216,11 @@ class ToolOutput:
     # before the outcome is delivered (stopped, its conversation closed, shutdown), so
     # the module can end what it keeps running for the watch. Blocking.
     release: Callable[[], None] | None = None
+    # A watch's: a question the runtime asks its maintenance model about this outcome, its
+    # pictures included, before it fires ("Would they want to see this screen?"). A no
+    # confirms it without firing; with no answer to be had (a model that cannot see the
+    # pictures, the budget, an error) it fires.
+    screen_first: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -1299,6 +1307,11 @@ class Tools(abc.ABC):
         runtime starts each named one that is not running and ends one no longer named.
         StandingWatch.as_user says how their outcomes wake it."""
         return ()
+
+    async def apply_setting(self, name: str, value: bool | str) -> None:
+        """Optional: a quick switch's new value (ToolSetting.quick), saved already, from
+        now on; the runtime then reads standing_watches() again. Every module is told:
+        one that did not declare `name` ignores it (the default)."""
 
     async def use_folder(self, folder: Path | None) -> None:
         """Optional. Make `folder` the work folder of the calls that follow, creating it
@@ -1760,7 +1773,11 @@ class ToolSetting:
     sequence of these. type is one of TOOL_SETTING_TYPES; a "choice" is one of `choices`
     (value -> label, in order). The factory receives the saved value under `name` among its
     options, only when one is saved; else the option from config.toml, if any, else it
-    uses `default`. In Settings, `value` is the one saved (the default when none is)."""
+    uses `default`. In Settings, `value` is the one saved (the default when none is).
+
+    A "boolean" with an `icon` is a quick switch: a frontend may show it beside the
+    conversation, and a change applies at once (Tools.apply_setting), the conversation's
+    standing watches read again; any other applies at the next start."""
 
     name: str  # letters, digits and _; unique in the module
     title: str  # for display
@@ -1769,6 +1786,11 @@ class ToolSetting:
     description: str = ""
     choices: Mapping[str, str] = field(default_factory=dict)
     value: bool | str | None = None
+    icon: str | None = None  # one of TOOL_ICONS: a quick switch, when a "boolean"
+
+    @property
+    def quick(self) -> bool:
+        return self.type == "boolean" and self.icon is not None
 
 
 @dataclass(frozen=True, slots=True)

@@ -62,7 +62,9 @@ closed it.
 - **They act on their own.** They do their own things with their tools (reading,
   looking things up, writing, watching Bilibili, projects of their own). After a turn
   they rest until something wakes them: you writing to them, something they watch
-  happening (a channel they follow posting, a Bilibili message, a watch of their own),
+  happening (a channel they follow posting, a Bilibili message, a watch of their own,
+  your screen if you let them watch it: see [Letting Ambient watch your
+  screen](using-kaden.md#letting-ambient-watch-your-screen)),
   their own background
   work finishing, or a time they chose themselves (a step in their plan with a due time,
   up to a day ahead, or a watch of their own). Kaden never wakes them just because time

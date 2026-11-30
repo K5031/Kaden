@@ -111,6 +111,8 @@ and facts (the user can see its folder), never routines, quotas, schedules or mo
   the flag, and waking early only costs a turn that ends at once.
 - **It sees the user's chats.** It could ask how the bug went without being told, but it
   would read everything the user does. Declined: it would feel watched.
+  [Spectator](2026-11-23-spectator.md), the user's own switch, can show it the chats
+  when they are on screen.
 - **Switching views pauses it.** Cheaper, but then it lives only while watched.
 - **"Continuous" as the mode's name, and "a life of its own" in what it is told.** The
   name read as bland; "life", "living" and "someone with a life" read as wannabe and

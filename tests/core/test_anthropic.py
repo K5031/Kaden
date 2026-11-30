@@ -349,6 +349,7 @@ async def test_model_configuration() -> None:
 
     plain = AnthropicDriver()
     [info] = await plain.core.list_models()
+    assert info.sees_images
     assert info.context_window == 200_000 and info.input_usd_per_mtok is None
     await plain.core.aclose()
 

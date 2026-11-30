@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import time
+import types
 from collections.abc import AsyncIterator
 from typing import Any
 
@@ -633,6 +634,9 @@ class GapRuntime:
 
     async def history(self, conversation_id: str, **kw: object) -> list[Message]:
         return self.history_messages
+
+    async def settings(self) -> object:
+        return types.SimpleNamespace(tool_settings=())
 
 
 async def test_seq_gap_triggers_recovery():

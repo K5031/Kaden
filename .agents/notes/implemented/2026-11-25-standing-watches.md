@@ -78,9 +78,10 @@ for a conversation, with a stable id (`w1`, `w2`, …).
 - `StandingWatch.as_user` says how one wakes it: as the user's own message (at once, not
   the life's own time), for the user's messages by another way in; otherwise as the life's
   own time, within its day.
-- The built-in module keeps one: `BiliWatchMessages`, the account's inbox, while the
+- The built-in module keeps `BiliWatchMessages`, the account's inbox, while the
   instance is logged in to Bilibili, as the life's own time: anyone can write to an
-  account.
+  account; and `ScreenWatch` while the user lets the life watch their screen
+  ([Spectator](2026-11-23-spectator.md)).
 - Follows stay the life's to choose: it starts `BiliWatchFeed` when it wants it. The
   plain `BiliFeed` and `BiliMessages` look once.
 

@@ -171,7 +171,7 @@ class OpenAICompatCore(Core):
             raise _map_error(e) from e
         return [configured(ModelInfo(id=m.id, name=m.id, context_window=_extra_int(
                                m, _CONTEXT_WINDOW_FIELDS), max_output_tokens=_extra_int(
-                               m, _MAX_OUTPUT_FIELDS)),
+                               m, _MAX_OUTPUT_FIELDS), sees_images=self._profile.images),
                            self._models.get(m.id))
                 for m in models]
 

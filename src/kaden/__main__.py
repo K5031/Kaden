@@ -415,7 +415,8 @@ def load_config(args: Launch, *, launcher: str = WINDOW,
         modules["frontend"] = ModuleSpec(frontend.factory, {**frontend.options, **start})
     state = ModuleState(running=running, chosen=chosen, work_folder=(tools.options.get(folder_option)
                                      if folder_option is not None else None),
-                        mcp_servers=servers, tool_settings=declared, tool_values=values)
+                        mcp_servers=servers, tool_settings=declared, tool_values=values,
+                        tools_given=tool_values(declared, dict(tools.options)))
     return InstanceConfig(
         runtime=RuntimeConfig(data_dir=data_dir, modules=state, **runtime),
         startup_error="; ".join(problems) or None,

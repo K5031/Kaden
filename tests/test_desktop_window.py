@@ -3200,6 +3200,36 @@ async def test_the_lifes_memory_is_read_and_deleted_but_never_rewritten(make, qa
     window.close()
 
 
+async def test_a_quick_switch_sits_in_the_lifes_header_and_flips_at_once(make, qapp):
+    """Spectator's switch, or any a Tools module marks quick: the user's, beside its name,
+    lit while on; one click applies it."""
+    from kaden.api import ToolSetting
+    from kaden.runtime import ModuleState
+
+    switch = ToolSetting("spectator", "Watch my screen", "boolean", False, icon="screen")
+    h: Harness = await make()
+    await h.start()
+    them: Harness = await make(modules=ModuleState(tool_settings=(switch,)))
+    await them.start()
+    controller = Controller(h.runtime, ConversationModel())
+    window = MainWindow(h.runtime, controller, life=FakeLife(them.runtime))
+    asyncio.create_task(controller.run())
+    assert not window.findChildren(QToolButton, "quickSwitch")  # the chats have none
+    window.continuous_switch.click()
+    await eventually(lambda: window.showing_life)
+    await eventually(lambda: window.findChildren(QToolButton, "quickSwitch"))
+    [button] = window.findChildren(QToolButton, "quickSwitch")
+    assert button.isVisibleTo(window) and not button.isChecked()
+    assert "Watch my screen" in button.toolTip() and "off" in button.toolTip()
+    button.click()
+    await eventually(lambda: them.runtime._modules.tool_values.get("spectator") is True)
+    await eventually(lambda: button.isChecked() and "on" in button.toolTip())
+    window.continuous_switch.click()  # back to the chats: it goes with the life's view
+    await eventually(lambda: not window.showing_life)
+    assert not button.isVisibleTo(window)
+    window.close()
+
+
 async def test_the_lifes_daily_amount_is_set_in_its_settings(make, qapp):
     """At once, without a restart; empty for no limit."""
     h: Harness = await make()

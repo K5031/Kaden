@@ -76,6 +76,7 @@ from kaden.api import (
     ToolFinished,
     ToolProgress,
     ToolResult,
+    ToolSetting,
     ToolStarted,
     ToolStatus,
     ToolTitles,
@@ -457,6 +458,8 @@ class ConversationModel:
         self.icons: dict[str, str] = {}  # and their icons (ToolSpec.icon)
         self.panels: tuple[Panel, ...] = ()  # the Tools modules' (Tools.panels)
         self.watches: tuple[WatchInfo, ...] = ()  # the conversation's (WatchesChanged)
+        # The runtime's quick switches (ToolSetting.quick), with their values: Settings'.
+        self.switches: tuple[ToolSetting, ...] = ()
         self._tools: dict[str, ToolItem] = {}
         self._cards: set[str] = set()  # calls shown as the card or the checklist, not as steps
         self._stream: list[AssistantItem | ToolItem] = []  # not yet committed
@@ -650,6 +653,7 @@ class ConversationModel:
             case SettingsChanged(settings=settings):
                 self.model = settings.model or self.model
                 self.permissions = settings.permissions
+                self.switches = quick_switches(settings)
                 self.on_change(StatusChanged())
             case CompactionStarted():
                 self._compaction = self._add(NoticeItem(COMPACTING))
@@ -1049,6 +1053,10 @@ def newest_first(conversations: Sequence[ConversationInfo]) -> list[Conversation
     return sorted(conversations, key=lambda c: c.updated_at, reverse=True)
 
 
+def quick_switches(settings: Settings) -> tuple[ToolSetting, ...]:
+    return tuple(t for t in settings.tool_settings if t.quick)
+
+
 def needs_welcome(settings: Settings) -> bool:
     """First run: Kaden could not start and no AI provider has a key yet. Never for a
     Core from config.toml or one that needs no key."""
@@ -1229,7 +1237,12 @@ class Controller:
         snapshot = self.runtime.snapshot()
         history = (await self.runtime.history(snapshot.conversation.id, limit=HISTORY_PAGE)
                    if snapshot.conversation else ())
+        self.model.switches = quick_switches(await self.runtime.settings())
         self.model.load(snapshot, history)
+
+    def set_switch(self, name: str, on: bool) -> None:
+        """A quick switch (ToolSetting.quick): saved, and applied at once."""
+        self.command(self.runtime.update_settings(SettingsUpdate(tool_settings={name: on})))
 
     def load_earlier(self, done: Callable[[], None] | None = None) -> None:
         """The page before the oldest message shown, of the conversation shown now: none

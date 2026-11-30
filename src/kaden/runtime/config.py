@@ -133,6 +133,8 @@ class ModuleState:
     # values its factory was given this run.
     tool_settings: tuple[ToolSetting, ...] = ()
     tool_values: Mapping[str, bool | str] = field(default_factory=dict)
+    # What the factory was given for them, config.toml's options included.
+    tools_given: Mapping[str, bool | str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)

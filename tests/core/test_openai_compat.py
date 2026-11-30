@@ -477,6 +477,16 @@ async def test_deepseek_model_defaults() -> None:
     await driver.core.aclose()
 
 
+async def test_a_model_says_whether_it_sees_images(oai: OpenAIDriver) -> None:
+    """DeepSeek's take pictures as a line of text: the runtime must know not to show them
+    one (Spectator's gate)."""
+    assert all(m.sees_images for m in await oai.core.list_models())
+    driver = DeepSeekDriver()
+    deepseek_models(driver.stub)
+    assert not any(m.sees_images for m in await driver.core.list_models())
+    await driver.core.aclose()
+
+
 async def test_configured_model_merges_with_profile_defaults() -> None:
     driver = DeepSeekDriver(models={"deepseek-flash": {"max_output_tokens": 8000,
                                                        "output_usd_per_mtok": 9.0}})
