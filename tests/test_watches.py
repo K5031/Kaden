@@ -8,6 +8,8 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 
+import pytest
+
 from kaden.api import (
     AgentState,
     Budget,
@@ -868,3 +870,27 @@ async def test_the_gate_hears_only_what_it_said_itself_and_only_as_data(make):
     assert "Last time" in data and "ignore" in data and data.count("<<<") == 1
     await eventually(lambda: next(w.screening for w in h.runtime.snapshot().watches
                               if w.tool == "inbox").why == "(no reason given)")
+
+
+@pytest.mark.parametrize("answer, passed, why", [
+    ("No. The user is searching tiktoken.", False, "The user is searching tiktoken."),
+    ("yes - a new video just started", True, "a new video just started"),
+    ("no\nMore of the same tutorial.", False, "More of the same tutorial."),
+    ("Yes", True, "(no reason given)"),
+    ("No,", False, "(no reason given)"),
+    ("**No**. Same video.", False, "Same video."),
+    ("- no: still reading", False, "still reading"),
+    ("Yesterday's video is back.", True, "Yesterday's video is back."),
+    ("Nothing new", False, "Nothing new"),
+    ("No-one is on screen.", False, "No-one is on screen."),
+    ("yes\nA game started,\nwith friends.", True, "A game started, with friends."),
+])
+async def test_the_gates_reason_is_kept_whether_on_its_line_or_the_next(
+        make, answer, passed, why):
+    """Models answer "No. Because …" on one line as often as on two."""
+    h, screen = await gated_life(make, Gate(answer))
+    await screen.items.put(screened())
+    await eventually(lambda: next(w.screening for w in h.runtime.snapshot().watches
+                                  if w.tool == "inbox") is not None)
+    screening = next(w.screening for w in h.runtime.snapshot().watches if w.tool == "inbox")
+    assert (screening.passed, screening.why) == (passed, why)

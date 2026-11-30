@@ -2924,9 +2924,11 @@ class Runtime:
                                            output.attachments)
         except (BudgetExhausted, CoreError) as e:
             return decided(True, f"no answer: {e}")
-        first, _, why = answer.strip().partition("\n")
-        return decided(not first.strip().lower().startswith("no"),
-                       why.strip() or "(no reason given)", answered=True)
+        said = answer.strip().lstrip("*_>\"'- ")  # markdown or a bullet before it
+        verdict = re.match(r"(yes|no)(?=[\s*_.,:;!]|$)[*_]*[.,:;!]?\s*(?:-\s+)?", said, re.IGNORECASE)
+        why = " ".join((said[verdict.end():] if verdict else said).split())
+        return decided(not said.lower().startswith("no"), why or "(no reason given)",
+                       answered=True)
 
     def _wake_for_watch(self) -> None:
         if self._waiting() and self._duty_running() and not self._day_spent():
