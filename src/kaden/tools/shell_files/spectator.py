@@ -17,7 +17,7 @@ from PIL import Image as Picture
 from PIL import ImageChops, ImageStat
 
 from kaden.api import Image, ToolOutput, ToolSetting, ToolSpec
-from kaden.tools.shell_files.screen import Capture, ScreenError
+from kaden.tools.shell_files.screen import LONG_EDGE, Capture, ScreenError
 
 logger = logging.getLogger(__name__)
 
@@ -31,7 +31,6 @@ SCREEN = "spectator_screen"  # the screen Kaden's window is on, which the fronte
 SAME_SHAPE = 0.02  # how far a picture's proportions may be from the desktop's to be cropped
 CHANGE = 0.08  # mean difference of thumbnail pixels, 0-1, that counts as changed
 THUMB = (64, 36)  # greyscale, for comparing
-LONG_EDGE = 1568  # what the agent is given, at most; providers scale to about this anyway
 # What the life is told with each screen, and in the watch's description: the user sees it.
 SAY = "They see it too: don't describe it. Comment as you would beside them, or say nothing."
 

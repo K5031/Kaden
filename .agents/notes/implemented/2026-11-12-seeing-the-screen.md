@@ -23,6 +23,10 @@ its model shows this one. Every frontend has it, since it belongs to the Tools m
   to the work folder, so it asks under every level but Auto, and under Auto the reviewer
   lets it run only when the user's own messages ask for a look. Its description tells
   the agent not to take a picture the user did not ask for.
+- **Size:** a capture wider or taller than `LONG_EDGE` (1568 px, what providers scale
+  to) is sent shrunk to it as a JPEG (`screen.shrunk`), as Spectator sends its pictures;
+  two screens side by side make a PNG over the 5 MB a provider takes. The agent is told
+  the capture's size and the size shown.
 - **Seeing only.** The tool does not click or type.
 
 ## Alternatives considered

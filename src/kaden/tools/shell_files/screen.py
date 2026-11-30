@@ -12,6 +12,7 @@ import asyncio
 import base64
 import contextlib
 import ctypes
+import io
 import secrets
 import shutil
 import struct
@@ -26,6 +27,7 @@ from jeepney import DBusAddress, MatchRule, MessageType, Properties, new_method_
 from jeepney.bus_messages import message_bus
 from jeepney.io import blocking
 from jeepney.io.asyncio import DBusRouter, Proxy, open_dbus_router
+from PIL import Image as Picture
 
 from kaden.api import Image, ToolOutput, ToolSpec
 from kaden.tools.shell_files.attachments import MAX_IMAGE_BYTES
@@ -34,6 +36,7 @@ NAME = "screenshot"
 CAPTURE_TIMEOUT = 20.0  # seconds for a capture
 PROBE_TIMEOUT = 2.0  # seconds to ask the session bus whether the portal is there
 _PNG_HEADER = 24  # the signature and the start of IHDR, which holds the size
+LONG_EDGE = 1568  # a picture's long edge, at most, as sent: providers scale to about this
 
 PORTAL_BUS = "org.freedesktop.portal.Desktop"
 PORTAL_PATH = "/org/freedesktop/portal/desktop"
@@ -91,16 +94,32 @@ class Screen:
         if self.capture is None:
             raise ScreenError("There is no way to take a screenshot on this computer.")
         raw = await self.capture.capture()
-        if len(raw) > MAX_IMAGE_BYTES:
-            raise ScreenError(f"The screenshot is too large to look at "
-                              f"({len(raw) // 2 ** 20} MB): pictures up to "
-                              f"{MAX_IMAGE_BYTES // 2 ** 20} MB can be.")
         size = ""
         if len(raw) >= _PNG_HEADER and raw.startswith(b"\x89PNG"):
             width, height = struct.unpack(">II", raw[16:_PNG_HEADER])
             size = f", {width} x {height} pixels"
+            if max(width, height) > LONG_EDGE:  # two screens side by side, say
+                data, shown = await asyncio.to_thread(shrunk, raw)
+                image = Image("image/jpeg", base64.b64encode(data).decode(), "screenshot.jpg")
+                return ToolOutput(f"[Screenshot of the user's desktop{size}, shown at "
+                                  f"{shown[0]} x {shown[1]}]", attachments=(image,))
+        if len(raw) > MAX_IMAGE_BYTES:
+            raise ScreenError(f"The screenshot is too large to look at "
+                              f"({len(raw) // 2 ** 20} MB): pictures up to "
+                              f"{MAX_IMAGE_BYTES // 2 ** 20} MB can be.")
         image = Image("image/png", base64.b64encode(raw).decode(), "screenshot.png")
         return ToolOutput(f"[Screenshot of the user's desktop{size}]", attachments=(image,))
+
+
+def shrunk(raw: bytes) -> tuple[bytes, tuple[int, int]]:
+    """A picture at most LONG_EDGE on its long edge, as a JPEG, and its size: what a
+    provider scales a large picture to anyway, well under what it takes. Blocks."""
+    with Picture.open(io.BytesIO(raw)) as opened:
+        picture = opened.convert("RGB")
+    picture.thumbnail((LONG_EDGE, LONG_EDGE), Picture.Resampling.LANCZOS)
+    out = io.BytesIO()
+    picture.save(out, "JPEG", quality=85)
+    return out.getvalue(), picture.size
 
 
 # ── Linux: the desktop portal ─────────────────────────────────────────

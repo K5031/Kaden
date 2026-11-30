@@ -92,6 +92,25 @@ async def test_without_macos_screen_recording_permission_it_says_how_to_give_it(
     assert out.is_error and "Screen Recording" in out.content and not out.attachments
 
 
+async def test_a_large_screen_is_shrunk_as_spectator_shrinks_it(tmp_path: Path):
+    """Two screens side by side make a picture of several MB, over what a provider takes:
+    it is sent at most LONG_EDGE wide, as a JPEG, as providers scale it to about that
+    anyway; the agent is told both sizes."""
+    import io
+
+    from PIL import Image as Picture
+
+    shot = tmp_path / "shot.png"
+    shot.write_bytes(png(4000, 1000))
+    out = await shoot(tools(tmp_path, f'cp {shot} "$out"'))
+    assert not out.is_error and "4000 x 1000" in out.content, out.content
+    [picture] = out.attachments
+    assert picture.media_type == "image/jpeg"
+    shown = Picture.open(io.BytesIO(base64.b64decode(picture.data)))
+    assert shown.size == (screen.LONG_EDGE, screen.LONG_EDGE * 1000 // 4000)
+    assert f"{shown.width} x {shown.height}" in out.content
+
+
 async def test_a_picture_too_large_for_a_provider_is_an_error(tmp_path: Path, monkeypatch):
     monkeypatch.setattr(screen, "MAX_IMAGE_BYTES", 10)
     shot = tmp_path / "shot.png"
