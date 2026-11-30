@@ -32,6 +32,8 @@ SAME_SHAPE = 0.02  # how far a picture's proportions may be from the desktop's t
 CHANGE = 0.08  # mean difference of thumbnail pixels, 0-1, that counts as changed
 THUMB = (64, 36)  # greyscale, for comparing
 LONG_EDGE = 1568  # what the agent is given, at most; providers scale to about this anyway
+# What the life is told with each screen, and in the watch's description: the user sees it.
+SAY = "They see it too: don't describe it. Comment as you would beside them, or say nothing."
 
 SPEC = ToolSpec(
     name=NAME,
@@ -40,8 +42,7 @@ SPEC = ToolSpec(
     description=(
         "The user's screen, while they let you watch it (their Spectator switch): "
         "Kaden keeps this watch for you and wakes you with a picture when the screen "
-        "changed and settled. Say something if you want to; silence is fine. You need not "
-        "call it."),
+        f"changed and settled. {SAY} You need not call it."),
     parameters={"type": "object", "properties": {}, "additionalProperties": False},
     read_only=True, watch=True, deferred=True,
 )
@@ -123,7 +124,8 @@ class ScreenWatch:
             self._next = time.monotonic() + self._gap_s
 
         image = Image("image/jpeg", base64.b64encode(data).decode(), "screen.jpg")
-        return ToolOutput("The user's screen now:", attachments=(image,), confirm=confirm)
+        return ToolOutput(f"The user's screen now. {SAY}", attachments=(image,),
+                          confirm=confirm)
 
 
 def _screen_of(raw: bytes, screen: str) -> tuple[Picture.Image, Picture.Image]:

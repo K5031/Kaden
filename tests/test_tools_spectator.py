@@ -246,3 +246,12 @@ async def test_the_screen_is_a_setting_the_frontend_keeps_and_it_applies_at_once
                     InstancePaths(data_dir=tmp_path))
     assert given._screen_watch is not None and given._screen_watch.screen == "0 0 1 1 2 1"
     await given.aclose()
+
+
+async def test_with_each_screen_the_life_is_told_to_comment_not_describe():
+    """The user sees their own screen: a comment of the life's, if any, not a description;
+    the watch's description says the same."""
+    output = await gives(watcher(Screens(png(40))))
+    assert output.content.startswith("The user's screen now.")
+    assert spectator.SAY in output.content and spectator.SAY in spectator.SPEC.description
+    assert "don't describe" in spectator.SAY and "say nothing" in spectator.SAY

@@ -48,8 +48,9 @@ off nothing about the screen reaches the life.
    `ToolOutput.confirm`, so an outcome never delivered is given again. One look runs at
    a time: a second call (the agent's own, beside the kept watch) is refused for good.
 2. **The life**: each outcome fires the watch, waking the life as its own time, within
-   its daily amount, by `[Watch w4, ScreenWatch] The user's screen now:` with the picture
-   as a JPEG of at most 1568 px on the long edge. It decides whether to say anything, and
+   its daily amount, by `[Watch w4, ScreenWatch] The user's screen now.` and the line
+   `spectator.SAY` (they see it too: comment, don't describe, or say nothing), with the
+   picture as a JPEG of at most 1568 px on the long edge. It decides whether to say anything, and
    only the newest screen stays a picture in what it thinks with: see [the life judges the
    screen itself](2026-11-30-the-life-judges-the-screen-itself.md).
 
