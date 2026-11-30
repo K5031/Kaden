@@ -27,8 +27,8 @@ another user put in a shared folder above yours is not read. Kaden reads them ag
 an edit applies at once.
 
 Raising or removing the spending limit, or letting the agent do more, asks you to confirm
-first. **Load voice at start** and **Suggest my next message** are the app's own and apply
-as soon as you switch them, without **Save**.
+first. **Load voice at start**, **Suggest my next message**, **Desktop mascot** and
+**Mascot size** are the app's own and apply as soon as you switch them, without **Save**.
 
 ## Changes that apply at restart
 

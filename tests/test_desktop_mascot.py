@@ -1,0 +1,169 @@
+"""The desktop mascot: a pack of pictures, the state it shows, and its window
+(.agents/notes/implemented/2026-11-21-a-desktop-mascot.md)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+from PySide6.QtCore import QPoint, Qt
+from PySide6.QtGui import QColor, QImage
+from PySide6.QtWidgets import QApplication
+
+from kaden.api import AgentState
+from kaden.frontends.desktop import mascot
+from kaden.frontends.desktop.mascot import Mascot, import_pack, load_pack, mascot_state, packs
+
+
+@pytest.fixture
+def qapp():
+    return QApplication.instance() or QApplication([])
+
+
+def picture(path: Path, shade: int = 200, size: int = 64) -> None:
+    """A square of `shade` with a transparent border: opaque in the middle only."""
+    image = QImage(size, size, QImage.Format.Format_ARGB32)
+    image.fill(Qt.GlobalColor.transparent)
+    for y in range(size // 4, size * 3 // 4):
+        for x in range(size // 4, size * 3 // 4):
+            image.setPixelColor(x, y, QColor(shade, shade, shade))
+    image.save(str(path))
+
+
+def pack(folder: Path, *names: str) -> Path:
+    folder.mkdir(parents=True, exist_ok=True)
+    for n, name in enumerate(names):
+        picture(folder / f"{name}.png", shade=10 + n * 10)
+    return folder
+
+
+def test_the_state_it_shows():
+    def shown(state, *, life=False, wake_at=None, talking=False, asking=False):
+        return mascot_state(state, life=life, wake_at=wake_at, talking=talking,
+                            asking=asking)
+
+    assert shown(AgentState.IDLE) == "idle"
+    assert shown(AgentState.THINKING) == "thinking"
+    assert shown(AgentState.FINISHING) == "thinking"
+    assert shown(AgentState.RUNNING_TOOLS) == "working"
+    assert shown(AgentState.AWAITING_PERMISSION) == "asking"
+    assert shown(AgentState.IDLE, life=True, wake_at=1e10) == "resting"
+    assert shown(AgentState.IDLE, life=False, wake_at=1e10) == "idle"  # a plan's step
+    assert shown(AgentState.STOPPED) == "idle" and shown(None) == "idle"
+    # A card waiting in the other conversation, and voice playing, come first.
+    assert shown(AgentState.THINKING, asking=True) == "asking"
+    assert shown(AgentState.AWAITING_PERMISSION, talking=True) == "talking"
+
+
+def test_a_pack_is_a_folder_of_pictures_named_by_what_they_show(tmp_path, qapp):
+    folder = pack(tmp_path / "fox", "idle", "idle-blink", "thinking", "talking",
+                  "talking-open", "happy", "waving")
+    loaded = load_pack(folder)
+    assert loaded.name == "fox"
+    assert loaded.expressions == ("happy", "waving")
+    assert loaded.picture("thinking") is not loaded.picture("idle")
+    assert loaded.picture("working") is loaded.picture("idle")  # missing: idle
+    assert loaded.variant("idle") is not None and loaded.variant("thinking") is None
+    assert loaded.variant("talking") is not None  # talking-open
+    assert loaded.picture("happy") is not loaded.picture("idle")
+
+
+def test_only_folders_with_an_idle_picture_are_packs(tmp_path):
+    pack(tmp_path / "fox", "idle")
+    pack(tmp_path / "half", "thinking")
+    (tmp_path / "loose.png").write_bytes(b"")
+    assert packs(tmp_path) == ["fox"]
+    assert packs(tmp_path / "none") == []
+
+
+def test_a_folder_is_imported_as_a_pack(tmp_path):
+    source = pack(tmp_path / "My Fox", "idle", "happy")
+    (source / "notes.txt").write_text("not a picture")
+    folder = tmp_path / "mascots"
+    assert import_pack(source, folder) == "My Fox"
+    assert sorted(p.name for p in (folder / "My Fox").iterdir()) == ["happy.png", "idle.png"]
+    with pytest.raises(ValueError, match="idle.png"):
+        import_pack(pack(tmp_path / "bad", "happy"), folder)
+    # Imported again: the folder's pictures replace the pack's, none left from before.
+    (source / "happy.png").unlink()
+    import_pack(source, folder)
+    assert sorted(p.name for p in (folder / "My Fox").iterdir()) == ["idle.png"]
+    with pytest.raises(ValueError, match="already"):
+        import_pack(folder / "My Fox", folder)  # itself
+
+
+def shown_shade(widget: Mascot) -> int:
+    return QColor(widget.current.pixel(32, 32)).red()
+
+
+def test_the_window_shows_the_state_then_an_expression_for_a_while(tmp_path, qapp):
+    widget = Mascot()
+    widget.set_pack(load_pack(pack(tmp_path / "fox", "idle", "thinking", "happy")))
+    assert shown_shade(widget) == 10
+    widget.set_state("thinking")
+    assert shown_shade(widget) == 20
+    widget.express("happy", seconds=0)
+    assert shown_shade(widget) == 30
+    widget._express_timer.timeout.emit()  # its time is up
+    assert shown_shade(widget) == 20
+    widget.express("not one of its own")  # nothing happens
+    assert shown_shade(widget) == 20
+
+
+def test_it_blinks_and_talks_with_the_pictures_it_has(tmp_path, qapp):
+    widget = Mascot()
+    widget.set_pack(load_pack(pack(tmp_path / "fox", "idle", "idle-blink", "talking",
+                                   "talking-open")))
+    widget._blink()
+    assert shown_shade(widget) == 20  # idle-blink
+    widget._blink_end()
+    assert shown_shade(widget) == 10
+    widget.set_state("talking")
+    shades = set()
+    for _ in range(4):
+        widget._flap()
+        shades.add(shown_shade(widget))
+    assert shades == {30, 40}
+
+
+def test_its_size_is_the_users_and_clicks_pass_its_empty_parts(tmp_path, qapp):
+    widget = Mascot()
+    widget.set_pack(load_pack(pack(tmp_path / "fox", "idle")))
+    widget.set_size(128)
+    top = widget.height() - 128  # room above for its breath
+    assert top >= round(128 * mascot.BREATH)
+    widget.set_size(10)
+    assert widget.height() - (widget.height() - mascot.MIN_SIZE) == mascot.MIN_SIZE
+    widget.set_size(128)
+    region = widget.mask()
+    assert region.contains(QPoint(64, top + 64)) and not region.contains(QPoint(2, top + 2))
+    # Breathing in, the picture's top rises into the room above, still within the mask.
+    assert region.contains(QPoint(64, top + 32 - 1))
+
+
+def test_a_click_opens_kaden_and_a_drag_does_not(tmp_path, qapp):
+    widget = Mascot()
+    widget.set_pack(load_pack(pack(tmp_path / "fox", "idle")))
+    opened: list[bool] = []
+    widget.opened.connect(lambda: opened.append(True))
+    widget._pressed(QPoint(10, 10))
+    widget._released(QPoint(11, 10))
+    assert opened == [True]
+    widget._pressed(QPoint(10, 10))
+    widget._moved(QPoint(60, 60))  # a drag: the system moves it
+    widget._released(QPoint(60, 60))
+    assert opened == [True]
+
+
+async def test_the_chosen_mascot_and_its_size_are_kept_with_the_look(tmp_path):
+    from kaden.frontends.desktop import window as window_module
+
+    saved = tmp_path / "desktop.json"
+    assert await window_module.load_mascot(saved) == (None, mascot.DEFAULT_SIZE)  # off
+    await window_module.save_look(saved, mascot="fox", mascot_size=150)
+    assert await window_module.load_mascot(saved) == ("fox", 150)
+    saved.write_text('{"mascot": 3, "mascot_size": "big"}')
+    assert await window_module.load_mascot(saved) == (None, mascot.DEFAULT_SIZE)
+    saved.write_text('{"mascot": "fox", "mascot_size": 5}')  # held to what Settings allows
+    assert await window_module.load_mascot(saved) == ("fox", mascot.MIN_SIZE)
+

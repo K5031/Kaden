@@ -184,6 +184,30 @@ spending limit, a notice in the conversation says so. Under the message box are 
 At start the app opens maximized and reopens your most recent conversation, or the one
 named with `kaden --conversation ID`.
 
+## A mascot on your desktop
+
+A small character can live on your desktop and show what Kaden is doing: thinking,
+working, waiting for your answer, talking while voice reads a reply, resting between
+Ambient's wakes. It follows Ambient while that runs, otherwise your chats, and stays
+when Kaden's window is closed to the tray.
+
+- **Turn it on** in Settings → General → **Desktop mascot**, and set its **Mascot size**.
+  Both apply at once.
+- **A click** on it opens Kaden; **drag** it to move it; **right click** for **Open
+  Kaden** and **Hide mascot**. Clicks on the empty space around it go to the window
+  below.
+- **Your own mascot:** a folder of transparent PNGs, all the same size, the character
+  at the same scale with its feet on the same line. `idle.png` is required; `thinking`,
+  `working`, `asking`, `talking` and `resting` are shown when Kaden does that (else
+  `idle`); `idle-blink.png` (any state with `-blink`) is swapped in for blinks, and
+  `talking-open.png` while it talks. Any other picture, such as `happy.png`, is an
+  expression. **Import…** next to the mascot setting copies the folder in, to
+  `~/.kaden/mascots/`.
+- **On KDE Wayland** the system decides where windows go and what stays on top. To keep
+  it above other windows and where you left it, add a window rule (System Settings →
+  Window Management → Window Rules) for the window title **Kaden mascot**, with **Keep
+  above other windows** and **Position: Remember**.
+
 ## Settings
 
 See [Settings](settings.md) for what each setting does. Raising or removing the spending

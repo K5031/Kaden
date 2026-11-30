@@ -120,6 +120,11 @@ class VoiceMode(QObject):
         return self.listening or self.speaking
 
     @property
+    def talking(self) -> bool:
+        """A reply is being read aloud now (`changed` says when this changes)."""
+        return self._voice is not None and self._voice.state is State.SPEAKING
+
+    @property
     def load_at_start(self) -> bool:
         """The user's choice: load the engine when Kaden starts, and keep it loaded."""
         return self._load_at_start

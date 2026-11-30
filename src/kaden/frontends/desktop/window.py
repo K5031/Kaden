@@ -94,6 +94,7 @@ from kaden.frontends.common import (
     raises_limit,
 )
 from kaden.frontends.desktop import app_menu, theme
+from kaden.frontends.desktop import mascot as mascot_module
 from kaden.frontends.desktop.composer import AttachmentStrip, MessageBox
 from kaden.frontends.desktop.conversation import ConversationView
 from kaden.frontends.desktop.dialogs import (
@@ -105,6 +106,7 @@ from kaden.frontends.desktop.dialogs import (
 )
 from kaden.frontends.desktop.frame import DragArea, RoundedCorners, WindowEdges
 from kaden.frontends.desktop.made import MadePanel
+from kaden.frontends.desktop.mascot import Mascot, MascotChoice, mascot_state
 from kaden.frontends.desktop.panels import PanelsPane
 from kaden.frontends.desktop.settings import LifeSettingsDialog, McpDialog, SettingsDialog
 from kaden.frontends.desktop.sidebar import ConversationList, RowDelegate
@@ -148,6 +150,7 @@ from kaden.frontends.remote import RemoteRuntime
 from kaden.frontends.sessions import SubSession, SubSessions
 
 VOICE_DIR = "voice"  # the speech models, in the data folder
+MASCOTS_DIR = "mascots"  # the mascot packs, in the data folder
 
 logger = logging.getLogger(__name__)
 
@@ -192,13 +195,16 @@ async def load_themes(folder: Path) -> None:
 
 async def save_look(path: Path, voice: str = DEFAULT_VOICE, *, life: bool = False,
                     load_voice: bool = False, suggest: bool = False,
-                    life_voice: str | None = None) -> None:
+                    life_voice: str | None = None, mascot: str | None = None,
+                    mascot_size: int = mascot_module.DEFAULT_SIZE) -> None:
     """Remember the zoom and the theme in use, the voice chosen, whether the life's view
     was open (so the app opens on it again), whether voice loads at start, whether a
-    chat suggests the user's next message, and the life's own voice (None: the chats')."""
+    chat suggests the user's next message, the life's own voice (None: the chats'), and
+    the desktop mascot (None: off) and its size."""
     look = json.dumps({"zoom": theme.zoom(), "theme": theme.choice(), "voice": voice,
                        "life": life, "load_voice": load_voice, "suggest": suggest,
-                       "life_voice": life_voice})
+                       "life_voice": life_voice, "mascot": mascot,
+                       "mascot_size": mascot_size})
     await asyncio.to_thread(path.write_text, look, encoding="utf-8")
 
 
@@ -225,6 +231,22 @@ async def load_suggest(path: Path) -> bool:
     """Whether the user wants their next message suggested in a chat."""
     return await _saved(path, "suggest")
 
+
+
+async def load_mascot(path: Path) -> tuple[str | None, int]:
+    """The desktop mascot chosen (None: off) and its size, as saved in `path`."""
+    def read() -> tuple[str | None, int]:
+        try:
+            look = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            look = {}
+        name = look.get("mascot") if isinstance(look, dict) else None
+        size = look.get("mascot_size") if isinstance(look, dict) else None
+        if not isinstance(size, int) or isinstance(size, bool):
+            size = mascot_module.DEFAULT_SIZE
+        return (name if isinstance(name, str) else None,
+                min(mascot_module.MAX_SIZE, max(mascot_module.MIN_SIZE, size)))
+    return await asyncio.to_thread(read)
 
 
 async def load_voice(path: Path, *, life: bool = False) -> str | None:
@@ -308,6 +330,12 @@ class MainWindow(QMainWindow):
         self._screen_sending = asyncio.Lock()  # one at a time, so the newest is the last
         # Custom themes, kept beside the zoom's file; saving one restyles the app at once.
         self._themes_dir = zoom_file.parent / theme.THEMES_DIR if zoom_file else None
+        # The desktop mascot: the packs beside the zoom's file, the one chosen and its size.
+        self._mascots_dir = zoom_file.parent / MASCOTS_DIR if zoom_file else None
+        self.mascot: Mascot | None = None
+        self.mascot_name: str | None = None
+        self.mascot_size = mascot_module.DEFAULT_SIZE
+        self._mascot_chosen = 0  # counts choices, so a slow load does not undo a later one
         self._themes_watch = QFileSystemWatcher(self)
         # One save may change a file and the folder both: one read for them, a moment on.
         self._themes_due = QTimer(self, singleShot=True, interval=150)
@@ -339,6 +367,9 @@ class MainWindow(QMainWindow):
             sessions.listeners.append(self._sessions_changed)
         if life is not None:
             life.listeners.append(self._life_said)
+            life.listeners.append(self._mascot_follows)
+        controller.listeners.append(lambda _event: self._mascot_follows())
+        self.voice.changed.connect(self._mascot_follows)
 
     @property
     def controller(self) -> Controller:
@@ -1271,6 +1302,63 @@ class MainWindow(QMainWindow):
         self.raise_()
         self.activateWindow()
 
+    async def use_mascot(self, name: str | None) -> None:
+        """Show the mascot pack `name` on the desktop (None: none). A pack that cannot be
+        read is said, and none shows. The last chosen wins over one still loading."""
+        self._mascot_chosen += 1
+        chosen = self._mascot_chosen
+        if self.mascot is not None:
+            self.mascot.close()
+            self.mascot = None
+        self.mascot_name = None
+        if name is None or self._mascots_dir is None:
+            return
+        try:
+            pack = await asyncio.to_thread(mascot_module.load_pack, self._mascots_dir / name)
+        except (OSError, ValueError) as e:
+            if chosen == self._mascot_chosen:
+                self.model.notify(f"The mascot {name} could not be shown: {e}")
+            return
+        if chosen != self._mascot_chosen:  # another was chosen while it loaded
+            return
+        shown = self.mascot = Mascot()
+        self.mascot_name = name
+        shown.set_pack(pack)
+        shown.set_size(self.mascot_size)
+        shown.opened.connect(self.bring_forward)
+        shown.hidden.connect(lambda: self.home.command(self.use_mascot(None)))
+        self._mascot_follows()
+        shown.show()
+
+    def set_mascot_size(self, size: int) -> None:
+        self.mascot_size = min(mascot_module.MAX_SIZE, max(mascot_module.MIN_SIZE, size))
+        if self.mascot is not None:
+            self.mascot.set_size(self.mascot_size)
+
+    def mascot_choice(self, names: list[str]) -> MascotChoice:
+        """What Settings shows and changes of the mascot: `names`, the packs found."""
+        async def import_(folder: Path) -> str:
+            assert self._mascots_dir is not None
+            return await asyncio.to_thread(mascot_module.import_pack, folder,
+                                           self._mascots_dir)
+        return MascotChoice(names, self.mascot_name, self.mascot_size,
+                            lambda name: self.home.command(self.use_mascot(name)),
+                            self.set_mascot_size, import_)
+
+    def _mascot_follows(self) -> None:
+        """The mascot shows what the life does while it runs, else the chats' agent; a
+        card waiting in either is asking, voice playing is talking."""
+        if self.mascot is None:
+            return
+        chats = self.runtime.snapshot()
+        life = self.life.snapshot if self.life is not None and self.life.running else None
+        followed = life or chats
+        waiting = AgentState.AWAITING_PERMISSION
+        self.mascot.set_state(mascot_state(
+            followed.state, life=life is not None, wake_at=followed.duty_wake_at,
+            talking=self.voice.talking,
+            asking=chats.state is waiting or (life is not None and life.state is waiting)))
+
     def quit(self) -> None:
         """Close the window and end Kaden, tray or not."""
         self._quitting = True
@@ -1914,8 +2002,11 @@ class MainWindow(QMainWindow):
             except Exception:  # noqa: BLE001 - e.g. no key yet; the provider can still change
                 models = []
             spent = self.runtime.snapshot().usage.usage.cost_usd or 0.0
+            mascots = (await asyncio.to_thread(mascot_module.packs, self._mascots_dir)
+                       if self._mascots_dir is not None else [])
             dialog = SettingsDialog(self, self.runtime, self.home, settings, models, spent,
                                     self.sessions, voice=self.voice,
+                                    mascot=self.mascot_choice(mascots),
                                     suggest=(self.suggest_next,
                                              lambda on: setattr(self, "suggest_next", on)))
             self._dialog = dialog
@@ -2000,6 +2091,8 @@ class MainWindow(QMainWindow):
             return
         if self.tray is not None:
             self.tray.hide()
+        if self.mascot is not None:
+            self.mascot.close()
         self.voice.stop()
         self._themes_watch.blockSignals(True)  # nothing reads the themes for it any more
         self._themes_due.stop()

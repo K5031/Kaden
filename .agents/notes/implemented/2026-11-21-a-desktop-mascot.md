@@ -1,0 +1,109 @@
+# Agent Note: A desktop mascot
+
+Status: implemented — a small character on the desktop shows what Kaden is doing, from a mascot pack the user chose or imported
+
+Related: [the life's expressions](../proposed/2026-11-30-the-lifes-expressions.md).
+
+## Problem
+
+The user wants Kaden to have a visible presence outside its window: a small character
+living on the desktop, as a desktop pet does. Kaden was either its window or a tray icon,
+and when the window was closed nothing said whether it was thinking, working, waiting on
+the user or resting. The character is the user's to choose: their first is a chibi fox
+girl of their own design (orange hair, fox ears and tail, a purple X hairclip, a cream
+sweater and a navy scarf), and another user would bring their own.
+
+Two earlier attempts set the bounds. A mascot peeking on the new chat page was taken out
+(2026-11-15) as unprofessional inside a work window, and art drawn in code was not good
+enough. So the mascot lives outside the main window, and its pictures come from an image
+model, which the user makes.
+
+## Decision
+
+### A mascot pack
+
+- **A folder of pictures**, `<data folder>/mascots/<name>/` (`MASCOTS_DIR`): PNGs with
+  transparency, one per pose, named by what they show (`mascot.load_pack`). No manifest.
+  - **States**, chosen by Kaden: `idle.png` (required: a folder without it is not a
+    pack), `thinking`, `working`, `asking`, `talking`, `resting`. A missing one shows
+    `idle`.
+  - **Variants**, swapped in by the animation: `<state>-blink.png` (eyes closed) and
+    `talking-open.png` (mouth open). A missing one is not swapped in.
+  - **Expressions**: any other PNG, named by its file (`happy`, `waving`), for the life
+    to choose ([the life's expressions](../proposed/2026-11-30-the-lifes-expressions.md)).
+- **Every picture the same frame**: the same size, the character at the same scale, feet
+  on the same line, so a change of pose does not make it jump.
+- **Choosing and importing:** Settings → General → **Desktop mascot** lists **Off** (the
+  default) and the packs found; **Import…** copies a folder's PNGs in as a pack
+  (`import_pack`), in place of a pack of the same name, and shows it. **Mascot size** is
+  its height in logical pixels (`DEFAULT_SIZE` 200, from `MIN_SIZE` 64 to `MAX_SIZE`
+  2000). Of two packs chosen quickly, the last chosen shows, not the last loaded. Both apply at once and are kept in
+  `desktop.json` (`mascot`, `mascot_size`), as the voice is.
+- **The fox pack** was cut from the user's green-screen sheets once: each figure found on
+  the green, the green keyed out and its spill taken off the outline, all at one scale
+  on one baseline, the head centred; the talking pair is one picture with the open mouth
+  pasted in, so nothing but the mouth changes. It lives in the user's data folder, not in
+  the repository: the character is theirs.
+
+### The window
+
+- `frontends/desktop/mascot.py`, `Mascot`: frameless, see-through, a tool window with no
+  taskbar entry, with the stay-on-top hint, titled "Kaden mascot" for a KWin rule. It
+  stays while Kaden's window is closed to the tray, and closes with Kaden.
+- **Interaction:** a click opens Kaden's window (`bring_forward`); a drag of more than a
+  few pixels moves it (`startSystemMove`); a right click gives **Open Kaden** and **Hide
+  mascot** (which turns it off).
+- **Clicks go through the empty parts:** the window's mask is the picture's opaque pixels.
+
+### What it shows
+
+- **Whose state** (`MainWindow._mascot_follows`, on every event of the chats, change of
+  the life and change of voice): the life's while it runs (it is the one that lives on),
+  else the chats'. `mascot_state` decides, earlier rows first:
+
+  | State      | When |
+  |------------|------|
+  | `talking`  | voice is reading a reply aloud (`VoiceMode.talking`) |
+  | `asking`   | `AWAITING_PERMISSION`, in the followed conversation or the other |
+  | `working`  | `RUNNING_TOOLS` |
+  | `thinking` | `THINKING`, `FINISHING` |
+  | `resting`  | the life is `IDLE` with a wake ahead (`RuntimeSnapshot.duty_wake_at`) |
+  | `idle`     | anything else |
+
+  No tool is known by name.
+- **Motion from stills, in code:** a breath (the picture stretches up from its feet by up
+  to 1.2 % and back, every 3.6 s, into room left above it, the mask covering how far it
+  rises); a blink (the `-blink` picture for 140 ms, every 2.5 to
+  6 s at random); while talking, `talking` and `talking-open` alternating every 150 ms.
+  Each picture is scaled to the size once (`Mascot._at_size`), so a frame only draws.
+
+## Alternatives considered
+
+- **Inside the main window**, as the old mascot was. Taken out as unprofessional in a
+  work window, and it says nothing while the window is closed, which is when it matters.
+- **Animation frames per state** (6 to 8 drawn frames). Real motion, but image models
+  drift between frames: most of the work is redoing art. Stills with motion in code look
+  alive from 16 pictures.
+- **Parts as layers** (body, tail, ears, hair apart, moved by code). Independent motion
+  of the tail and ears from one drawing; a later step (the to-do's "later levels"),
+  within the same pack.
+- **A rigged 2D model (Live2D, Spine).** Smooth motion and lip sync, but it needs a rigged
+  model the user does not have and a runtime Kaden does not ship.
+- **Animated GIFs** (`QMovie`): one bit of transparency, so anime hair gets jagged edges.
+- **Layer shell on Wayland** (`layer-shell-qt`): pins a surface above windows, but has no
+  Python bindings.
+- **The art in Kaden's repository as the only mascot.** Simple, but the character is the
+  user's choice; packs make it one of many.
+- **A manifest per pack** (frame counts, names). Names by file say the same with nothing
+  to write.
+
+## Consequences
+
+- With a pack chosen, the mascot shows Kaden's state on the desktop, window open or not
+  (`tests/test_desktop_mascot.py`, `tests/test_desktop_window.py`).
+- On Wayland, KWin decides stacking and placement: it opens where KWin puts it, and the
+  docs show the window rule that keeps it above and where it was left.
+- A moving figure can distract: its motion is slow, and **Hide mascot** is one right
+  click.
+- Generated pictures differ slightly between poses; one scale and baseline even out what
+  they can.

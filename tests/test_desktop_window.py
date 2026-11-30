@@ -3308,6 +3308,84 @@ async def test_the_window_tells_the_tools_which_screen_it_is_on(make, qapp):
     window.close()
 
 
+async def test_the_mascot_shows_on_the_desktop_and_follows_kaden(make, qapp, tmp_path):
+    """Chosen in Settings, from the packs in the data folder: a window of its own that
+    shows what the chats' agent does, and opens Kaden when clicked."""
+    from PySide6.QtGui import QColor, QImage
+
+    from kaden.frontends.desktop.mascot import Mascot
+
+    folder = tmp_path / "mascots" / "fox"
+    folder.mkdir(parents=True)
+    for n, name in enumerate(("idle", "thinking")):
+        image = QImage(32, 32, QImage.Format.Format_ARGB32)
+        image.fill(QColor(10 + n * 10, 0, 0))
+        image.save(str(folder / f"{name}.png"))
+    h: Harness = await make()
+    await h.start()
+    controller = Controller(h.runtime, ConversationModel())
+    window = MainWindow(h.runtime, controller, tmp_path / "desktop.json")
+    asyncio.create_task(controller.run())
+    window.show()
+    window.open_settings()
+    dialog = await eventually(lambda: isinstance(window._dialog, SettingsDialog)
+                              and window._dialog.isVisible() and window._dialog)
+    names = [dialog.mascot.itemText(i) for i in range(dialog.mascot.count())]
+    assert names == ["Off", "fox"]
+    dialog.mascot.setCurrentText("fox")  # at once, as the voice
+    shown = await eventually(lambda: isinstance(window.mascot, Mascot)
+                             and window.mascot.isVisible() and window.mascot)
+    assert window.mascot_name == "fox"
+    dialog.mascot_size.setValue(120)
+    assert window.mascot_size == 120 and shown.height() >= 120  # and room for its breath
+    dialog.reject()
+    thinking = replace(h.runtime.snapshot(), state=AgentState.THINKING)
+    h.runtime.snapshot = lambda: thinking  # type: ignore[method-assign]
+    window._mascot_follows()
+    assert shown.state == "thinking"
+    window.hide()
+    shown.opened.emit()  # a click on it
+    assert window.isVisible()
+    shown.hidden.emit()  # Hide mascot, from its menu
+    await eventually(lambda: window.mascot is None and window.mascot_name is None)
+    window.close()
+
+
+async def test_the_last_mascot_chosen_is_the_one_shown(make, qapp, tmp_path, monkeypatch):
+    """A pack still loading when Off is chosen is not shown after."""
+    import threading
+
+    from PySide6.QtGui import QColor, QImage
+
+    from kaden.frontends.desktop import mascot as mascot_module
+
+    folder = tmp_path / "mascots" / "fox"
+    folder.mkdir(parents=True)
+    image = QImage(32, 32, QImage.Format.Format_ARGB32)
+    image.fill(QColor(10, 0, 0))
+    image.save(str(folder / "idle.png"))
+    release = threading.Event()
+    loaded = mascot_module.load_pack
+
+    def slow(path: Path):
+        release.wait(5)
+        return loaded(path)
+
+    monkeypatch.setattr(mascot_module, "load_pack", slow)
+    h: Harness = await make()
+    await h.start()
+    controller = Controller(h.runtime, ConversationModel())
+    window = MainWindow(h.runtime, controller, tmp_path / "desktop.json")
+    asyncio.create_task(controller.run())
+    first = asyncio.create_task(window.use_mascot("fox"))
+    await asyncio.sleep(0.05)
+    await window.use_mascot(None)
+    release.set()
+    await first
+    assert window.mascot is None and window.mascot_name is None
+    window.close()
+
+
 async def test_the_lifes_memory_is_read_and_deleted_but_never_rewritten(make, qapp):
     """Its notes are its own understanding: the user may read them and delete one (what it
     knows about them is theirs to remove), but changes one by telling it, never by editing

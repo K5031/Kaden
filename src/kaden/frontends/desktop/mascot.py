@@ -1,0 +1,311 @@
+"""The desktop mascot: a small character in a window of its own on the desktop, showing
+what Kaden is doing, from a mascot pack the user chose (a folder of pictures). See
+.agents/notes/implemented/2026-11-21-a-desktop-mascot.md."""
+
+from __future__ import annotations
+
+import math
+import random
+import shutil
+import time
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from PySide6.QtCore import QPoint, QPointF, QRectF, Qt, QTimer, Signal
+from PySide6.QtGui import (
+    QBitmap,
+    QImage,
+    QMouseEvent,
+    QPainter,
+    QPaintEvent,
+    QPixmap,
+    QRegion,
+)
+from PySide6.QtWidgets import QMenu, QWidget
+
+from kaden.api import AgentState
+
+STATES = ("idle", "thinking", "working", "asking", "talking", "resting")
+BLINK, OPEN = "-blink", "talking-open"  # a state's eyes closed; talking's mouth open
+DEFAULT_SIZE = 200  # logical pixels, the picture's height, unless the user chose another
+MIN_SIZE, MAX_SIZE = 64, 2000
+EXPRESS_S = 4.0  # how long an expression shows before the state again
+BREATH_S = 3.6  # one breath
+BREATH = 0.012  # how far the picture stretches up, at most
+BLINK_S = (2.5, 6.0)  # between blinks, at random
+BLINK_MS = 140
+FLAP_MS = 150  # talking: the mouth open or closed this long
+FRAME_MS = 33
+DRAG_PX = 4  # a press that moves further is a drag, not a click
+
+
+@dataclass(frozen=True)
+class Pack:
+    """A mascot pack: its pictures by name (a file's name without `.png`)."""
+
+    name: str
+    pictures: dict[str, QImage] = field(repr=False)
+
+    def picture(self, name: str) -> QImage:
+        """A state's or an expression's picture; idle's when the pack has none."""
+        return self.pictures.get(name) or self.pictures["idle"]
+
+    def variant(self, state: str) -> QImage | None:
+        """The picture the animation swaps in for a moment: talking's open mouth, any
+        other state's closed eyes; None without one."""
+        return self.pictures.get(OPEN if state == "talking" else state + BLINK)
+
+    @property
+    def expressions(self) -> tuple[str, ...]:
+        """The pictures that are neither a state nor a variant: the life's to choose."""
+        return tuple(sorted(name for name in self.pictures
+                            if name not in STATES and name != OPEN
+                            and not name.endswith(BLINK)))
+
+
+@dataclass(frozen=True)
+class MascotChoice:
+    """What Settings shows of the mascot and how it changes it, at once: the packs found,
+    the one chosen (None: off), its size; and what chooses one, sizes it and imports a
+    folder (giving the new pack's name)."""
+
+    packs: list[str]
+    chosen: str | None
+    size: int
+    choose: Callable[[str | None], None]
+    resize: Callable[[int], None]
+    import_folder: Callable[[Path], Awaitable[str]]
+
+
+def packs(folder: Path) -> list[str]:
+    """The packs in `folder`: its folders with an `idle.png`. Blocks."""
+    if not folder.is_dir():
+        return []
+    return sorted(p.name for p in folder.iterdir() if (p / "idle.png").is_file())
+
+
+def load_pack(folder: Path) -> Pack:
+    """The pack in `folder`. Blocks (reads the pictures); QImage may be read off the main
+    thread."""
+    pictures = {path.stem: QImage(str(path)) for path in sorted(folder.glob("*.png"))}
+    pictures = {name: image for name, image in pictures.items() if not image.isNull()}
+    if "idle" not in pictures:
+        raise ValueError(f"{folder} has no idle.png")
+    return Pack(folder.name, pictures)
+
+
+def import_pack(source: Path, folder: Path) -> str:
+    """Copy the pictures of `source` into `folder` as a pack named after it, in place of
+    one of that name; its name. ValueError when it has no `idle.png`, or is that pack
+    already. Blocks."""
+    if not (source / "idle.png").is_file():
+        raise ValueError(f"A mascot needs an idle.png; {source.name} has none.")
+    target = folder / source.name
+    if target.resolve() == source.resolve():
+        raise ValueError(f"{source.name} is a mascot already.")
+    shutil.rmtree(target, ignore_errors=True)
+    target.mkdir(parents=True)
+    for path in source.glob("*.png"):
+        shutil.copyfile(path, target / path.name)
+    return source.name
+
+
+def mascot_state(state: AgentState | None, *, life: bool, wake_at: float | None,
+                 talking: bool, asking: bool) -> str:
+    """What the mascot shows for the conversation it follows: voice playing first, then a
+    card waiting (in it or the other), then what its agent does. A life idle with a wake
+    ahead rests."""
+    if talking:
+        return "talking"
+    if asking or state is AgentState.AWAITING_PERMISSION:
+        return "asking"
+    if state is AgentState.RUNNING_TOOLS:
+        return "working"
+    if state in (AgentState.THINKING, AgentState.FINISHING):
+        return "thinking"
+    if life and state is AgentState.IDLE and wake_at is not None:
+        return "resting"
+    return "idle"
+
+
+class Mascot(QWidget):
+    """The mascot's window: frameless, see-through, over other windows where the system
+    lets it. A click opens Kaden (`opened`); a drag moves it; a right click offers to
+    open Kaden or hide it (`hidden`)."""
+
+    opened = Signal()
+    hidden = Signal()
+
+    def __init__(self) -> None:
+        super().__init__(None, Qt.WindowType.FramelessWindowHint | Qt.WindowType.Tool
+                         | Qt.WindowType.WindowStaysOnTopHint)
+        self.setWindowTitle("Kaden mascot")  # what a KWin rule matches
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        self.pack: Pack | None = None
+        self.state = "idle"
+        self.current = QImage()  # the picture shown, unscaled
+        self._size = DEFAULT_SIZE
+        self._scaled: dict[int, tuple[QPixmap, QRegion]] = {}  # by picture, at this size
+        self._expression: str | None = None
+        self._swapped = False  # the state's variant shows (eyes closed, mouth open)
+        self._press: QPoint | None = None
+        self._started = time.monotonic()
+        self._express_timer = QTimer(self, singleShot=True)
+        self._express_timer.timeout.connect(self._express_end)
+        self._blink_timer = QTimer(self, singleShot=True)
+        self._blink_timer.timeout.connect(self._blink)
+        self._flap_timer = QTimer(self, interval=FLAP_MS)
+        self._flap_timer.timeout.connect(self._flap)
+        self._frame_timer = QTimer(self, interval=FRAME_MS)
+        self._frame_timer.timeout.connect(self.update)
+        self._menu = QMenu(self)
+        self._menu.addAction("Open Kaden", self.opened.emit)
+        self._menu.addAction("Hide mascot", self.hidden.emit)
+
+    def set_pack(self, pack: Pack | None) -> None:
+        self.pack = pack
+        self._expression = None
+        self._scaled.clear()
+        self._show()
+
+    def set_size(self, size: int) -> None:
+        """The picture's height, in logical pixels (MIN_SIZE to MAX_SIZE)."""
+        self._size = min(MAX_SIZE, max(MIN_SIZE, size))
+        self._scaled.clear()
+        self._show()
+
+    def set_state(self, state: str) -> None:
+        if state == self.state:
+            return
+        self.state = state
+        self._swapped = False
+        if state == "talking":
+            self._flap_timer.start()
+        else:
+            self._flap_timer.stop()
+        self._show()
+
+    def express(self, name: str, seconds: float = EXPRESS_S) -> None:
+        """Show the expression `name` for `seconds`, then the state again; nothing when
+        the pack has no such picture."""
+        if self.pack is None or name not in self.pack.expressions:
+            return
+        self._expression = name
+        self._express_timer.start(round(seconds * 1000))
+        self._show()
+
+    def _express_end(self) -> None:
+        self._expression = None
+        self._show()
+
+    def _blink(self) -> None:
+        if self.pack is not None and self._expression is None and self.state != "talking" \
+                and self.pack.variant(self.state) is not None:
+            self._swapped = True
+            self._show()
+            QTimer.singleShot(BLINK_MS, self._blink_end)
+        self._blink_timer.start(round(random.uniform(*BLINK_S) * 1000))
+
+    def _blink_end(self) -> None:
+        if self.state != "talking":
+            self._swapped = False
+            self._show()
+
+    def _flap(self) -> None:
+        if self.pack is not None and self.pack.variant("talking") is not None:
+            self._swapped = not self._swapped
+            self._show()
+
+    def _show(self) -> None:
+        """Draw the picture of now: an expression, else the state, or its variant."""
+        pack = self.pack
+        if pack is None:
+            self.current = QImage()
+            return
+        if self._expression is not None:
+            image = pack.picture(self._expression)
+        else:
+            image = (self._swapped and pack.variant(self.state)) or pack.picture(self.state)
+        self.current = image
+        pixmap, region = self._at_size(image)
+        self.setFixedSize(pixmap.width(), self._headroom() + self._size)
+        self.setMask(region)
+        self.update()
+
+    def _headroom(self) -> int:
+        """Room above the picture for its breath."""
+        return math.ceil(self._size * BREATH)
+
+    def _at_size(self, image: QImage) -> tuple[QPixmap, QRegion]:
+        """`image` scaled to the mascot's size, once, and where its pixels are, the breath
+        in included (its outline as far up as it rises)."""
+        key = image.cacheKey()
+        if key not in self._scaled:
+            width = round(self._size * image.width() / max(1, image.height()))
+            pixmap = QPixmap.fromImage(image).scaled(
+                width, self._size, Qt.AspectRatioMode.IgnoreAspectRatio,
+                Qt.TransformationMode.SmoothTransformation)
+            top = self._headroom()
+            if pixmap.mask().isNull():  # no transparency: all of it
+                region = QRegion(0, 0, width, top + self._size)
+            else:
+                shape = QRegion(QBitmap.fromPixmap(pixmap.mask()))
+                risen = QBitmap.fromPixmap(pixmap.mask().scaled(width, top + self._size))
+                region = shape.translated(0, top).united(QRegion(risen))
+            self._scaled[key] = (pixmap, region)
+        return self._scaled[key]
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self._frame_timer.start()
+        self._blink_timer.start(round(random.uniform(*BLINK_S) * 1000))
+
+    def hideEvent(self, event) -> None:
+        super().hideEvent(event)
+        self._frame_timer.stop()
+        self._blink_timer.stop()
+        self._flap_timer.stop()
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        if self.current.isNull():
+            return
+        pixmap, _ = self._at_size(self.current)
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        # Breathing: the picture stretches up a little from its feet, into the room above.
+        phase = (time.monotonic() - self._started) / BREATH_S * 2 * math.pi
+        stretch = 1 + BREATH * (1 + math.sin(phase)) / 2
+        height = self.height()
+        painter.translate(QPointF(0, height))
+        painter.scale(1, stretch)
+        painter.translate(QPointF(0, -height))
+        painter.drawPixmap(QRectF(0, height - self._size, pixmap.width(), self._size),
+                           pixmap, QRectF(pixmap.rect()))
+
+    def mousePressEvent(self, event: QMouseEvent) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._pressed(event.position().toPoint())
+        elif event.button() == Qt.MouseButton.RightButton:
+            self._menu.popup(event.globalPosition().toPoint())
+
+    def mouseMoveEvent(self, event: QMouseEvent) -> None:
+        self._moved(event.position().toPoint())
+
+    def mouseReleaseEvent(self, event: QMouseEvent) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._released(event.position().toPoint())
+
+    def _pressed(self, at: QPoint) -> None:
+        self._press = at
+
+    def _moved(self, at: QPoint) -> None:
+        if self._press is not None and (at - self._press).manhattanLength() > DRAG_PX:
+            self._press = None
+            if (handle := self.windowHandle()) is not None:
+                handle.startSystemMove()
+
+    def _released(self, at: QPoint) -> None:
+        if self._press is not None:
+            self._press = None
+            self.opened.emit()
