@@ -2083,6 +2083,8 @@ class MainWindow(QMainWindow):
                 models: Sequence[ModelInfo] = await self.runtime.list_models()
             except Exception:  # noqa: BLE001 - offline, say: its settings open all the same
                 models = ()
+            mascots = (await asyncio.to_thread(mascot_module.packs, self._mascots_dir)
+                       if self._mascots_dir is not None else [])
             settings = await life.runtime.settings()
             dialog = LifeSettingsDialog(self, self.home, life.name, life.about,
                                         settings, life.daily_usd,
@@ -2091,7 +2093,8 @@ class MainWindow(QMainWindow):
                                         voice=(self.voice, self.life_voice,
                                                self.set_life_voice),
                                         restart_due=settings.restart_needed
-                                        or life.model_waits)
+                                        or life.model_waits,
+                                        mascot=self.mascot_choice(mascots))
             dialog.saved = saved
             self._dialog = dialog
             if page is not None:

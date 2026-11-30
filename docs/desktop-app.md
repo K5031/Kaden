@@ -191,8 +191,9 @@ working, waiting for your answer, talking while voice reads a reply, resting bet
 Ambient's wakes. It follows Ambient while that runs, otherwise your chats, and stays
 when Kaden's window is closed to the tray.
 
-- **Turn it on** in Settings → General → **Desktop mascot**, and set its **Mascot size**.
-  Both apply at once.
+- **Turn it on** in Settings → General → **Desktop mascot**, or in Ambient's own
+  settings (the gear in its view): it is the same setting. Set its **Mascot size** there
+  too. Both apply at once.
 - **A click** on it opens Kaden; **drag** it to move it; **right click** for **Open
   Kaden** and **Hide mascot**. Clicks on the empty space around it go to the window
   below.

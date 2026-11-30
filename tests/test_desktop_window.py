@@ -3389,6 +3389,51 @@ async def test_an_expression_the_life_makes_shows_on_the_mascot(make, qapp, tmp_
     window.close()
 
 
+async def test_the_mascot_is_chosen_in_the_lifes_settings_too(make, qapp, tmp_path):
+    """The same setting as in the chats' Settings: in Ambient, where it follows the
+    life, its own settings show it."""
+    from PySide6.QtGui import QColor, QImage
+
+    folder = tmp_path / "mascots" / "fox"
+    folder.mkdir(parents=True)
+    image = QImage(32, 32, QImage.Format.Format_ARGB32)
+    image.fill(QColor(10, 0, 0))
+    image.save(str(folder / "idle.png"))
+    h: Harness = await make()
+    await h.start()
+    them: Harness = await make()
+    await them.start()
+    life = FakeLife(them.runtime)
+    controller = Controller(h.runtime, ConversationModel())
+    window = MainWindow(h.runtime, controller, tmp_path / "desktop.json", life=life)
+    asyncio.create_task(controller.run())
+    window.continuous_switch.click()
+    await eventually(lambda: window.showing_life)
+    window.view_gear_button.click()
+    dialog = await eventually(lambda: isinstance(window._dialog, LifeSettingsDialog)
+                              and window._dialog.isVisible() and window._dialog)
+    names = [dialog.mascot.itemText(i) for i in range(dialog.mascot.count())]
+    assert names == ["Off", "fox"]
+    dialog.mascot.setCurrentText("fox")  # at once
+    await eventually(lambda: window.mascot is not None and window.mascot_name == "fox")
+    dialog.mascot_size.setValue(150)
+    assert window.mascot_size == 150
+    # Import…: a folder of pictures becomes a pack, listed and shown; one without an
+    # idle picture is said in the window.
+    other = tmp_path / "Cat"
+    other.mkdir()
+    image.save(str(other / "idle.png"))
+    await dialog.mascot_rows._import(other)
+    assert dialog.mascot.currentText() == "Cat"
+    await eventually(lambda: window.mascot_name == "Cat")
+    empty = tmp_path / "Empty"
+    empty.mkdir()
+    await dialog.mascot_rows._import(empty)
+    assert "idle.png" in dialog.error.text() and window.mascot_name == "Cat"
+    dialog.reject()
+    window.close()
+
+
 async def test_the_last_mascot_chosen_is_the_one_shown(make, qapp, tmp_path, monkeypatch):
     """A pack still loading when Off is chosen is not shown after."""
     import threading

@@ -33,8 +33,9 @@ model, which the user makes.
     the agent makes one ([the life's expressions](2026-11-30-the-lifes-expressions.md)).
 - **Every picture the same frame**: the same size, the character at the same scale, feet
   on the same line, so a change of pose does not make it jump.
-- **Choosing and importing:** Settings → General → **Desktop mascot** lists **Off** (the
-  default) and the packs found; **Import…** copies a folder's PNGs in as a pack
+- **Choosing and importing:** **Desktop mascot**, in Settings → General and in the
+  life's own settings alike (one setting of the app's, `settings.MascotRows`), lists
+  **Off** (the default) and the packs found; **Import…** copies a folder's PNGs in as a pack
   (`import_pack`), in place of a pack of the same name, and shows it. **Mascot size** is
   its height in logical pixels (`DEFAULT_SIZE` 200, from `MIN_SIZE` 64 to `MAX_SIZE`
   2000). Of two packs chosen quickly, the last chosen shows, not the last loaded. Both apply at once and are kept in

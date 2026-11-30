@@ -132,6 +132,65 @@ def _page(title: str, *rows: QWidget) -> QScrollArea:
     return scroll
 
 
+class MascotRows:
+    """The desktop mascot's rows, in the chats' Settings and the life's alike (one setting
+    of the app's): which pack, or Off, with Import…, and its size. Both apply at once."""
+
+    def __init__(self, parent: QWidget, mascot: MascotChoice | None,
+                 controller: Controller, failed: Callable[[str], None]) -> None:
+        """`failed`: told why a folder could not be imported."""
+        self._parent, self._mascot, self._controller, self._failed = (
+            parent, mascot, controller, failed)
+        self.choice = QComboBox()
+        self.choice.addItem("Off", None)
+        for name in mascot.packs if mascot is not None else ():
+            self.choice.addItem(name, name)
+        self.choice.setEnabled(mascot is not None)
+        self.import_button = QPushButton("Import…")
+        self.import_button.setToolTip("Add a mascot from a folder of pictures")
+        self.import_button.setEnabled(mascot is not None)
+        self.size = QSpinBox(minimum=MASCOT_MIN_SIZE, maximum=MASCOT_MAX_SIZE, suffix=" px")
+        self.folder: QFileDialog | None = None
+        if mascot is not None:
+            self.choice.setCurrentIndex(max(0, self.choice.findData(mascot.chosen)))
+            self.choice.currentIndexChanged.connect(
+                lambda _: mascot.choose(self.choice.currentData()))
+            self.size.setValue(mascot.size)
+            self.size.valueChanged.connect(mascot.resize)
+            self.import_button.clicked.connect(self._choose_folder)
+        row = QHBoxLayout()
+        row.addWidget(self.choice)
+        row.addWidget(self.import_button)
+        self.rows = (
+            _setting("Desktop mascot", "A small character on your desktop that shows what "
+                     "Kaden is doing; a click opens Kaden.", row),
+            _setting("Mascot size", "Its height on the desktop.", self.size))
+
+    def _choose_folder(self) -> None:
+        """A folder of a mascot's pictures (idle.png and the rest), made a pack and
+        shown."""
+        self.folder = QFileDialog(self._parent, "Import a mascot", str(Path.home()))
+        self.folder.setFileMode(QFileDialog.FileMode.Directory)
+        self.folder.fileSelected.connect(
+            lambda path: self._controller.command(self._import(Path(path))))
+        self.folder.open()
+
+    async def _import(self, folder: Path) -> None:
+        mascot = self._mascot
+        assert mascot is not None
+        try:
+            name = await mascot.import_folder(folder)
+        except (OSError, ValueError) as e:
+            self._failed(str(e))
+            return
+        if self.choice.findData(name) < 0:
+            self.choice.addItem(name, name)
+        if self.choice.currentData() == name:
+            mascot.choose(name)  # the one shown, replaced: shown again from its new pictures
+        else:
+            self.choice.setCurrentIndex(self.choice.findData(name))
+
+
 NUMBER_MAX = 1e9  # a spin box needs a top; a number setting has none
 
 
@@ -206,11 +265,13 @@ class LifeSettingsDialog(QDialog):
                  models: Sequence[ModelInfo] = (), model: str | None = None,
                  memory: Controller,
                  voice: tuple[VoiceMode, str | None, Callable[[str | None], None]]
-                 | None = None, restart_due: bool = False) -> None:
+                 | None = None, restart_due: bool = False,
+                 mascot: MascotChoice | None = None) -> None:
         """`memory`: the controller of the life's own view, whose memory its Memory page
         shows (the chats' controller, `controller`, runs the save). `voice`: voice mode,
         the life's own voice (None: the chats') and what sets it, at once. `restart_due`:
-        a change saved before waits for them to restart."""
+        a change saved before waits for them to restart. `mascot`: the desktop mascot's
+        packs and choice (the app's, as in Settings), which apply at once."""
         super().__init__(parent)
         self._controller = controller  # runs the save
         self.settings, self.daily_usd, self.chosen_model = settings, daily_usd, model
@@ -253,6 +314,10 @@ class LifeSettingsDialog(QDialog):
         voice_row = QHBoxLayout()
         voice_row.addWidget(self.voice)
         voice_row.addWidget(self.play_voice)
+        self.error = error_label()
+        self.mascot_rows = MascotRows(self, mascot, controller,
+                                      lambda text: say(self.error, text))
+        self.mascot, self.mascot_size = self.mascot_rows.choice, self.mascot_rows.size
         pages: dict[str, QWidget] = {"General": _page(
             "General",
             _setting("Name", "What they are called.", self.name),
@@ -263,7 +328,8 @@ class LifeSettingsDialog(QDialog):
             _setting("Voice", "When you talk with them; one of your voice provider's. "
                      "Applies at once.", voice_row),
             _setting("Daily amount (US$)", "What their own time may cost a day. Your "
-                     "messages always reach them.", self.daily))}
+                     "messages always reach them.", self.daily),
+            *self.mascot_rows.rows)}
         if self.tool_rows.rows:
             pages["Tools"] = _page("Tools", *self.tool_rows.rows, text_label(
                 f"A change applies after {name} restarts, except a quick switch, which "
@@ -284,7 +350,6 @@ class LifeSettingsDialog(QDialog):
             self.stack.addWidget(page)
         self.nav.currentRowChanged.connect(self._page_changed)
         self.nav.setCurrentRow(0)
-        self.error = error_label()
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save
                                    | QDialogButtonBox.StandardButton.Cancel)
         self.save_button = primary(buttons.button(QDialogButtonBox.StandardButton.Save))
@@ -671,29 +736,9 @@ class SettingsDialog(QDialog):
         if suggest is not None:
             self.suggest.setChecked(suggest[0])
             self.suggest.toggled.connect(suggest[1])
-        # The desktop mascot: a pack of the data folder's, or none; at once, as the voice.
-        self._mascot_choice = mascot
-        self.mascot = QComboBox()
-        self.mascot.addItem("Off", None)
-        for name in mascot.packs if mascot is not None else ():
-            self.mascot.addItem(name, name)
-        self.mascot.setEnabled(mascot is not None)
-        self.import_mascot = QPushButton("Import…")
-        self.import_mascot.setToolTip("Add a mascot from a folder of pictures")
-        self.import_mascot.setEnabled(mascot is not None)
-        self.mascot_size = QSpinBox(minimum=MASCOT_MIN_SIZE, maximum=MASCOT_MAX_SIZE,
-                                    suffix=" px")
-        self.mascot_folder: QFileDialog | None = None
-        if mascot is not None:
-            self.mascot.setCurrentIndex(max(0, self.mascot.findData(mascot.chosen)))
-            self.mascot.currentIndexChanged.connect(
-                lambda _: mascot.choose(self.mascot.currentData()))
-            self.mascot_size.setValue(mascot.size)
-            self.mascot_size.valueChanged.connect(mascot.resize)
-            self.import_mascot.clicked.connect(self._choose_mascot_folder)
-        mascot_row = QHBoxLayout()
-        mascot_row.addWidget(self.mascot)
-        mascot_row.addWidget(self.import_mascot)
+        self.mascot_rows = MascotRows(self, mascot, controller,
+                                      lambda text: say(self.error, text))
+        self.mascot, self.mascot_size = self.mascot_rows.choice, self.mascot_rows.size
         self.pages: dict[str, QWidget] = {
             "General": _page(
                 "General", self.startup_error,
@@ -710,9 +755,7 @@ class SettingsDialog(QDialog):
                 _setting("Voice", "When you talk with Kaden.", voice_row),
                 _setting("Load voice at start", "Ready at the first click. Uses memory while "
                          "Kaden runs.", self.load_voice),
-                _setting("Desktop mascot", "A small character on your desktop that shows "
-                         "what Kaden is doing; a click opens Kaden.", mascot_row),
-                _setting("Mascot size", "Its height on the desktop.", self.mascot_size),
+                *self.mascot_rows.rows,
                 _setting("Suggest my next message", "After a reply in a chat, a guess in the "
                          "message box; Tab takes it. One small call to the memory upkeep "
                          "model each time.", self.suggest),
@@ -783,30 +826,6 @@ class SettingsDialog(QDialog):
         outer.addLayout(body, 1)
         outer.addLayout(footer)
         self._corners = RoundedCorners(self)
-
-    def _choose_mascot_folder(self) -> None:
-        """A folder of a mascot's pictures (idle.png and the rest), made a pack and
-        shown."""
-        self.mascot_folder = QFileDialog(self, "Import a mascot", str(Path.home()))
-        self.mascot_folder.setFileMode(QFileDialog.FileMode.Directory)
-        self.mascot_folder.fileSelected.connect(
-            lambda path: self.controller.command(self._import_mascot(Path(path))))
-        self.mascot_folder.open()
-
-    async def _import_mascot(self, folder: Path) -> None:
-        choice = self._mascot_choice
-        assert choice is not None
-        try:
-            name = await choice.import_folder(folder)
-        except (OSError, ValueError) as e:
-            say(self.error, str(e))
-            return
-        if self.mascot.findData(name) < 0:
-            self.mascot.addItem(name, name)
-        if self.mascot.currentData() == name:
-            choice.choose(name)  # the one shown, replaced: shown again from its new pictures
-        else:
-            self.mascot.setCurrentIndex(self.mascot.findData(name))
 
     def _choose_recording(self, voice: VoiceMode) -> None:
         """A recording of about ten seconds of someone speaking, made a voice."""
