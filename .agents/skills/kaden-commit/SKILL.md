@@ -8,11 +8,13 @@ description: Commit a change to Kaden. Use before every commit in this repositor
 1. **Review.** A fresh subagent reviews the diff to be committed, staged and unstaged
    (`/code-review`, or an agent given the diff alone, not your conclusions), for bugs,
    redundant or dead code, patches that work around a problem instead of fixing it, and
-   breaks of the rules in `AGENTS.md`. A commit that only reflows or reformats text needs
-   no review. Keep the review scoped to what changed.
+   breaks of the rules in `AGENTS.md`. Every commit is reviewed, a text-only one too. Keep
+   the review scoped to what changed.
 2. **Fix what holds up.** Check each finding against the code before acting on it; a
    finding about behavior gets a test that fails without the fix.
-3. **Tests and lint.** Both must pass:
+3. **Tests and lint.** A commit that changes only Markdown runs
+   `uv run pytest -q tests/test_agent_notes.py` (note format and links) and nothing else.
+   Any other commit runs both, and both must pass:
    ```bash
    set -o pipefail; QT_QPA_PLATFORM=offscreen uv run pytest -q 2>&1 | tail -3
    uv run ruff check

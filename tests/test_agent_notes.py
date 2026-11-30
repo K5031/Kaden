@@ -37,6 +37,7 @@ def test_a_note_has_its_folders_header_and_sections(note: Path) -> None:
     lines = text.splitlines()
     assert lines[0].startswith("# Agent Note: ")
     assert lines[2].startswith(f"Status: {folder} — ")
+    assert lines[2].removeprefix(f"Status: {folder} — ").strip(), "no reason given"
     found = headings(text)
     assert [h for h in found if h in SECTIONS[folder]] == list(SECTIONS[folder])
     if folder == "implemented":
@@ -45,7 +46,23 @@ def test_a_note_has_its_folders_header_and_sections(note: Path) -> None:
 
 def documents() -> list[Path]:
     return sorted([*(ROOT / ".agents").rglob("*.md"), *(ROOT / "docs").rglob("*.md"),
-                   ROOT / "AGENTS.md", ROOT / "SPEC.md", ROOT / "README.md"])
+                   *ROOT.glob("*.md")])
+
+
+def anchors(document: Path) -> set[str]:
+    """The anchors GitHub gives the document's headings: lower case, punctuation out,
+    spaces as hyphens, a repeated one numbered."""
+    text = re.sub(r"```.*?```", "", document.read_text(), flags=re.DOTALL)
+    found: set[str] = set()
+    for line in text.splitlines():
+        if heading := re.match(r"#{1,6} +(.+?) *#*$", line):
+            slug = re.sub(r"[^\w\- ]", "", heading.group(1).lower()).replace(" ", "-")
+            name, n = slug, 0
+            while name in found:
+                n += 1
+                name = f"{slug}-{n}"
+            found.add(name)
+    return found
 
 
 @pytest.mark.parametrize("document", documents(), ids=lambda p: str(p.relative_to(ROOT)))
@@ -55,9 +72,11 @@ def test_every_relative_link_resolves(document: Path) -> None:
     text = re.sub(r"`[^`\n]*`", "", text)
     broken = []
     for target in LINK.findall(text):
-        path = target.split("#")[0]
-        if not path or re.match(r"[a-z]+:", path):
+        path, _, anchor = target.partition("#")
+        if re.match(r"[a-z]+:", path):
             continue
-        if not (document.parent / path).exists():
+        linked = document.parent / path if path else document
+        if not linked.exists() or (anchor and linked.suffix == ".md"
+                                   and anchor not in anchors(linked)):
             broken.append(target)
     assert not broken

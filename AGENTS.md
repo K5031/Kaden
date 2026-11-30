@@ -36,7 +36,7 @@ Each module is a folder named after it in the folder for its kind (`src/kaden/<k
 Professional, typed, concise. Comments only where needed to understand the code.
 
 ## Committing
-Follow the `kaden-commit` skill (`.agents/skills/kaden-commit/SKILL.md`): a fresh subagent reviews the diff first, then the tests and ruff, then the commit. In your summary, name findings you did not fix and why.
+Follow the `kaden-commit` skill (`.agents/skills/kaden-commit/SKILL.md`): a fresh subagent reviews the diff first, then the checks (the full suite and ruff; only the notes test for a Markdown-only change), then the commit. In your summary, name findings you did not fix and why.
 
 ## Commands
 - `uv run pytest`
