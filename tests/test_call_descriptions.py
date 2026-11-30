@@ -147,17 +147,17 @@ async def test_tools_icons_reach_frontends_with_their_titles(make: Any) -> None:
 
 async def test_tools_that_show_an_expression_reach_frontends_with_their_titles(
         make: Any) -> None:
-    """A tool whose calls show an expression of the agent (ToolSpec.expression) is named to
+    """A tool whose calls show an expression of the agent (ToolSpec.shown_in) is named to
     frontends as titles and icons are, so one that draws the agent follows its calls
     without knowing it by name."""
     from dataclasses import replace
 
-    h = await make(core=ScriptedCore([Step(text="done")]))
-    h.tools.specs["face"] = replace(h.tools.instant("face"), expression=True)
+    h = await make(core=ScriptedCore([Step(text="done")]), shows=("expression",))
+    h.tools.specs["face"] = replace(h.tools.instant("face"), shown_in="expression")
     await h.start()
-    await eventually(lambda: h.runtime.snapshot().expression_tools == ("face",))
+    await eventually(lambda: h.runtime.snapshot().shown_tools == {"face": "expression"})
     [said] = h.rec.of(ToolTitles)
-    assert said.expressions == ("face",)
+    assert said.shown == {"face": "expression"}
 
 
 def test_kadens_own_tools_declare_their_icons(tmp_path) -> None:

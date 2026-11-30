@@ -6,11 +6,13 @@ the qasync loop that also runs the runtime.
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 from collections.abc import Awaitable, Callable, Sequence
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import QEvent, QObject, QSignalBlocker, QSize, Qt
+from PySide6.QtCore import QEvent, QObject, QSignalBlocker, QSize, Qt, Signal
 from PySide6.QtWidgets import (
     QAbstractSpinBox,
     QCheckBox,
@@ -26,6 +28,7 @@ from PySide6.QtWidgets import (
     QListWidget,
     QListWidgetItem,
     QPlainTextEdit,
+    QProgressBar,
     QPushButton,
     QScrollArea,
     QSpinBox,
@@ -35,6 +38,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from kaden import addons
+from kaden.addons import AddOn
 from kaden.api import (
     McpServer,
     ModelInfo,
@@ -162,9 +167,12 @@ class VoiceRows:
 
     def __init__(self, parent: QDialog, mode: VoiceMode | None, controller: Controller,
                  describe: str,
-                 own: tuple[str | None, Callable[[str | None], None]] | None = None) -> None:
+                 own: tuple[str | None, Callable[[str | None], None]] | None = None,
+                 natural: QWidget | None = None) -> None:
+        """`natural`: the row that installs or removes the natural voice (Chatterbox),
+        under the provider."""
         self._parent, self._mode, self._controller = parent, mode, controller
-        self._own = own
+        self._own, self.natural = own, natural
         self._own_voice = own[0] if own is not None else None
         # Who speaks (Chatterbox, where installed, or Kokoro), then in which of its voices.
         self.provider = QComboBox()
@@ -204,6 +212,7 @@ class VoiceRows:
         self.provider_row.setVisible(self.provider.count() > 1)
         self.rows = (
             self.provider_row,
+            *((natural,) if natural is not None else ()),
             _setting("Voice", describe, row),
             _setting("Load voice at start", "Ready at the first click. Uses memory while "
                      "Kaden runs.", self.load))
@@ -302,6 +311,160 @@ class VoiceRows:
         assert self._mode is not None
         await self._mode.remove_recording(name)
         self._show()
+
+
+def _natural_row(work: AddOnWork | None) -> AddOnRow | None:
+    """Chatterbox's add-on row, where the app can install add-ons (`work` given)."""
+    if work is None:
+        return None
+    [natural] = [a for a in addons.ADDONS if a.extra == "voice-gpu"]
+    return AddOnRow(natural, work)
+
+
+class AddOnWork(QObject):
+    """Installing or removing add-ons, one at a time, for the app's whole run: kept by the
+    window, so a Settings window opened again shows the work under way, and what it
+    changed (which this run's packages can no longer say: a module loaded stays loaded).
+    `tool`: how uv installed Kaden (addons.found; None: not by uv); `relaunch` starts
+    Kaden again as a new process."""
+
+    changed = Signal()
+
+    def __init__(self, controller: Controller, relaunch: Callable[[], None]) -> None:
+        super().__init__()
+        self._controller, self.relaunch = controller, relaunch
+        self.tool: addons.UvTool | None = None
+        self.running: AddOn | None = None
+        self.removing = False
+        self.line = ""  # uv's last
+        self.cancellable = False  # until uv starts changing Kaden's environment
+        self.done: dict[str, bool] = {}  # by add-on: installed (True) or removed
+        self.failed: dict[str, str] = {}  # by add-on: why
+        self._task: asyncio.Task[None] | None = None
+
+    def has(self, addon: AddOn) -> bool:
+        """Whether Kaden's install includes it: the receipt's extras, which Remove takes
+        it out of; without a receipt, whether its packages are there."""
+        if self.tool is not None:
+            return addon.extra in self.tool.extras
+        return addons.installed(addon)
+
+    def start(self, addon: AddOn) -> None:
+        if self.running is not None or self.tool is None:
+            return
+        removing = self.has(addon)
+        argv = addons.command(self.tool, **{"remove" if removing else "add": addon})
+        # A removal changes Kaden from its first step: never stopped halfway.
+        self.running, self.removing, self.cancellable = addon, removing, not removing
+        self.line = "Removing…" if removing else "Installing… this can take a while."
+        self.failed.pop(addon.name, None)
+        self.changed.emit()
+        self._task = self._controller.command(self._run(addon, argv, removing))
+
+    async def _run(self, addon: AddOn, argv: list[str], removing: bool) -> None:
+        def line(text: str) -> None:
+            self.line = text
+            if text.startswith(("Prepared", "Uninstalled", "Installed")):
+                self.cancellable = False  # changing it now: stopping would leave it half
+            self.changed.emit()
+        try:
+            code = await addons.run(argv, line)
+        except OSError as e:  # uv not found, say
+            code, self.line = -1, str(e)
+        finally:
+            if self._task is asyncio.current_task():  # not one cancelled and since replaced
+                self.running, self._task = None, None
+        if code == 0:
+            self.done[addon.name] = not removing
+        else:
+            self.failed[addon.name] = self.line or "uv stopped"
+        self.changed.emit()
+
+    def cancel(self) -> None:
+        if self._task is not None and self.cancellable:
+            self._task.cancel()
+            name = self.running.name if self.running is not None else ""
+            self.running, self._task = None, None
+            self.failed[name] = "Stopped before anything in Kaden was changed."
+            self.changed.emit()
+
+
+class AddOnRow(QWidget):
+    """An add-on where it is used: its name, what it gives and about what it downloads,
+    and Install or Remove (AddOnWork), with how it goes underneath; done, Restart Kaden.
+    Without uv's install of Kaden, or on too old a Python, it says why not."""
+
+    def __init__(self, addon: AddOn, work: AddOnWork) -> None:
+        super().__init__()
+        self.addon, self._work = addon, work
+        self.title = text_label(addon.name, selectable=False)
+        self.about = text_label(f"{addon.description} Downloads {addon.size}.",
+                                selectable=False, role="small")
+        self.status = text_label("", selectable=False, role="small")
+        self.busy = QProgressBar(minimum=0, maximum=0, textVisible=False)
+        self.busy.setFixedHeight(4)
+        self.button = QPushButton()
+        self.cancel = QPushButton("Cancel")
+        self.restart = QPushButton("Restart Kaden")
+        self.restart.clicked.connect(work.relaunch)
+        self.cancel.clicked.connect(work.cancel)
+        self.button.clicked.connect(lambda: work.start(addon))
+        text = QVBoxLayout()
+        text.setSpacing(2)
+        text.setContentsMargins(0, 0, 0, 0)
+        for widget in (self.title, self.about, self.status, self.busy):
+            text.addWidget(widget)
+        row = QHBoxLayout(self)
+        row.setContentsMargins(0, 8, 0, 8)
+        row.addLayout(text, 1)
+        for button in (self.button, self.cancel, self.restart):
+            row.addWidget(button)
+        work.changed.connect(self._show)
+        self.destroyed.connect(lambda: _disconnect(work.changed, self._show))
+        self._show()
+
+    def text(self) -> str:
+        return " ".join(label.text() for label in (self.title, self.about, self.status))
+
+    def _show(self) -> None:
+        work, addon = self._work, self.addon
+        running = work.running is addon
+        done = work.done.get(addon.name)
+        installed = work.has(addon) if done is None else done
+        self.button.setText("Remove" if installed else "Install")
+        self.busy.setVisible(running)
+        self.cancel.setVisible(running and work.cancellable)
+        self.restart.setVisible(done is not None)
+        self.button.setVisible(done is None)
+        if done is not None:
+            status = (f"{'Installed' if done else 'Removed'}: restart Kaden for it to "
+                      f"{'be used' if done else 'be gone'}.")
+        elif running:
+            status = work.line
+        elif work.tool is None:
+            change = "remove" if installed else "add"
+            extras = "desktop" if installed else f"desktop,{addon.extra}"
+            python = "" if installed else f"--python {addon.python[0]}.{addon.python[1]} "
+            status = (f"Kaden can {change} this itself only when installed with uv tool "
+                      f"install from its folder, with nothing else. To {change} it, run "
+                      f"from beside the Kaden folder: uv tool install {python}--editable "
+                      f'"Kaden[{extras}]" (with any other add-ons you keep in the brackets)')
+        elif addons.unfit(addon) and not installed:
+            status = (f"Needs Kaden on Python {addon.python[0]}.{addon.python[1]}: "
+                      "reinstall Kaden with that Python to add it.")
+        else:
+            status = work.failed.get(addon.name, "")
+            if status:
+                status = f"It did not {'remove' if installed else 'install'}: {status}"
+        self.button.setEnabled(not running and work.running is None and work.tool is not None
+                               and not (addons.unfit(addon) and not installed))
+        self.status.setText(status)
+        self.status.setVisible(bool(status))
+
+
+def _disconnect(signal: Any, slot: Callable[[], None]) -> None:
+    with contextlib.suppress(RuntimeError, TypeError):
+        signal.disconnect(slot)
 
 
 class MascotRows:
@@ -449,7 +612,8 @@ class LifeSettingsDialog(QDialog):
                  memory: Controller,
                  voice: tuple[VoiceMode, str | None, Callable[[str | None], None]]
                  | None = None, restart_due: bool = False,
-                 mascot: MascotChoice | None = None) -> None:
+                 mascot: MascotChoice | None = None,
+                 install: AddOnWork | None = None) -> None:
         """`memory`: the controller of the life's own view, whose memory its Memory page
         shows (the chats' controller, `controller`, runs the save). `voice`: voice mode,
         the life's own voice (None: the chats') and what sets it, at once. `restart_due`:
@@ -481,7 +645,8 @@ class LifeSettingsDialog(QDialog):
         self.voice_rows = VoiceRows(
             self, voice[0] if voice is not None else None, controller,
             "When you talk with them; one of your voice provider's. Applies at once.",
-            own=voice[1:] if voice is not None else (None, lambda _voice: None))
+            own=voice[1:] if voice is not None else (None, lambda _voice: None),
+            natural=_natural_row(install))
         self.error = error_label()
         self.mascot_rows = MascotRows(self, mascot, controller,
                                       lambda text: say(self.error, text))
@@ -782,9 +947,11 @@ class SettingsDialog(QDialog):
                  settings: Settings, models: Sequence[ModelInfo], spent: float,
                  sessions: SubSessions | None = None, *, voice: VoiceMode | None = None,
                  suggest: tuple[bool, Callable[[bool], None]] | None = None,
-                 mascot: MascotChoice | None = None) -> None:
+                 mascot: MascotChoice | None = None,
+                 install: AddOnWork | None = None) -> None:
         """`suggest`: whether a chat suggests the user's next message, and what sets it.
-        `mascot`: the desktop mascot's packs and choice, which apply at once."""
+        `mascot`: the desktop mascot's packs and choice, which apply at once. `install`:
+        the app's work on add-ons, where it can install them."""
         super().__init__(parent)
         self.runtime, self.controller, self.settings = runtime, controller, settings
         self.sessions = sessions
@@ -850,7 +1017,8 @@ class SettingsDialog(QDialog):
 
         self.memory = MemoryDialog(self, controller, embedded=True)
         self.servers = McpDialog(self, runtime, controller, embedded=True)
-        self.voice_rows = VoiceRows(self, voice, controller, "When you talk with Kaden.")
+        self.voice_rows = VoiceRows(self, voice, controller, "When you talk with Kaden.",
+                                    natural=_natural_row(install))
         # A guess at the user's next message after a reply in a chat (the window's setting).
         self.suggest = Switch()
         self.suggest.setEnabled(suggest is not None)

@@ -19,11 +19,14 @@ app's; the life runs in another process, and modules never call each other.
   when wanted); a call only answers. Its description says it is for a moment that calls
   for it, and that nothing shows without a character. It runs unasked
   (`ShellFilesTools.confined`): it touches nothing, and a permission card would make the
-  mascot ask instead. Every agent has it; the mascot shows the life's and the chats',
+  mascot ask instead. Every agent whose frontend shows expressions has it; the mascot shows the life's and the chats',
   not a sub-session's.
-- **The desktop follows its calls without knowing it by name:** `ToolSpec.expression`
-  marks such a tool; the runtime names them to frontends as it names titles and icons
-  (`RuntimeSnapshot.expression_tools`, `ToolTitles.expressions`). On a `ToolStarted` of
+- **The desktop follows its calls without knowing it by name:** `ToolSpec.shown_in =
+  "expression"` marks such a tool; it is offered only to a frontend that shows
+  expressions (`FrontendInfo.shows`: the desktop app, and the life's process, told by
+  the app with `--shows`), and the runtime names such tools to frontends as it names
+  titles and icons (`RuntimeSnapshot.shown_tools`, `ToolTitles.shown`; see
+  [add-ons](../proposed/2026-11-30-add-ons.md)). On a `ToolStarted` of
   one, the window shows the call's `expression` on the mascot for a few seconds
   (`Mascot.express`, `EXPRESS_S` 4 s): the chats' through the window's controller
   (`MainWindow._mascot_heard`), the life's through `Life.take_expressions`.
@@ -50,6 +53,6 @@ app's; the life runs in another process, and modules never call each other.
   by name (`tests/test_tools_expression.py`, `tests/test_life.py`,
   `tests/test_desktop_window.py`, `tests/test_call_descriptions.py`).
 - A call shows as a step in the conversation, as any tool's does.
-- The contract grows by `ToolSpec.expression`, `RuntimeSnapshot.expression_tools` and
-  `ToolTitles.expressions`.
+- The contract carries displays in general (`ToolSpec.shown_in`, `FrontendInfo.shows`,
+  `RuntimeSnapshot.shown_tools`, `ToolTitles.shown`), of which expressions are one.
 - A pack made for a custom expression cannot have it shown; the list grows in code.

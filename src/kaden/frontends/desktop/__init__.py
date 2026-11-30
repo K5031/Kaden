@@ -29,6 +29,9 @@ from kaden.frontends.life import Life
 from kaden.frontends.sessions import SubSessions, user_words
 from kaden.runtime import backup
 
+# What the desktop shows of tool calls (FrontendInfo.shows): the mascot's expressions.
+SHOWS = ("expression",)
+
 
 def factory(options: dict[str, Any], paths: InstancePaths) -> DesktopFrontend:
     """Options: conversation_id (open it first; default: the newest)."""
@@ -52,14 +55,16 @@ class DesktopFrontend(Frontend):
         # The children it starts get the configuration it was started with.
         self.sessions = (SubSessions(data_dir, config_file=config_file)
                          if data_dir is not None else None)
-        self.life = Life(data_dir, config_file=config_file) if data_dir is not None else None
+        self.life = (Life(data_dir, config_file=config_file, shows=SHOWS)
+                     if data_dir is not None else None)
 
     def tools(self) -> Sequence[Tools]:
         return [self.sessions] if self.sessions is not None else []
 
     @property
     def info(self) -> FrontendInfo:
-        return FrontendInfo(name="desktop", interactive_permissions=True, kind="window")
+        return FrontendInfo(name="desktop", interactive_permissions=True, kind="window",
+                            shows=SHOWS)
 
     async def run(self, runtime: RuntimeAPI) -> None:
         """Returns when the main window closes or the runtime's event stream ends."""

@@ -3396,7 +3396,7 @@ async def test_the_mascot_shows_on_the_desktop_and_follows_kaden(make, qapp, tmp
     assert shown.state == "thinking"
     # An expression the agent makes, by a tool the snapshot names as one, shows a while.
     shown.pack.pictures["happy"] = shown.pack.pictures["thinking"]
-    marked = replace(thinking, expression_tools=("Expression",))
+    marked = replace(thinking, shown_tools={"Expression": "expression"})
     h.runtime.snapshot = lambda: marked  # type: ignore[method-assign]
     window._mascot_heard(ToolStarted(ToolCall("x", "Expression", {"expression": "happy"})))
     assert shown._expression == "happy"
@@ -3545,6 +3545,315 @@ async def test_what_is_typed_beside_the_mascot_goes_to_whom_it_follows(make, qap
     await eventually(lambda: window.mascot.reply.text() == "Still there?")
     assert "shutting down" in window.mascot.bubble.text()
     window.close()
+
+
+async def test_an_add_on_is_installed_and_removed_where_it_is_used(make, qapp, monkeypatch):
+    """Chatterbox, beside the voice provider: Install runs uv with its extra, shows how it
+    goes, then offers to start Kaden again; Remove runs it without. The work is the
+    window's: Settings opened again shows it under way, then done."""
+    from kaden import addons
+    from kaden.addons import UvTool
+    from kaden.frontends.desktop.settings import AddOnRow
+
+    ran: list[list[str]] = []
+    finish = asyncio.Event()
+
+    async def run(argv, line):
+        ran.append(argv)
+        line("Resolved 120 packages")
+        await finish.wait()
+        return 0
+    monkeypatch.setattr(addons, "run", run)
+    monkeypatch.setattr(addons, "installed", lambda addon: False)
+    monkeypatch.setattr(addons, "unfit", lambda addon, python=None: False)
+    h: Harness = await make()
+    await h.start()
+    window, _controller, _ = await open_window(h)
+    relaunched: list[bool] = []
+    monkeypatch.setattr(window, "relaunch", lambda: relaunched.append(True))
+    work = window.addon_work
+    work.relaunch = window.relaunch
+    work.tool = UvTool(frozenset({"desktop"}), "/src/Kaden", "3.14")
+    row = AddOnRow(addons.ADDONS[0], work)
+    assert row.button.text() == "Install" and "about 3 GB" in row.text()
+    row.button.click()
+    await eventually(lambda: ran)
+    assert ran[-1][-1] == "/src/Kaden[desktop,voice-gpu]"
+    await eventually(lambda: "Resolved 120 packages" in row.status.text())
+    assert not row.button.isEnabled() and not row.cancel.isHidden()
+    assert not row.busy.isHidden()
+    row.deleteLater()  # Settings closed while it runs
+    again = AddOnRow(addons.ADDONS[0], work)
+    assert "Resolved 120 packages" in again.status.text() and not again.button.isEnabled()
+    finish.set()
+    await eventually(lambda: not again.restart.isHidden())
+    assert "Restart Kaden" in again.restart.text() and again.busy.isHidden()
+    # Its module is not loaded until the restart: still "installed", as this run did.
+    assert "Installed" in AddOnRow(addons.ADDONS[0], work).status.text()
+    again.restart.click()
+    assert relaunched == [True]
+    # Installed: Remove, the same way.
+    monkeypatch.setattr(addons, "installed", lambda addon: True)
+    work.done.clear()
+    work.tool = UvTool(frozenset({"voice-gpu"}), "/src/Kaden", "3.14")
+    removing = AddOnRow(addons.ADDONS[0], work)
+    assert removing.button.text() == "Remove"
+    removing.button.click()
+    await eventually(lambda: len(ran) == 2)
+    assert ran[-1][-1] == "/src/Kaden[desktop]"
+    await eventually(lambda: "Removed" in removing.status.text())
+    window.close()
+
+
+async def test_an_install_is_cancelled_only_before_it_changes_kaden(make, qapp, monkeypatch):
+    """Downloading, Cancel stops it and nothing changed; once uv starts changing Kaden's
+    environment ("Prepared …"), stopping would leave it half done: no Cancel."""
+    from kaden import addons
+    from kaden.addons import UvTool
+    from kaden.frontends.desktop.settings import AddOnRow
+
+    step = asyncio.Event()
+    stopped: list[bool] = []
+
+    async def run(argv, line):
+        line("Downloading torch (800 MiB)")
+        try:
+            await step.wait()
+        except asyncio.CancelledError:
+            stopped.append(True)
+            raise
+        line("Prepared 40 packages in 3m")
+        await asyncio.Event().wait()
+        return 0
+    monkeypatch.setattr(addons, "run", run)
+    monkeypatch.setattr(addons, "installed", lambda addon: False)
+    monkeypatch.setattr(addons, "unfit", lambda addon, python=None: False)
+    h: Harness = await make()
+    await h.start()
+    window, _controller, _ = await open_window(h)
+    work = window.addon_work
+    work.tool = UvTool(frozenset(), "/src/Kaden", None)
+    row = AddOnRow(addons.ADDONS[0], work)
+    row.button.click()
+    await eventually(lambda: "Downloading" in row.status.text())
+    row.cancel.click()
+    await eventually(lambda: stopped)
+    assert "Stopped before anything" in row.status.text() and row.button.isEnabled()
+    row.button.click()
+    await eventually(lambda: "Downloading" in row.status.text())
+    step.set()
+    await eventually(lambda: "Prepared" in row.status.text())
+    assert row.cancel.isHidden()
+    work.cancel()  # no longer possible
+    assert work.running is not None
+    window.close()
+
+
+async def test_a_cancelled_install_does_not_take_over_the_next(make, qapp, monkeypatch):
+    """Cancel, then Install again before the first uv has ended: the second is the one
+    shown, and can be cancelled."""
+    from kaden import addons
+    from kaden.addons import UvTool
+    from kaden.frontends.desktop.settings import AddOnRow
+
+    ending = asyncio.Event()
+    started: list[int] = []
+
+    async def run(argv, line):
+        started.append(1)
+        line("Downloading torch")
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            await ending.wait()  # uv takes its time to stop
+            raise
+        return 0
+    monkeypatch.setattr(addons, "run", run)
+    monkeypatch.setattr(addons, "unfit", lambda addon, python=None: False)
+    h: Harness = await make()
+    await h.start()
+    window, _controller, _ = await open_window(h)
+    work = window.addon_work
+    work.tool = UvTool(frozenset(), "/src/Kaden", None)
+    row = AddOnRow(addons.ADDONS[0], work)
+    row.button.click()
+    await eventually(lambda: "Downloading" in row.status.text())
+    row.cancel.click()
+    row.button.click()
+    await eventually(lambda: len(started) == 2)
+    ending.set()
+    await asyncio.sleep(0.05)
+    assert work.running is addons.ADDONS[0] and not row.cancel.isHidden()
+    assert not row.button.isEnabled()
+    window.close()
+
+
+async def test_a_removal_cannot_be_cancelled(make, qapp, monkeypatch):
+    """Removing changes Kaden from its first step: stopped, it would be half removed."""
+    from kaden import addons
+    from kaden.addons import UvTool
+    from kaden.frontends.desktop.settings import AddOnRow
+
+    async def run(argv, line):
+        line("Resolved 40 packages")
+        await asyncio.Event().wait()
+        return 0
+    monkeypatch.setattr(addons, "run", run)
+    h: Harness = await make()
+    await h.start()
+    window, _controller, _ = await open_window(h)
+    work = window.addon_work
+    work.tool = UvTool(frozenset({"voice-gpu"}), "/src/Kaden", "3.14")
+    row = AddOnRow(addons.ADDONS[0], work)
+    assert row.button.text() == "Remove"
+    row.button.click()
+    await eventually(lambda: "Resolved" in row.status.text())
+    assert row.cancel.isHidden()
+    work.running = None  # let the window close
+    window.close()
+
+
+async def test_quitting_waits_for_uv_once_it_changes_kaden(make, qapp, monkeypatch):
+    """Quit while uv changes Kaden's environment: the app stays until it is done, then
+    closes; while it only downloads, quitting stops it."""
+    from kaden import addons
+    from kaden.addons import UvTool
+
+    finish = asyncio.Event()
+
+    async def run(argv, line):
+        line("Prepared 40 packages")
+        await finish.wait()
+        return 0
+    monkeypatch.setattr(addons, "run", run)
+    monkeypatch.setattr(addons, "unfit", lambda addon, python=None: False)
+    h: Harness = await make()
+    await h.start()
+    window, _controller, _ = await open_window(h)
+    closed: list[bool] = []
+    window.closed.connect(lambda: closed.append(True))
+    work = window.addon_work
+    work.tool = UvTool(frozenset(), "/src/Kaden", None)
+    work.start(addons.ADDONS[0])
+    await eventually(lambda: not work.cancellable)
+    window.quit()
+    assert not closed
+    finish.set()
+    await eventually(lambda: closed)
+    assert work.done == {"Chatterbox": True}
+
+
+async def test_quitting_while_it_downloads_stops_it(make, qapp, monkeypatch):
+    from kaden import addons
+    from kaden.addons import UvTool
+
+    stopped: list[bool] = []
+
+    async def run(argv, line):
+        line("Downloading torch")
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            stopped.append(True)
+            raise
+        return 0
+    monkeypatch.setattr(addons, "run", run)
+    monkeypatch.setattr(addons, "unfit", lambda addon, python=None: False)
+    h: Harness = await make()
+    await h.start()
+    window, _controller, _ = await open_window(h)
+    work = window.addon_work
+    work.tool = UvTool(frozenset(), "/src/Kaden", None)
+    work.start(addons.ADDONS[0])
+    await eventually(lambda: work.line == "Downloading torch")
+    window.quit()
+    await eventually(lambda: stopped)
+    assert work.running is None
+
+
+async def test_the_add_on_row_is_in_both_settings_windows(make, qapp, monkeypatch):
+    """The provider is the app's, shown in the chats' Settings and the life's alike: so
+    is Chatterbox's row, even with only Kokoro installed (no provider to choose)."""
+    from kaden import addons
+
+    monkeypatch.setattr(addons, "installed", lambda addon: False)
+    h: Harness = await make()
+    await h.start()
+    window, controller, _ = await open_window(h)
+    work = window.addon_work
+    for dialog in (SettingsDialog(window, h.runtime, controller, await h.runtime.settings(),
+                                  [], 0.0, install=work),
+                   LifeSettingsDialog(window, controller, "Ahri", "",
+                                      await h.runtime.settings(), 1.0, memory=controller,
+                                      install=work)):
+        assert dialog.voice_rows.natural is not None
+        assert dialog.voice_rows.natural.addon.name == "Chatterbox"
+        dialog.reject()
+    window.close()
+
+
+async def test_without_uv_it_says_how_instead(make, qapp, monkeypatch):
+    from kaden import addons
+    from kaden.frontends.desktop.settings import AddOnRow
+
+    monkeypatch.setattr(addons, "installed", lambda addon: False)
+    h: Harness = await make()
+    await h.start()
+    window, _controller, _ = await open_window(h)
+    row = AddOnRow(addons.ADDONS[0], window.addon_work)  # tool: None
+    assert not row.button.isEnabled()
+    assert 'uv tool install --python 3.14 --editable "Kaden[desktop,voice-gpu]"' in \
+        row.status.text()
+    window.close()
+
+
+async def test_a_failed_install_says_why_and_can_be_tried_again(make, qapp, monkeypatch):
+    from kaden import addons
+    from kaden.addons import UvTool
+    from kaden.frontends.desktop.settings import AddOnRow
+
+    async def run(argv, line):
+        line("error: No solution found")
+        return 1
+    monkeypatch.setattr(addons, "run", run)
+    monkeypatch.setattr(addons, "installed", lambda addon: False)
+    monkeypatch.setattr(addons, "unfit", lambda addon, python=None: False)
+    h: Harness = await make()
+    await h.start()
+    window, _controller, _ = await open_window(h)
+    window.addon_work.tool = UvTool(frozenset(), "/src/Kaden", None)
+    row = AddOnRow(addons.ADDONS[0], window.addon_work)
+    row.button.click()
+    await eventually(lambda: "No solution found" in row.status.text())
+    assert row.button.isEnabled() and row.restart.isHidden()
+    window.close()
+
+
+async def test_an_add_on_kadens_python_cannot_take_says_so(make, qapp, monkeypatch):
+    from kaden import addons
+    from kaden.addons import UvTool
+    from kaden.frontends.desktop.settings import AddOnRow
+
+    monkeypatch.setattr(addons, "installed", lambda addon: False)
+    monkeypatch.setattr(addons, "unfit", lambda addon, python=None: True)
+    h: Harness = await make()
+    await h.start()
+    window, _controller, _ = await open_window(h)
+    window.addon_work.tool = UvTool(frozenset(), "/src/Kaden", "3.13")
+    row = AddOnRow(addons.ADDONS[0], window.addon_work)
+    assert not row.button.isEnabled() and "Python 3.14" in row.status.text()
+    window.close()
+
+
+async def test_restart_kaden_ends_the_app_to_start_it_again(make, qapp, monkeypatch):
+    from kaden import addons
+
+    monkeypatch.setattr(addons, "relaunch", False)
+    h: Harness = await make()
+    await h.start()
+    window, _controller, _ = await open_window(h)
+    window.relaunch()
+    assert addons.relaunch and window._quitting
 
 
 async def test_the_mascot_is_chosen_in_the_lifes_settings_too(make, qapp, tmp_path):

@@ -244,6 +244,7 @@ class Launch:
     headless: bool = False
     subagents: bool = False
     unattended: bool = False
+    shows: str = ""
     show_config: bool = False
 
 
@@ -268,6 +269,10 @@ def parse_args(argv: Sequence[str] | None = None) -> Launch:
     parser.add_argument("--unattended", action="store_true",
                         help="with --headless: nobody answers prompts; what would ask is "
                              "refused or goes unanswered")
+    parser.add_argument("--shows", default="",
+                        help="with --headless: what the program driving it shows of tool "
+                             "calls, comma-separated (expression, board); tools shown "
+                             "elsewhere are not offered")
     parser.add_argument("--show-config", action="store_true",
                         help="print the effective config as TOML and exit")
     return Launch(**vars(parser.parse_args(argv)))
@@ -381,7 +386,10 @@ def load_config(args: Launch, *, launcher: str = WINDOW,
         modules[kind], running[kind] = ModuleSpec(target), chosen[kind]
     want = restart.frontend if restart is not None else chosen["frontend"]
     if args.headless:
-        flags = {k: True for k in ("subagents", "unattended") if getattr(args, k)}
+        flags: dict[str, Any] = {k: True for k in ("subagents", "unattended")
+                                 if getattr(args, k)}
+        if args.shows:
+            flags["shows"] = args.shows
         running["frontend"], modules["frontend"] = None, ModuleSpec(HEADLESS_FACTORY, flags)
     else:
         running["frontend"], modules["frontend"] = choose_frontend(want, modules["frontend"],

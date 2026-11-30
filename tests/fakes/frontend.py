@@ -77,9 +77,11 @@ type Script = Callable[[RuntimeAPI, "ScriptedFrontend"], Awaitable[None]]
 
 class ScriptedFrontend(Frontend):
     def __init__(self, script: Script | None = None, *, interactive: bool = True,
-                 kind: str = "terminal", options: dict[str, Any] | None = None):
+                 kind: str = "terminal", options: dict[str, Any] | None = None,
+                 shows: tuple[str, ...] = ()):
         self.script = script
-        self._info = FrontendInfo("scripted", interactive_permissions=interactive, kind=kind)
+        self._info = FrontendInfo("scripted", interactive_permissions=interactive, kind=kind,
+                                  shows=shows)
         self.options = options or {}
         self.recorder: Recorder | None = None
 

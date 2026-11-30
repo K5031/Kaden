@@ -330,3 +330,18 @@ async def test_a_bug_in_a_command_is_not_called_bad_parameters(make, clients, mo
     assert error["code"] == -32000 and error["data"]["type"] == "TypeError"
     assert "headless request snapshot failed" in caplog.text
     assert (await client.request("snapshot", nope=1))["error"]["code"] == -32602
+
+
+def test_it_shows_what_the_program_driving_it_says(tmp_path):
+    """--shows: what that program shows of tool calls, so the tools shown there are
+    offered (FrontendInfo.shows); nothing by default."""
+    from kaden.api import InstancePaths
+
+    assert launcher.parse_args(["--headless", "--shows", "expression,board"]).shows == \
+        "expression,board"
+    paths = InstancePaths(data_dir=tmp_path)
+    assert factory({"shows": "expression,board"}, paths).info.shows == ("expression", "board")
+    assert factory({}, paths).info.shows == ()
+    assert factory({"shows": " expression , "}, paths).info.shows == ("expression",)
+    with pytest.raises(ValueError, match="no such display: borad"):
+        factory({"shows": "borad"}, paths)

@@ -52,6 +52,7 @@ from kaden.api import (
     Decision,
     Document,
     Duty,
+    DutyKind,
     DutyScheduled,
     EventEnvelope,
     Failure,
@@ -640,7 +641,7 @@ class Runtime:
         self._tool_owner: dict[str, Tools] = {}  # the Tools module that offered each name
         self._titles: dict[str, str] = {}  # the offered tools' titles (ToolSpec.title)
         self._icons: dict[str, str] = {}  # and their icons (ToolSpec.icon)
-        self._expressions: tuple[str, ...] = ()  # those that show one (ToolSpec.expression)
+        self._displays: dict[str, str] = {}  # and the displays they are shown in (shown_in)
         # Each Tools module's panels (Tools.panels), by its place, ids prefixed with it.
         self._panels: dict[int, tuple[Panel, ...]] = {}
         self._panel_tasks: list[asyncio.Task[None]] = []
@@ -693,7 +694,7 @@ class Runtime:
             prompts=tuple(o.prompt for o in self._open.values()),
             tool_titles=dict(self._titles),
             tool_icons=dict(self._icons),
-            expression_tools=self._expressions,
+            shown_tools=dict(self._displays),
             panels=self._all_panels(),
             watches=self._watch_infos(),
         )
@@ -1553,6 +1554,16 @@ class Runtime:
         async with self._listing_lock:
             return await self._list_tools()
 
+    def _offered_here(self, spec: ToolSpec) -> bool:
+        """Whether a module's tool is offered here: one shown in a display only where the
+        frontend has it, a life's own only on a conversation with a life."""
+        if spec.shown_in is not None and spec.shown_in not in self._frontend.shows:
+            return False
+        if spec.life_only:
+            duty = self._conversation.duty if self._conversation is not None else None
+            return duty is not None and duty.kind is DutyKind.LIFE
+        return True
+
     async def _list_tools(self) -> dict[str, ToolSpec]:
         specs = dict(BUILTIN_TOOLS)
         conversation = self._conversation
@@ -1573,6 +1584,8 @@ class Runtime:
                               f"{type(module).__name__}.list_tools failed: {e}")
                 offered = []
             for spec in offered:
+                if not self._offered_here(spec):
+                    continue
                 if spec.name in specs:
                     self._log.decision("duplicate_tool_dropped", name=spec.name,
                                        module=type(module).__name__)
@@ -1585,10 +1598,10 @@ class Runtime:
         self._memory_tools, self._tool_owner = memory_tools, owners
         titles = {spec.name: spec.title for spec in specs.values() if spec.title}
         icons = {spec.name: spec.icon for spec in specs.values() if spec.icon}
-        expressions = tuple(spec.name for spec in specs.values() if spec.expression)
-        if (titles, icons, expressions) != (self._titles, self._icons, self._expressions):
-            self._titles, self._icons, self._expressions = titles, icons, expressions
-            self._emit(ToolTitles(dict(titles), dict(icons), expressions))
+        shown = {spec.name: spec.shown_in for spec in specs.values() if spec.shown_in}
+        if (titles, icons, shown) != (self._titles, self._icons, self._displays):
+            self._titles, self._icons, self._displays = titles, icons, shown
+            self._emit(ToolTitles(dict(titles), dict(icons), dict(shown)))
         deferrable = [s for s in specs.values() if s.deferrable and not s.deferred]
         searchable = [s for s in specs.values() if s.deferred]  # always, however few
         if sum(len(json.dumps(_definition(s))) for s in deferrable) > DEFER_OVER_CHARS:

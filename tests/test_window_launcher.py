@@ -145,3 +145,24 @@ def test_the_window_makes_no_folder_of_its_own(tmp_path, monkeypatch):
     window.main(["--data-dir", str(tmp_path)])
     assert roots == [(str(tmp_path), True)]
     assert len(loads) == 1  # once, to choose the loop: not again on it (keychain reads)
+
+
+def test_after_an_add_on_is_installed_it_starts_again_as_a_new_program(monkeypatch):
+    """New packages, and ones an install upgraded, load only in a new process: the
+    launcher starts itself again once the app has closed, with the same arguments."""
+    import sys
+
+    from kaden import addons, window
+
+    execed: list[list[str]] = []
+    monkeypatch.setattr(window, "run_frontends",
+                        lambda args, launcher: setattr(addons, "relaunch", True))
+    monkeypatch.setattr(window.os, "execv", lambda path, argv: execed.append(argv))
+    monkeypatch.setattr(addons, "relaunch", False)
+    window.main(["--conversation", "c1"])
+    assert execed == [[sys.executable, "-m", "kaden.window", "--conversation", "c1"]]
+    monkeypatch.setattr(window, "run_frontends", lambda args, launcher: None)
+    monkeypatch.setattr(addons, "relaunch", False)
+    execed.clear()
+    window.main([])
+    assert execed == []  # quit as usual: it ends

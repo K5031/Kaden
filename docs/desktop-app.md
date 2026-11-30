@@ -103,14 +103,20 @@ display, `kaden` says so and exits; see
 ### A natural voice
 
 With an NVIDIA GPU (about 5 GB of its memory free), Kaden can speak with a more natural
-voice, in voices copied from recordings, and understand you better. It needs Python 3.14 and a few GB more of
-libraries (PyTorch):
+voice, in voices copied from recordings, and understand you better. It needs Python 3.14
+and a few GB more of libraries (PyTorch). In Settings → General, or Ambient's own
+settings, **Chatterbox** sits under Voice provider: **Install** adds it, **Remove** takes it
+away again. It keeps going if you close the settings; **Cancel** stops an install while it is
+still downloading, before Kaden is changed. Quitting then stops it too; once Kaden is
+being changed, Kaden closes when it is done. When it is done, **Restart Kaden** starts
+Kaden again with it. That works when Kaden was installed with `uv tool install`;
+otherwise install it with Kaden yourself:
 
 ```bash
-uv tool install --python 3.14 --editable "Kaden[voice-gpu]"
+uv tool install --python 3.14 --editable "Kaden[desktop,voice-gpu]"
 ```
 
-Without the extra, or on Python 3.13, Kaden speaks with its usual voices. See
+Without it, or on Python 3.13, Kaden speaks with its usual voices. See
 [Talking with Kaden](using-kaden.md#talking-with-kaden).
 
 ## First start

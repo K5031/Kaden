@@ -13,7 +13,7 @@ from kaden.tools.shell_files import ShellFilesTools, expression
 def test_the_tool_offers_a_fixed_list_of_expressions(tmp_path: Path):
     specs = {s.name: s for s in asyncio.run(ShellFilesTools(tmp_path).list_tools())}
     spec = specs[expression.NAME]
-    assert spec.expression and spec.read_only and spec.deferred
+    assert spec.shown_in == "expression" and spec.read_only and spec.deferred
     choices = spec.parameters["properties"]["expression"]["enum"]
     assert choices == list(expression.EXPRESSIONS)
     assert {"happy", "surprised", "pouting", "embarrassed", "laughing", "waving"} <= set(choices)

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import sys
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -34,7 +35,12 @@ def parse_args(argv: Sequence[str] | None = None) -> Launch:
 
 
 def main(argv: Sequence[str] | None = None) -> None:
-    run_frontends(parse_args(argv), WINDOW)
+    from kaden import addons
+
+    arguments = list(sys.argv[1:] if argv is None else argv)
+    run_frontends(parse_args(arguments), WINDOW)
+    if addons.relaunch:  # an add-on changed what Kaden's environment holds: a new process
+        os.execv(sys.executable, [sys.executable, "-m", "kaden.window", *arguments])
 
 
 if __name__ == "__main__":

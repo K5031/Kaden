@@ -82,10 +82,13 @@ class Life:
     def __init__(self, data_dir: Path, *, daily_usd: float | None = DAILY_USD,
                  pace_s: tuple[float, float] = PACE_S,
                  command: Sequence[str] = (sys.executable, "-m", "kaden"),
-                 config_file: Path | None = None) -> None:
+                 config_file: Path | None = None, shows: Sequence[str] = ()) -> None:
+        """`shows`: what the app shows of its tool calls (FrontendInfo.shows), which its
+        process is told, so it is offered the tools shown there."""
         self.folder = data_dir / FOLDER
         self.parent_dir = data_dir
         self.config_file = config_file  # the parent's, given to its process
+        self.shows = tuple(shows)
         self.daily_usd, self.pace_s, self.command = daily_usd, pace_s, command
         self.listeners: list[Callable[[], None]] = []
         self.replies: list[str] = []  # what it said answering the user, this session
@@ -155,7 +158,9 @@ class Life:
         """Its tools that make an expression: as last said, or as its snapshot has them
         when it attached."""
         snapshot = self.snapshot
-        return self._expression_tools | set(snapshot.expression_tools if snapshot else ())
+        attached = snapshot.shown_tools if snapshot else {}
+        return self._expression_tools | {name for name, shown in attached.items()
+                                         if shown == "expression"}
 
     def take_questions(self) -> list[Prompt]:
         """What it began to wait on the user for (a permission, a question) since this was
@@ -191,7 +196,8 @@ class Life:
         live = self._live = await child.spawn(
             self.command, self.folder, cwd=self.home,
             conversation_id=self.conversation_id, env=env, on_event=self._event,
-            flags=("--subagents",))  # its own, unattended (kaden.frontends.headless)
+            flags=("--subagents",  # its own, unattended (kaden.frontends.headless)
+                   *((f"--shows={','.join(self.shows)}",) if self.shows else ())))
         try:
             if self.conversation_id is None:
                 self.conversation_id = (await live.start(StartOptions())).id
@@ -257,7 +263,8 @@ class Life:
         if envelope is not None and isinstance(envelope.event, PromptOpened):
             self._questions.append(envelope.event.prompt)
         if envelope is not None and isinstance(envelope.event, ToolTitles):
-            self._expression_tools = set(envelope.event.expressions)
+            self._expression_tools = {name for name, shown in envelope.event.shown.items()
+                                      if shown == "expression"}
         if (envelope is not None and isinstance(envelope.event, ToolStarted)
                 and envelope.event.call.name in self._makes_expressions()
                 and isinstance(made := envelope.event.call.arguments.get("expression"), str)):

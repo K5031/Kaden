@@ -29,6 +29,7 @@ from collections.abc import AsyncIterator, Sequence
 from typing import IO, Any
 
 from kaden.api import (
+    DISPLAYS,
     Frontend,
     FrontendInfo,
     InstancePaths,
@@ -68,7 +69,8 @@ async def _call(runtime: RuntimeAPI, method: str, args: dict[str, Any]) -> Any:
 
 def factory(options: dict[str, Any], paths: InstancePaths | None) -> HeadlessFrontend:
     """Options: start, conversation_id, model (as for every frontend); subagents (host
-    unattended sub-sessions; needs paths), unattended (no interactive permissions)."""
+    unattended sub-sessions; needs paths), unattended (no interactive permissions),
+    shows (what the program driving it shows of tool calls: DISPLAYS, comma-separated)."""
     start = None
     if options.get("start"):
         start = StartOptions(conversation_id=options.get("conversation_id"),
@@ -79,8 +81,12 @@ def factory(options: dict[str, Any], paths: InstancePaths | None) -> HeadlessFro
             raise ValueError("subagents need the instance's data folder")
         sessions = SubSessions(paths.data_dir, unattended=True,
                                config_file=paths.config_file)
+    shows = tuple(d.strip() for d in str(options.get("shows", "")).split(",") if d.strip())
+    if unknown := set(shows) - set(DISPLAYS):
+        raise ValueError(f"--shows: no such display: {', '.join(sorted(unknown))} "
+                         f"(one of {', '.join(DISPLAYS)})")
     return HeadlessFrontend(start=start, sessions=sessions,
-                            unattended=bool(options.get("unattended")))
+                            unattended=bool(options.get("unattended")), shows=shows)
 
 
 factory.display_name = "Headless (for programs)"  # type: ignore[attr-defined]
@@ -90,9 +96,9 @@ factory.kind = "terminal"  # type: ignore[attr-defined]
 class HeadlessFrontend(Frontend):
     def __init__(self, *, start: StartOptions | None = None, stdin: IO[bytes] | None = None,
                  stdout: IO[bytes] | None = None, sessions: SubSessions | None = None,
-                 unattended: bool = False) -> None:
+                 unattended: bool = False, shows: tuple[str, ...] = ()) -> None:
         self.start = start
-        self.sessions, self.unattended = sessions, unattended
+        self.sessions, self.unattended, self.shows = sessions, unattended, shows
         self._stdin, self._stdout = stdin, stdout
         self._write_lock = asyncio.Lock()
         self._writer: asyncio.StreamWriter | None = None
@@ -100,7 +106,8 @@ class HeadlessFrontend(Frontend):
 
     @property
     def info(self) -> FrontendInfo:
-        return FrontendInfo("headless", interactive_permissions=not self.unattended)
+        return FrontendInfo("headless", interactive_permissions=not self.unattended,
+                            shows=self.shows)
 
     def tools(self) -> Sequence[Tools]:
         return [self.sessions] if self.sessions is not None else []

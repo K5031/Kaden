@@ -26,7 +26,7 @@ SPEC = ToolSpec(
         "required": ["expression"],
         "additionalProperties": False,
     },
-    read_only=True, deferred=True, expression=True,
+    read_only=True, deferred=True, shown_in="expression",
 )
 
 

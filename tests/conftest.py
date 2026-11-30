@@ -246,6 +246,7 @@ async def make(tmp_path: Path, clean_env: pytest.MonkeyPatch):
         data_dir: Path | None = None,
         interactive: bool = True,
         kind: str = "terminal",
+        shows: tuple[str, ...] = (),
         **config: Any,
     ) -> Harness:
         trace: list[Any] = []
@@ -257,7 +258,7 @@ async def make(tmp_path: Path, clean_env: pytest.MonkeyPatch):
         fake = InMemoryMemory(store, trace=trace, **(memory_kw or {}))
         memory = memory or fake
         data_dir = data_dir or tmp_path / f"instance{len(harnesses)}"
-        frontend = ScriptedFrontend(interactive=interactive, kind=kind)
+        frontend = ScriptedFrontend(interactive=interactive, kind=kind, shows=shows)
         runtime = Runtime(
             core=core,
             memory=memory,

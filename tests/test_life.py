@@ -246,6 +246,24 @@ def test_what_it_asks_the_user_reaches_the_app(tmp_path):
     assert heard == [prompt]
 
 
+async def test_its_process_is_told_what_the_app_shows(tmp_path, monkeypatch):
+    """So it is offered the tools the app shows (the mascot's expressions)."""
+    import pytest
+
+    from kaden.frontends import child
+
+    spawned: dict = {}
+
+    async def spawn(command, folder, **kw):
+        spawned.update(kw)
+        raise OSError("not started in this test")
+    monkeypatch.setattr(child, "spawn", spawn)
+    life = Life(tmp_path, shows=("expression", "board"))
+    with pytest.raises(OSError):
+        await life.start()
+    assert "--shows=expression,board" in spawned["flags"]
+
+
 def test_the_expressions_it_makes_reach_the_app(tmp_path):
     """A call of a tool that shows an expression (named so by ToolTitles) is heard, so
     the app's mascot can show it; other calls are not."""
@@ -257,7 +275,7 @@ def test_the_expressions_it_makes_reach_the_app(tmp_path):
     happy = ToolCall("c0", "Expression", {"expression": "happy"})
     life._event(EventEnvelope(1, ToolStarted(happy)))
     assert shown == []  # not known yet as one
-    life._event(EventEnvelope(2, ToolTitles({}, {}, ("Expression",))))
+    life._event(EventEnvelope(2, ToolTitles({}, {}, {"Expression": "expression"})))
     life._event(EventEnvelope(3, ToolStarted(happy)))
     life._event(EventEnvelope(4, ToolStarted(ToolCall("c2", "Read", {"file_path": "x"}))))
     assert shown == ["happy"]
@@ -292,7 +310,7 @@ def test_the_expression_tools_it_had_when_attached_count_too(tmp_path, monkeypat
 
     snapshot = RuntimeSnapshot(1, AgentState.IDLE, None, None, None,
                                UsageSnapshot(Usage(), 0, 0.0), (), (),
-                               expression_tools=("Expression",))
+                               shown_tools={"Expression": "expression"})
     monkeypatch.setattr(Life, "snapshot", property(lambda _life: snapshot))
     life = Life(tmp_path)
     life._event(EventEnvelope(1, ToolStarted(ToolCall("c", "Expression",

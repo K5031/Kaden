@@ -11,6 +11,7 @@ kaden --headless --data-dir ~/units/writer
 | Option | Does |
 |---|---|
 | `--headless` | Use stdin and stdout for the program, as below |
+| `--shows` | What your program shows of tool calls, comma-separated: `expression` (a drawn agent's face), `board`. Tools shown there are offered only when you name it |
 | `--unattended` | Nobody answers prompts: a call that needs permission is refused, a question or plan goes unanswered, a proposal is refused, and the agent goes on without |
 | `--subagents` | Offer the `Agent` tool, as the desktop app's chats have it; its subagents run with `--unattended`, and what they spend counts toward this Kaden's (its daily amount too, where it has one) |
 | `--data-dir`, `--config`, `--conversation`, `--model`, `--maintenance-model`, `--permissions` | See [Starting](using-kaden.md#starting) |
@@ -76,8 +77,9 @@ such as when a tool server starts; most tools have none. Each tool's icon, if it
 one (`message`, `video`, `write`, `read`, `web`, `memory`, `command`, `screen`), comes the
 same way: the snapshot's `tool_icons` and `ToolTitles`'s `icons`. A tool whose calls show
 an expression of the agent (Kaden's `Expression`, which the desktop mascot shows) is
-named in the snapshot's `expression_tools` and `ToolTitles`'s `expressions`; its call's
-`expression` argument names the face.
+offered only when Kaden is started with `--shows expression`, and is named in the
+snapshot's `shown_tools` and `ToolTitles`'s `shown` (tool name → `expression`); its
+call's `expression` argument names the face.
 
 **States.** `StateChanged` carries `not_started`, `idle`, `thinking`, `running_tools`,
 `awaiting_permission`, `finishing`, `stopping`, `stopped` or `failed`. The agent is at

@@ -69,6 +69,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from kaden import addons
 from kaden.api import (
     AgentState,
     ConversationInfo,
@@ -113,7 +114,12 @@ from kaden.frontends.desktop.frame import DragArea, RoundedCorners, WindowEdges
 from kaden.frontends.desktop.made import MadePanel
 from kaden.frontends.desktop.mascot import Mascot, MascotChoice, mascot_state
 from kaden.frontends.desktop.panels import PanelsPane
-from kaden.frontends.desktop.settings import LifeSettingsDialog, McpDialog, SettingsDialog
+from kaden.frontends.desktop.settings import (
+    AddOnWork,
+    LifeSettingsDialog,
+    McpDialog,
+    SettingsDialog,
+)
 from kaden.frontends.desktop.sidebar import ConversationList, RowDelegate
 from kaden.frontends.desktop.tray import Tray
 from kaden.frontends.desktop.viewmodel import (
@@ -326,6 +332,8 @@ class MainWindow(QMainWindow):
         controller.folder_required = True  # its new chats get a folder before a message
         controller.ask_for_folder = self._offer_folders
         self.life = life  # the one who lives on, hosted by the app
+        self.addon_work = AddOnWork(controller, self.relaunch)  # outlives Settings
+        self._quit_after_addon = False
         self.life_dialog: LifeDialog | None = None
         # With a system tray, closing the window hides it and Kaden runs on; quit() quits.
         self.tray = Tray(self, self.bring_forward, self.quit) if tray else None
@@ -1399,7 +1407,7 @@ class MainWindow(QMainWindow):
         """An event of the chats: an expression their agent made shows on the mascot, and
         it follows their state."""
         if (self.mascot is not None and isinstance(event, ToolStarted)
-                and event.call.name in self.runtime.snapshot().expression_tools
+                and self.runtime.snapshot().shown_tools.get(event.call.name) == "expression"
                 and isinstance(made := event.call.arguments.get("expression"), str)):
             self.mascot.express(made)
         following_chats = self.life is None or not self.life.running
@@ -1460,6 +1468,22 @@ class MainWindow(QMainWindow):
             followed.state, life=life is not None, wake_at=followed.duty_wake_at,
             talking=self.voice.talking,
             asking=chats.state is waiting or (life is not None and life.state is waiting)))
+
+    async def _addons(self) -> AddOnWork:
+        """The add-ons' work, with how uv installed Kaden as it is now."""
+        self.addon_work.tool = await asyncio.to_thread(addons.found)
+        return self.addon_work
+
+    def _addon_settled(self) -> None:
+        if self.addon_work.running is None:
+            self.addon_work.changed.disconnect(self._addon_settled)
+            self.close()  # as asked, now uv is done
+
+    def relaunch(self) -> None:
+        """End Kaden and start it again as a new process (an add-on changed what its
+        environment holds; kaden.window does the starting)."""
+        addons.relaunch = True
+        self.quit()
 
     def quit(self) -> None:
         """Close the window and end Kaden, tray or not."""
@@ -2109,6 +2133,7 @@ class MainWindow(QMainWindow):
             dialog = SettingsDialog(self, self.runtime, self.home, settings, models, spent,
                                     self.sessions, voice=self.voice,
                                     mascot=self.mascot_choice(mascots),
+                                    install=await self._addons(),
                                     suggest=(self.suggest_next,
                                              lambda on: setattr(self, "suggest_next", on)))
             self._dialog = dialog
@@ -2176,7 +2201,8 @@ class MainWindow(QMainWindow):
                                                self.set_life_voice),
                                         restart_due=settings.restart_needed
                                         or life.model_waits,
-                                        mascot=self.mascot_choice(mascots))
+                                        mascot=self.mascot_choice(mascots),
+                                        install=await self._addons())
             dialog.saved = saved
             self._dialog = dialog
             if page is not None:
@@ -2194,6 +2220,16 @@ class MainWindow(QMainWindow):
                                       QIcon(str(app_menu.ICON)), 4000)
                 self.told_of_tray = True
             return
+        if (work := self.addon_work).running is not None:
+            if not work.cancellable:  # uv is changing Kaden: stopped now, it is half done
+                event.ignore()
+                self.home.model.notify(f"Kaden closes once {work.running.name} is "
+                                       "done: stopping it now would leave it half changed.")
+                if not self._quit_after_addon:
+                    self._quit_after_addon = True
+                    work.changed.connect(self._addon_settled)
+                return
+            work.cancel()  # still downloading: nothing changed yet
         if self.tray is not None:
             self.tray.hide()
         if self.mascot is not None:

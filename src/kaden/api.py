@@ -388,9 +388,12 @@ class ToolSpec:
     #   server's own title for its tool. Never sent to the model.
     icon: str | None = None  # one of TOOL_ICONS, which frontends may draw beside its calls
     #   (Continuous's timeline); None, or one a frontend does not know: a plain mark.
-    expression: bool = False  # True: a call shows an expression of the agent, named by
-    #   its `expression` argument, on a frontend that draws the agent (a desktop mascot).
-    #   Frontends learn which tools these are from RuntimeSnapshot.expression_tools.
+    shown_in: str | None = None  # one of DISPLAYS: a frontend shows its calls there, and
+    #   it is offered only to a frontend that has that display (FrontendInfo.shows).
+    #   "expression": a call names an expression of the agent (its `expression`
+    #   argument) for a drawn agent, such as a desktop mascot. Frontends learn which
+    #   tools these are from RuntimeSnapshot.shown_tools.
+    life_only: bool = False  # True: offered only on a conversation with a life
     #   Never sent to the model.
 
 
@@ -1888,7 +1891,8 @@ class RuntimeSnapshot:
     # permission or proposal prompt's details carry its tool's as "title".
     tool_titles: Mapping[str, str] = field(default_factory=dict)
     tool_icons: Mapping[str, str] = field(default_factory=dict)  # ToolSpec.icon, likewise
-    expression_tools: Sequence[str] = ()  # those with ToolSpec.expression, likewise
+    shown_tools: Mapping[str, str] = field(default_factory=dict)  # ToolSpec.shown_in,
+    #   likewise: tool name -> the display it is shown in
     panels: Sequence[Panel] = ()  # the Tools modules' (Tools.panels, PanelsChanged)
     watches: Sequence[WatchInfo] = ()  # the open conversation's (WatchesChanged)
 
@@ -2057,14 +2061,13 @@ class WatchesChanged:
 
 @dataclass(frozen=True, slots=True)
 class ToolTitles:
-    """The offered tools' titles, icons or expression tools changed (RuntimeSnapshot
-    .tool_titles, tool_icons, expression_tools): a listing found a tool server's tools, at a
-    request or soon after a conversation opened (a server may take a while to start). All
-    whole."""
+    """The offered tools' titles, icons or displays changed (RuntimeSnapshot.tool_titles,
+    tool_icons, shown_tools): a listing found a tool server's tools, at a request or soon
+    after a conversation opened (a server may take a while to start). All whole."""
 
     titles: Mapping[str, str]
     icons: Mapping[str, str] = field(default_factory=dict)
-    expressions: Sequence[str] = ()
+    shown: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)
@@ -2401,6 +2404,10 @@ class RuntimeAPI(Protocol):
         PlanModeChanged when it changes."""
 
 
+# What a frontend can show of an agent's tool calls (ToolSpec.shown_in, FrontendInfo.shows).
+DISPLAYS = ("expression", "board")
+
+
 @dataclass(frozen=True, slots=True)
 class FrontendInfo:
     name: str
@@ -2412,6 +2419,8 @@ class FrontendInfo:
     # "terminal" (run by kaden in a terminal) or "window" (run by the window launcher,
     # which a double-clicked app starts; it needs a display).
     kind: str = "terminal"
+    # The DISPLAYS it has: tools shown in another (ToolSpec.shown_in) are not offered.
+    shows: Sequence[str] = ()
 
 
 class Frontend(abc.ABC):
