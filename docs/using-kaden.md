@@ -322,8 +322,8 @@ their name turns it on and off at once, and is lit while they can see; the same 
 is **Spectator** in their settings. It is off until you turn it on, and they are
 told each time you turn it on or off.
 
-- **It looks every 15 seconds** and only acts when the screen changed and then settled,
-  not while a video plays or a page scrolls, and at most once every 3 minutes.
+- **It looks every 5 seconds** and only acts when the screen changed and then settled,
+  not while a video plays or a page scrolls. An unchanged screen costs no model calls.
 - **First a quick check:** the maintenance model looks at the picture and decides
   whether they would want to see it, by who they are and what they keep notes on. Only
   then are they woken with it. A cheaper maintenance model (Settings) makes watching

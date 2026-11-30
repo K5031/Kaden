@@ -1,7 +1,7 @@
 """Spectator's screen watch, for the built-in Tools: while the user lets it (their quick
 switch `spectator`), a life keeps watching their screen. It looks every LOOK_S and gives
 the screen once it changed and then settled, compared with the last one it gave, so slow
-change adds up; at most once per GAP_S. Each outcome asks the runtime to screen it first
+change adds up. Each outcome asks the runtime to screen it first
 (ToolOutput.screen_first). See .agents/notes/implemented/2026-11-23-spectator.md."""
 
 from __future__ import annotations
@@ -10,7 +10,6 @@ import asyncio
 import base64
 import io
 import logging
-import time
 
 from PIL import Image as Picture
 from PIL import ImageChops, ImageStat
@@ -22,8 +21,7 @@ logger = logging.getLogger(__name__)
 
 NAME = "ScreenWatch"
 SETTING = "spectator"
-LOOK_S = 15.0  # between captures
-GAP_S = 180.0  # after an outcome, before the next look
+LOOK_S = 5.0  # between captures
 CHANGE = 0.08  # mean difference of thumbnail pixels, 0-1, that counts as changed
 THUMB = (64, 36)  # greyscale, for comparing
 LONG_EDGE = 1568  # what the agent is given, at most; providers scale to about this anyway
@@ -54,12 +52,10 @@ USER_SETTING = ToolSetting(
 class ScreenWatch:
     """One watcher per Tools module: what it last gave is kept between calls."""
 
-    def __init__(self, capture: Capture, *, look_s: float = LOOK_S,
-                 gap_s: float = GAP_S) -> None:
+    def __init__(self, capture: Capture, *, look_s: float = LOOK_S) -> None:
         self._capture = capture
-        self._look_s, self._gap_s = look_s, gap_s
+        self._look_s = look_s
         self._given: Picture.Image | None = None  # the thumbnail of what it last gave
-        self._next = 0.0  # monotonic time of the next look
         self._looking = False
 
     async def look(self) -> ToolOutput:
@@ -77,7 +73,6 @@ class ScreenWatch:
 
     async def _look(self) -> ToolOutput:
         """Its outcome's confirm marks it given."""
-        await asyncio.sleep(max(0.0, self._next - time.monotonic()))
         changed: Picture.Image | None = None  # the last look, when it differed
         while True:
             try:
@@ -98,7 +93,6 @@ class ScreenWatch:
 
         def confirm() -> None:
             self._given = thumb
-            self._next = time.monotonic() + self._gap_s
 
         image = Image("image/jpeg", base64.b64encode(data).decode(), "screen.jpg")
         return ToolOutput("The user's screen now:", attachments=(image,), confirm=confirm,

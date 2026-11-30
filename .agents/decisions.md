@@ -1353,10 +1353,10 @@ The design is in [the note](notes/implemented/2026-11-23-spectator.md); the choi
 
 | Choice | Decision |
 |---|---|
-| Timings | A look every 15 s (`LOOK_S`), 3 min after an outcome before the next look (`GAP_S`), whether the gate let it through or not, so at most 20 gate requests an hour |
+| Timings | A look every 5 s (`LOOK_S`); after an outcome is confirmed (let through and delivered, or turned away) the next look follows at once, so a settled change reaches the gate within 5–10 s |
 | Changed | Mean absolute difference of 64 × 36 greyscale thumbnails (bilinear), 0–1, at least 0.08 (`CHANGE`) from the last outcome given; settled: the next look within 0.08 of it. The first look after the switch is turned on counts as changed |
 | The picture | JPEG, quality 80, at most 1568 px on the long edge (`LONG_EDGE`) |
-| Failed capture | Logged at info, nothing given, looked at again after `LOOK_S`; never the watch's error back-off, so it resumes within 15 s of the screen unlocking |
+| Failed capture | Logged at info, nothing given, looked at again after `LOOK_S`; never the watch's error back-off, so it resumes within 5 s of the screen unlocking |
 | The gate's request | `SCREEN_SYSTEM`; the life's instruction, at most 40 of its notes' titles (`SCREEN_NOTE_TITLES`), the question and the outcome's text between `<<< >>>`, its pictures; 60 tokens out. A first line starting with "no" turns it away; anything else lets it through. Reasons are logged as `watch_screened` |
 | The question | `spectator.QUESTION`: whether the agent would want to see the screen as it is now, enough to look up from what it is doing |
 | The button | The switch's icon (`screen`), accent while on, muted while off; tooltip "<title>: on. <description>" (or off) |

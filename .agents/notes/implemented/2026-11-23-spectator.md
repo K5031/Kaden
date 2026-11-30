@@ -35,13 +35,13 @@ changed (a new tab, scrolled code, a loading screen) are nothing it would remark
 ### Three layers
 
 1. **Change filter** (`ScreenWatch`, `kaden.tools.shell_files.spectator`): a capture
-   every `LOOK_S` (15 s), shrunk to a 64 × 36 greyscale thumbnail (Pillow), compared with
+   every `LOOK_S` (5 s), shrunk to a 64 × 36 greyscale thumbnail (Pillow), compared with
    the thumbnail of the last outcome it gave: the mean difference of pixels, 0–1. Above
    `CHANGE` (0.08) it looks once more and gives an outcome only if that look is within
    `CHANGE` of it (a settled screen, not a scroll or a video in motion). Comparing with
-   the last outcome, not the last look, lets slow change add up. After an outcome it
-   waits `GAP_S` (3 min) before looking again. A failed capture (a locked screen, say)
-   gives nothing, and it keeps looking. What it gave becomes the comparison only in
+   the last outcome, not the last look, lets slow change add up. Once an outcome is
+   confirmed it looks again at once: no gap, the gate is the brake. A failed capture (a
+   locked screen, say) gives nothing, and it keeps looking. What it gave becomes the comparison only in
    `ToolOutput.confirm`, so an outcome never delivered is given again. One look runs at
    a time: a second call (the agent's own, beside the kept watch) is refused for good.
 2. **Salience gate** (the runtime): the outcome carries `screen_first`, a question. The
@@ -101,6 +101,11 @@ changed (a new tab, scrolled code, a loading screen) are nothing it would remark
   happened.
 - **Fixed interval firings** (a picture every 10 minutes). Pays a wake for every
   unchanged or dull screen, and wakes it because time passed.
+- **A gap after each outcome** (3 minutes, the first build): bounded the gate to 20
+  requests an hour on a busy screen, but held back the moments the gate exists to pass;
+  the gate and the daily amount bound cost, and a day of logs shows what it is.
+- **Looking as fast as captures come back.** Keeps a core busy decoding full-screen PNGs,
+  and two looks a fraction of a second apart look "settled" mid-scroll.
 - **Change filter alone** (one wake per 10 minutes at most). No gate in the contract, but
   every settled change is a full wake; the gate costs a short request per change and
   spares most wakes.
@@ -132,12 +137,13 @@ changed (a new tab, scrolled code, a loading screen) are nothing it would remark
   `tests/test_tools_spectator.py`, `tests/test_desktop_window.py`).
 - Everything on screen goes to the provider: chats with Kaden, a password field, a bank
   page. The docs say to turn it off first.
-- Cost: at most 20 gate requests an hour (about 2k tokens each with the picture), and the
+- Cost: a gate request (about 2k tokens with the picture) per settled change, at most one
+  per two looks (10 s) on a screen that never stops changing, about 360 an hour; and the
   wakes the gate passes, each with its picture in context until compaction. With a
-  maintenance model that cannot see images every settled change wakes the life, up to 20
-  an hour, held by its daily amount.
+  maintenance model that cannot see images every settled change wakes the life, held by
+  its daily amount.
 - The gate's taste is a small model's: it may miss a joke or a subtle bug. Its logged
   reasons show what it turned away.
-- The thresholds (`LOOK_S`, `CHANGE`, `GAP_S`) are first guesses, checked against a day
+- The thresholds (`LOOK_S`, `CHANGE`) are first guesses, checked against a day
   of logs on KDE.
 - Pillow is a direct dependency.

@@ -1,5 +1,5 @@
 """Spectator's screen watch: it looks every few seconds and gives the screen once it changed
-and settled, compared with the last one it gave, at most once per gap
+and settled, compared with the last one it gave
 (.agents/notes/implemented/2026-11-23-spectator.md)."""
 
 from __future__ import annotations
@@ -41,8 +41,8 @@ class Screens:
         return shot
 
 
-def watcher(capture: Screens, gap: float = 0.0) -> spectator.ScreenWatch:
-    return spectator.ScreenWatch(capture, look_s=0.001, gap_s=gap)
+def watcher(capture: Screens) -> spectator.ScreenWatch:
+    return spectator.ScreenWatch(capture, look_s=0.001)
 
 
 async def gives(watch: spectator.ScreenWatch, within: float = 0.5):
@@ -106,15 +106,6 @@ async def test_until_confirmed_what_it_gave_is_not_the_one_compared_with():
     assert (await gives(watch)).attachments
 
 
-async def test_after_an_outcome_it_waits_out_the_gap():
-    watch = watcher(Screens(png(40)), gap=0.3)
-    (await gives(watch)).confirm()
-    watch._capture = Screens(png(200))
-    assert await gives_nothing(watch)
-    assert watch._capture.taken == 0  # not even looking meanwhile
-    await gives(watch, within=1.0)
-
-
 async def test_a_failed_capture_gives_nothing_and_it_keeps_looking():
     capture = Screens(ScreenError("locked"), ScreenError("locked"), png(40))
     output = await gives(watcher(capture))
@@ -154,8 +145,8 @@ def test_the_switch_is_a_quick_one_and_off_by_default():
 async def test_one_look_at_a_time():
     """A second call while one looks (the agent's own, beside the one Kaden keeps) is
     refused for good, so the screen is never watched twice."""
-    watch = watcher(Screens(png(40)), gap=60)
-    (await gives(watch)).confirm()  # the next waits out the gap
+    watch = watcher(Screens(png(40)))
+    (await gives(watch)).confirm()  # unchanged from now on: the next look goes on
     first = asyncio.create_task(watch.look())
     await asyncio.sleep(0.01)
     second = await gives(watch)
