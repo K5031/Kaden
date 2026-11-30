@@ -171,8 +171,82 @@ async def test_the_chosen_mascot_and_its_size_are_kept_with_the_look(tmp_path):
     assert await window_module.load_mascot(saved) == (None, mascot.DEFAULT_SIZE)  # off
     await window_module.save_look(saved, mascot="fox", mascot_size=150)
     assert await window_module.load_mascot(saved) == ("fox", 150)
+    assert await window_module.load_mascot_says(saved) is False  # off by default
+    await window_module.save_look(saved, mascot="fox", mascot_says=True)
+    assert await window_module.load_mascot_says(saved) is True
     saved.write_text('{"mascot": 3, "mascot_size": "big"}')
     assert await window_module.load_mascot(saved) == (None, mascot.DEFAULT_SIZE)
     saved.write_text('{"mascot": "fox", "mascot_size": 5}')  # held to what Settings allows
     assert await window_module.load_mascot(saved) == ("fox", mascot.MIN_SIZE)
 
+
+
+def test_what_it_says_shows_beside_it_until_clicked_or_new(tmp_path, qapp):
+    """A bubble beside the picture, wide enough to read, inside its own window (Wayland
+    places no window beside another); a click puts it away, new words bring it back."""
+    widget = Mascot()
+    widget.set_pack(load_pack(pack(tmp_path / "fox", "idle")))
+    widget.set_size(128)
+    alone = widget.width()
+    widget.say("Oh, the Hotel California solo! Are you learning it?")
+    assert widget.bubble.isVisibleTo(widget) and "Hotel California" in widget.bubble.text()
+    assert widget.width() >= alone + mascot.BUBBLE_WIDTH
+    assert widget.bubble.x() >= alone  # beside, not over, the picture
+    widget.show()
+    clicks = widget.windowHandle().mask()
+    assert clicks.contains(widget.bubble.geometry().center())  # clicks land on it
+    widget._bubble_clicked()
+    assert not widget.bubble.isVisibleTo(widget) and widget.width() == alone
+    widget.say("Something new")
+    assert widget.bubble.isVisibleTo(widget) and widget.bubble.text() == "Something new"
+    widget.say("")  # nothing to say: none
+    assert not widget.bubble.isVisibleTo(widget)
+    widget.close()
+
+
+def test_long_words_end_in_an_ellipsis(tmp_path, qapp):
+    widget = Mascot()
+    widget.set_pack(load_pack(pack(tmp_path / "fox", "idle")))
+    widget.say("word " * 2000)
+    assert widget.bubble.text().endswith("…")
+    assert len(widget.bubble.text()) <= mascot.BUBBLE_CHARS + 1
+
+
+def test_a_tall_bubble_leaves_the_picture_where_it_is(tmp_path, qapp):
+    """The window keeps its top on screen: the picture stays at the top, and words
+    taller than it hang below beside it."""
+    widget = Mascot()
+    widget.set_pack(load_pack(pack(tmp_path / "fox", "idle")))
+    widget.set_size(64)
+    widget.show()
+    alone = widget.windowHandle().mask()
+    widget.say("A line of words. " * 30)
+    assert widget.height() > 64 + 64
+    assert widget.windowHandle().mask().contains(alone.boundingRect().center())  # in place
+    assert widget.bubble.y() == 0
+    widget.close()
+
+
+def test_pictures_and_markup_in_words_are_left_out(tmp_path, qapp):
+    """Words are the agent's, from whatever it read: no image (a local file would load),
+    no HTML."""
+    widget = Mascot()
+    widget.set_pack(load_pack(pack(tmp_path / "fox", "idle")))
+    widget.say('Look ![x](/etc/big.png) here <img src="/etc/big.png"> **now**')
+    assert "big.png" not in widget.bubble.text() and "<img" not in widget.bubble.text()
+    assert "**now**" in widget.bubble.text()
+
+
+def test_a_right_click_on_the_bubble_is_its_menu(tmp_path, qapp):
+    from PySide6.QtCore import QPointF
+    from PySide6.QtGui import QMouseEvent
+
+    widget = Mascot()
+    widget.set_pack(load_pack(pack(tmp_path / "fox", "idle")))
+    widget.say("Hi")
+    event = QMouseEvent(QMouseEvent.Type.MouseButtonPress, QPointF(5, 5), QPointF(5, 5),
+                        Qt.MouseButton.RightButton, Qt.MouseButton.RightButton,
+                        Qt.KeyboardModifier.NoModifier)
+    widget.bubble.mousePressEvent(event)
+    assert not event.isAccepted()  # on to the mascot, whose menu it is
+    assert widget.bubble.isVisibleTo(widget)

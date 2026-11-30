@@ -89,6 +89,7 @@ class Life:
         self.daily_usd, self.pace_s, self.command = daily_usd, pace_s, command
         self.listeners: list[Callable[[], None]] = []
         self.replies: list[str] = []  # what it said answering the user, this session
+        self.said: list[str] = []  # its words to the user, answering or not, this session
         self._messages: list[str] = []  # what it said by itself, not yet taken
         self._questions: list[Prompt] = []  # what it waits on the user for, not yet taken
         self._expressions: list[str] = []  # the expressions it made, not yet taken
@@ -268,6 +269,7 @@ class Life:
                 self._asked = message.from_user
             elif message.role is Role.ASSISTANT and text:
                 (self.replies if self._asked else self._messages).append(text)
+                self.said.append(text)
         self._changed()
 
     def _ended(self) -> None:

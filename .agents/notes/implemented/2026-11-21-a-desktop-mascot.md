@@ -74,6 +74,16 @@ model, which the user makes.
   | `idle`     | anything else |
 
   No tool is known by name.
+- **What it says** (**Show what they say**, `desktop.json` `mascot_says`, off by
+  default): the words of the agent it follows, the life's (`Life.said`, each once) while
+  it runs, else the chats' (their assistant messages' text, not their thinking), in a
+  bubble beside it (`Bubble`, `BUBBLE_WIDTH` 380 px of text, `BUBBLE_CHARS` 600 then
+  "…"; pictures and HTML left out, as a local picture would load). The bubble is part of
+  the mascot's window, which grows to hold it: Wayland places no window beside another.
+  The picture keeps the window's top, so words taller than it hang below. It stays until
+  clicked or new words come. Words said while Kaden's window is active, or while the
+  setting is off, are not shown later, and making Kaden's window active puts the bubble
+  away: what it said is read there.
 - **Motion from stills, in code:** a breath (the picture stretches up from its feet by up
   to 1.2 % and back, every 3.6 s, into room left above it, the mask covering how far it
   rises); a blink (the `-blink` picture for 140 ms, every 2.5 to
@@ -99,6 +109,10 @@ model, which the user makes.
   user's choice; packs make it one of many.
 - **A manifest per pack** (frame counts, names). Names by file say the same with nothing
   to write.
+- **The bubble as a window of its own.** It could be any size, but on Wayland it could
+  not be put beside the mascot, nor follow it when dragged.
+- **The bubble until a reading time passes.** A long message would go before it was
+  read; the user chose until clicked or new.
 - **The widget's mask** (`QWidget.setMask`) for the click-through. Qt repaints a masked
   widget only inside its mask, so after a change of pose the last one's pixels stayed
   outside it (a second tail, black patches on KDE Wayland).

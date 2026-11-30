@@ -71,6 +71,7 @@ class DesktopFrontend(Frontend):
             MainWindow,
             load_look,
             load_mascot,
+            load_mascot_says,
             load_suggest,
             load_themes,
             load_view,
@@ -106,6 +107,7 @@ class DesktopFrontend(Frontend):
             await window.voice.restore(await load_voice(self.zoom_file))
             window.set_life_voice(await load_voice(self.zoom_file, life=True))
             chosen, window.mascot_size = await load_mascot(self.zoom_file)
+            window.mascot_says = await load_mascot_says(self.zoom_file)
             controller.command(window.use_mascot(chosen))
             if await load_voice_at_start(self.zoom_file):
                 window.voice.load_at_start = True
@@ -141,7 +143,8 @@ class DesktopFrontend(Frontend):
                                 suggest=window.suggest_next,
                                 life_voice=window.life_voice,
                                 mascot=window.mascot_name,
-                                mascot_size=window.mascot_size)
+                                mascot_size=window.mascot_size,
+                                mascot_says=window.mascot_says)
 
     async def _hand_over(self, data_dir: Path) -> None:
         """Another Kaden has the data folder: bring its window forward, or, when none

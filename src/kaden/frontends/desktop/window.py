@@ -72,14 +72,17 @@ from PySide6.QtWidgets import (
 from kaden.api import (
     AgentState,
     ConversationInfo,
+    MessageCommitted,
     ModelInfo,
     PermissionPolicy,
     PermissionRule,
     Prompt,
     PromptKind,
+    Role,
     RuntimeAPI,
     RuntimeEvent,
     SettingsUpdate,
+    Text,
     ToolStarted,
     ToolValue,
 )
@@ -198,15 +201,16 @@ async def load_themes(folder: Path) -> None:
 async def save_look(path: Path, voice: str = DEFAULT_VOICE, *, life: bool = False,
                     load_voice: bool = False, suggest: bool = False,
                     life_voice: str | None = None, mascot: str | None = None,
-                    mascot_size: int = mascot_module.DEFAULT_SIZE) -> None:
+                    mascot_size: int = mascot_module.DEFAULT_SIZE,
+                    mascot_says: bool = False) -> None:
     """Remember the zoom and the theme in use, the voice chosen, whether the life's view
     was open (so the app opens on it again), whether voice loads at start, whether a
     chat suggests the user's next message, the life's own voice (None: the chats'), and
-    the desktop mascot (None: off) and its size."""
+    the desktop mascot (None: off), its size and whether it shows what is said."""
     look = json.dumps({"zoom": theme.zoom(), "theme": theme.choice(), "voice": voice,
                        "life": life, "load_voice": load_voice, "suggest": suggest,
                        "life_voice": life_voice, "mascot": mascot,
-                       "mascot_size": mascot_size})
+                       "mascot_size": mascot_size, "mascot_says": mascot_says})
     await asyncio.to_thread(path.write_text, look, encoding="utf-8")
 
 
@@ -249,6 +253,11 @@ async def load_mascot(path: Path) -> tuple[str | None, int]:
         return (name if isinstance(name, str) else None,
                 min(mascot_module.MAX_SIZE, max(mascot_module.MIN_SIZE, size)))
     return await asyncio.to_thread(read)
+
+
+async def load_mascot_says(path: Path) -> bool:
+    """Whether the user wants what is said shown beside the mascot."""
+    return await _saved(path, "mascot_says")
 
 
 async def load_voice(path: Path, *, life: bool = False) -> str | None:
@@ -338,6 +347,8 @@ class MainWindow(QMainWindow):
         self.mascot_name: str | None = None
         self.mascot_size = mascot_module.DEFAULT_SIZE
         self._mascot_chosen = 0  # counts choices, so a slow load does not undo a later one
+        self.mascot_says = False  # what is said shows beside it (desktop.json)
+        self._life_said_seen = 0  # how many of the life's words (Life.said) were seen
         self._themes_watch = QFileSystemWatcher(self)
         # One save may change a file and the folder both: one read for them, a moment on.
         self._themes_due = QTimer(self, singleShot=True, interval=150)
@@ -804,6 +815,9 @@ class MainWindow(QMainWindow):
                             QEvent.Type.WindowStateChange):  # maximize becomes restore
             self._icons = None
             self._paint_icons()
+        if (event.type() == QEvent.Type.ActivationChange and self.isActiveWindow()
+                and self.mascot is not None):
+            self.mascot.say("")  # what it said is read here
 
     def choose_permissions(self, policy: PermissionPolicy) -> None:
         """Change what the agent may do; doing more without asking is confirmed first."""
@@ -1333,6 +1347,12 @@ class MainWindow(QMainWindow):
         self._mascot_follows()
         shown.show()
 
+    def set_mascot_says(self, on: bool) -> None:
+        """Show what is said beside the mascot, or not (what shows is put away)."""
+        self.mascot_says = on
+        if not on and self.mascot is not None:
+            self.mascot.say("")
+
     def set_mascot_size(self, size: int) -> None:
         self.mascot_size = min(mascot_module.MAX_SIZE, max(mascot_module.MIN_SIZE, size))
         if self.mascot is not None:
@@ -1346,7 +1366,8 @@ class MainWindow(QMainWindow):
                                            self._mascots_dir)
         return MascotChoice(names, self.mascot_name, self.mascot_size,
                             lambda name: self.home.command(self.use_mascot(name)),
-                            self.set_mascot_size, import_)
+                            self.set_mascot_size, import_, self.mascot_says,
+                            self.set_mascot_says)
 
     def _mascot_heard(self, event: RuntimeEvent) -> None:
         """An event of the chats: an expression their agent made shows on the mascot, and
@@ -1355,6 +1376,13 @@ class MainWindow(QMainWindow):
                 and event.call.name in self.runtime.snapshot().expression_tools
                 and isinstance(made := event.call.arguments.get("expression"), str)):
             self.mascot.express(made)
+        following_chats = self.life is None or not self.life.running
+        if (self.mascot is not None and self.mascot_says and following_chats
+                and not self.isActiveWindow() and isinstance(event, MessageCommitted)
+                and event.message.role is Role.ASSISTANT and not event.message.hidden
+                and (words := "".join(b.text for b in event.message.blocks
+                                      if isinstance(b, Text)).strip())):
+            self.mascot.say(words)
         self._mascot_follows()
 
     def _life_expressed(self) -> None:
@@ -1368,6 +1396,13 @@ class MainWindow(QMainWindow):
     def _mascot_follows(self) -> None:
         """The mascot shows what the life does while it runs, else the chats' agent; a
         card waiting in either is asking, voice playing is talking."""
+        if self.life is not None and len(self.life.said) > self._life_said_seen:
+            # The life's new words, each once: shown if the mascot is to say them now,
+            # else gone (read in Kaden's window, or not asked for).
+            self._life_said_seen = len(self.life.said)
+            if (self.mascot is not None and self.mascot_says and self.life.running
+                    and not self.isActiveWindow()):
+                self.mascot.say(self.life.said[-1])
         if self.mascot is None:
             return
         chats = self.runtime.snapshot()

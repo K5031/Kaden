@@ -2583,6 +2583,7 @@ class FakeLife:
         self.has_lived, self.name, self.about = has_lived, "Kaden", ""
         self.model: str | None = None
         self.made: list[str] = []  # expressions it made, not yet taken
+        self.said: list[str] = []  # its words to the user, this session
         self.started_model: str | None = None  # as its process started
 
     @property
@@ -2594,6 +2595,7 @@ class FakeLife:
 
 
     home = Path("/nowhere/home")
+    snapshot: Any = None  # not attached: the mascot shows the chats' state
 
     @property
     def running(self) -> bool:
@@ -3389,6 +3391,71 @@ async def test_an_expression_the_life_makes_shows_on_the_mascot(make, qapp, tmp_
     window.close()
 
 
+async def test_what_kaden_says_shows_beside_the_mascot_when_asked(make, qapp, tmp_path):
+    """With "Show what they say" on: the words of the agent the mascot follows (the
+    life's while it runs, else the chats'), not its thinking."""
+    from PySide6.QtGui import QColor, QImage
+
+    from kaden.api import Message, MessageCommitted, Reasoning, Text
+
+    folder = tmp_path / "mascots" / "fox"
+    folder.mkdir(parents=True)
+    image = QImage(32, 32, QImage.Format.Format_ARGB32)
+    image.fill(QColor(10, 0, 0))
+    image.save(str(folder / "idle.png"))
+    h: Harness = await make()
+    await h.start()
+    them: Harness = await make()
+    await them.start()
+    life = FakeLife(them.runtime)
+    life.started = 0  # not running: the mascot follows the chats
+    controller = Controller(h.runtime, ConversationModel())
+    window = MainWindow(h.runtime, controller, tmp_path / "desktop.json", life=life)
+    asyncio.create_task(controller.run())
+    await window.use_mascot("fox")
+    shown = window.mascot
+    assert shown is not None
+    said = MessageCommitted(Message("m1", Role.ASSISTANT, (
+        Reasoning("hmm"), Text("Ready when you are.")), 0.0))
+    window._mascot_heard(said)
+    assert not shown.bubble.isVisibleTo(shown)  # off by default
+    window.set_mascot_says(True)
+    window._mascot_heard(said)
+    assert shown.bubble.text() == "Ready when you are."
+    hidden = MessageCommitted(Message("m2", Role.ASSISTANT, (Text("for the model"),),
+                                      0.0, hidden=True))
+    window._mascot_heard(hidden)
+    assert shown.bubble.text() == "Ready when you are."
+    # Kaden's window in front: what it says is read there, so the bubble goes, and
+    # does not come back when the user leaves.
+    window.isActiveWindow = lambda: True  # type: ignore[method-assign]
+    window.changeEvent(QEvent(QEvent.Type.ActivationChange))
+    assert not shown.bubble.isVisibleTo(shown)
+    window._mascot_heard(said)
+    assert not shown.bubble.isVisibleTo(shown)
+    window.isActiveWindow = lambda: False  # type: ignore[method-assign]
+    window.changeEvent(QEvent(QEvent.Type.ActivationChange))
+    assert not shown.bubble.isVisibleTo(shown)
+    life.started = 1  # it runs: its words, not the chats'
+    life.said = ["Morning! The otters are back."]
+    window._mascot_follows()
+    assert shown.bubble.text() == "Morning! The otters are back."
+    window._mascot_heard(said)  # the chats' are not the life's
+    assert shown.bubble.text() == "Morning! The otters are back."
+    shown._bubble_clicked()
+    life.said.append("Morning! The otters are back.")  # the same words, said again: new
+    window._mascot_follows()
+    assert shown.bubble.isVisibleTo(shown)
+    # With the setting off, what it says meanwhile is not kept for later.
+    window.set_mascot_says(False)
+    life.said.append("Lunch?")
+    window._mascot_follows()
+    window.set_mascot_says(True)
+    window._mascot_follows()
+    assert shown.bubble.text() != "Lunch?"
+    window.close()
+
+
 async def test_the_mascot_is_chosen_in_the_lifes_settings_too(make, qapp, tmp_path):
     """The same setting as in the chats' Settings: in Ambient, where it follows the
     life, its own settings show it."""
@@ -3418,6 +3485,9 @@ async def test_the_mascot_is_chosen_in_the_lifes_settings_too(make, qapp, tmp_pa
     await eventually(lambda: window.mascot is not None and window.mascot_name == "fox")
     dialog.mascot_size.setValue(150)
     assert window.mascot_size == 150
+    assert not dialog.mascot_rows.says.isChecked()
+    dialog.mascot_rows.says.click()  # Show what they say: at once
+    assert window.mascot_says
     # Import…: a folder of pictures becomes a pack, listed and shown; one without an
     # idle picture is said in the window.
     other = tmp_path / "Cat"

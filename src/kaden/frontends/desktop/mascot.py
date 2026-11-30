@@ -6,13 +6,14 @@ from __future__ import annotations
 
 import math
 import random
+import re
 import shutil
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from PySide6.QtCore import QPoint, QPointF, QRectF, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QPoint, QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QBitmap,
     QImage,
@@ -22,9 +23,10 @@ from PySide6.QtGui import (
     QPixmap,
     QRegion,
 )
-from PySide6.QtWidgets import QMenu, QWidget
+from PySide6.QtWidgets import QLabel, QMenu, QWidget
 
 from kaden.api import AgentState
+from kaden.frontends.desktop import theme
 
 STATES = ("idle", "thinking", "working", "asking", "talking", "resting")
 BLINK, OPEN = "-blink", "talking-open"  # a state's eyes closed; talking's mouth open
@@ -38,6 +40,9 @@ BLINK_MS = 140
 FLAP_MS = 150  # talking: the mouth open or closed this long
 FRAME_MS = 33
 DRAG_PX = 4  # a press that moves further is a drag, not a click
+BUBBLE_WIDTH = 380  # logical pixels of text: lines long enough to read
+BUBBLE_CHARS = 600  # longer words end in "…"; the rest is in Kaden's window
+BUBBLE_GAP = 8  # between the picture and the bubble
 
 
 @dataclass(frozen=True)
@@ -67,8 +72,9 @@ class Pack:
 @dataclass(frozen=True)
 class MascotChoice:
     """What Settings shows of the mascot and how it changes it, at once: the packs found,
-    the one chosen (None: off), its size; and what chooses one, sizes it and imports a
-    folder (giving the new pack's name)."""
+    the one chosen (None: off), its size; what chooses one, sizes it and imports a folder
+    (giving the new pack's name); and whether what is said shows beside it, and what
+    turns that on or off."""
 
     packs: list[str]
     chosen: str | None
@@ -76,6 +82,8 @@ class MascotChoice:
     choose: Callable[[str | None], None]
     resize: Callable[[int], None]
     import_folder: Callable[[Path], Awaitable[str]]
+    says: bool
+    set_says: Callable[[bool], None]
 
 
 def packs(folder: Path) -> list[str]:
@@ -129,6 +137,38 @@ def mascot_state(state: AgentState | None, *, life: bool, wake_at: float | None,
     return "idle"
 
 
+class Bubble(QLabel):
+    """What the mascot says, beside it; a click puts it away (`clicked`)."""
+
+    clicked = Signal()
+
+    def __init__(self, parent: QWidget) -> None:
+        super().__init__(parent)
+        self.setObjectName("mascotBubble")
+        self._restyle()
+        self.setTextFormat(Qt.TextFormat.MarkdownText)
+        self.setWordWrap(True)
+        self.setFixedWidth(BUBBLE_WIDTH + 30)  # the text, and the padding and border
+        self.hide()
+
+    def _restyle(self) -> None:
+        colors = theme.current()
+        self.setStyleSheet(
+            f"QLabel#mascotBubble {{ background: {colors.bg}; color: {colors.text}; "
+            f"border: 1px solid {colors.line}; border-radius: 12px; padding: 10px 14px; }}")
+
+    def changeEvent(self, event: QEvent) -> None:
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.PaletteChange:  # another theme, light or dark
+            self._restyle()
+
+    def mousePressEvent(self, event: QMouseEvent) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.clicked.emit()
+        else:
+            event.ignore()  # the mascot's: its menu
+
+
 class Mascot(QWidget):
     """The mascot's window: frameless, see-through, over other windows where the system
     lets it. A click opens Kaden (`opened`); a drag moves it; a right click offers to
@@ -160,6 +200,10 @@ class Mascot(QWidget):
         self._flap_timer.timeout.connect(self._flap)
         self._frame_timer = QTimer(self, interval=FRAME_MS)
         self._frame_timer.timeout.connect(self.update)
+        # What it says: shown beside it until clicked or new words.
+        self.bubble = Bubble(self)
+        self.bubble.clicked.connect(self._bubble_clicked)
+        self._words = ""  # unread, while the bubble shows them
         self._menu = QMenu(self)
         self._menu.addAction("Open Kaden", self.opened.emit)
         self._menu.addAction("Hide mascot", self.hidden.emit)
@@ -196,6 +240,22 @@ class Mascot(QWidget):
         self._express_timer.start(round(seconds * 1000))
         self._show()
 
+    def say(self, words: str) -> None:
+        """Show `words` beside it until clicked or new ones come; "" puts them away.
+        Pictures and HTML are left out: the words are the agent's, from whatever it read,
+        and a local picture would load."""
+        words = re.sub(r"<[^>]*>", "", re.sub(r"!\[[^\]]*\]\([^)]*\)", "", words)).strip()
+        if len(words) > BUBBLE_CHARS:
+            words = words[:BUBBLE_CHARS].rstrip() + "…"
+        self._words = words
+        self.bubble.setText(words)
+        self.bubble.adjustSize()
+        self._show()
+
+    def _bubble_clicked(self) -> None:
+        self._words = ""
+        self._show()
+
     def _express_end(self) -> None:
         self._expression = None
         self._show()
@@ -230,7 +290,18 @@ class Mascot(QWidget):
             image = (self._swapped and pack.variant(self.state)) or pack.picture(self.state)
         self.current = image
         pixmap, region = self._at_size(image)
-        self.setFixedSize(pixmap.width(), self._headroom() + self._size)
+        picture_h = self._headroom() + self._size
+        speaking = bool(self._words)
+        self.bubble.setVisible(speaking)
+        if speaking:
+            # Beside its head; words taller than the picture hang below it. The picture
+            # keeps the window's top, which stays where it is on screen.
+            self.setFixedSize(pixmap.width() + BUBBLE_GAP + self.bubble.width(),
+                              max(picture_h, self.bubble.height()))
+            self.bubble.move(pixmap.width() + BUBBLE_GAP, 0)
+            region = region.united(self.bubble.geometry())
+        else:
+            self.setFixedSize(pixmap.width(), picture_h)
         self._clickable = region
         self._set_clickable()
         self.update()
@@ -286,11 +357,11 @@ class Mascot(QWidget):
         # Breathing: the picture stretches up a little from its feet, into the room above.
         phase = (time.monotonic() - self._started) / BREATH_S * 2 * math.pi
         stretch = 1 + BREATH * (1 + math.sin(phase)) / 2
-        height = self.height()
-        painter.translate(QPointF(0, height))
+        feet = self._headroom() + self._size
+        painter.translate(QPointF(0, feet))
         painter.scale(1, stretch)
-        painter.translate(QPointF(0, -height))
-        painter.drawPixmap(QRectF(0, height - self._size, pixmap.width(), self._size),
+        painter.translate(QPointF(0, -feet))
+        painter.drawPixmap(QRectF(0, self._headroom(), pixmap.width(), self._size),
                            pixmap, QRectF(pixmap.rect()))
 
     def mousePressEvent(self, event: QMouseEvent) -> None:

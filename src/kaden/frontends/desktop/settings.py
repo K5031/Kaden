@@ -150,6 +150,8 @@ class MascotRows:
         self.import_button.setToolTip("Add a mascot from a folder of pictures")
         self.import_button.setEnabled(mascot is not None)
         self.size = QSpinBox(minimum=MASCOT_MIN_SIZE, maximum=MASCOT_MAX_SIZE, suffix=" px")
+        self.says = Switch()
+        self.says.setEnabled(mascot is not None)
         self.folder: QFileDialog | None = None
         if mascot is not None:
             self.choice.setCurrentIndex(max(0, self.choice.findData(mascot.chosen)))
@@ -157,6 +159,8 @@ class MascotRows:
                 lambda _: mascot.choose(self.choice.currentData()))
             self.size.setValue(mascot.size)
             self.size.valueChanged.connect(mascot.resize)
+            self.says.setChecked(mascot.says)
+            self.says.toggled.connect(mascot.set_says)
             self.import_button.clicked.connect(self._choose_folder)
         row = QHBoxLayout()
         row.addWidget(self.choice)
@@ -164,7 +168,9 @@ class MascotRows:
         self.rows = (
             _setting("Desktop mascot", "A small character on your desktop that shows what "
                      "Kaden is doing; a click opens Kaden.", row),
-            _setting("Mascot size", "Its height on the desktop.", self.size))
+            _setting("Mascot size", "Its height on the desktop.", self.size),
+            _setting("Show what they say", "Beside the mascot, while Kaden's window is not "
+                     "in front, until you click it or they say more.", self.says))
 
     def _choose_folder(self) -> None:
         """A folder of a mascot's pictures (idle.png and the rest), made a pack and

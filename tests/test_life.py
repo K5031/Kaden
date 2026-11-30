@@ -267,6 +267,17 @@ def test_the_expressions_it_makes_reach_the_app(tmp_path):
     assert shown == ["happy"]
 
 
+def test_its_words_are_kept_for_the_mascot_in_order(tmp_path):
+    """Answering the user or not: each message's words, the same words twice included."""
+    from kaden.api import EventEnvelope, Message, MessageCommitted, Reasoning, Role, Text
+
+    life = Life(tmp_path)
+    for n, words in enumerate(("Morning!", "Morning!")):
+        life._event(EventEnvelope(n, MessageCommitted(Message(
+            f"m{n}", Role.ASSISTANT, (Reasoning("hm"), Text(words)), 0.0))))
+    assert life.said == ["Morning!", "Morning!"]
+
+
 def test_the_expression_tools_it_had_when_attached_count_too(tmp_path, monkeypatch):
     """Named in its snapshot, before any ToolTitles reached the app."""
     from kaden.api import (

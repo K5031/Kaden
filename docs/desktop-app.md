@@ -194,6 +194,10 @@ when Kaden's window is closed to the tray.
 - **Turn it on** in Settings → General → **Desktop mascot**, or in Ambient's own
   settings (the gear in its view): it is the same setting. Set its **Mascot size** there
   too. Both apply at once.
+- **Show what they say** (with the mascot settings, off by default) puts their words in
+  a bubble beside it while Kaden's window is not in front: Ambient's while it runs, else
+  your chats'. It stays until you click it or they say more, and goes when you switch to
+  Kaden's window, where you read it; a long message ends in "…", the rest is there.
 - **A click** on it opens Kaden; **drag** it to move it; **right click** for **Open
   Kaden** and **Hide mascot**. Clicks on the empty space around it go to the window
   below.
