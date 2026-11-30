@@ -92,6 +92,11 @@ class ScriptedEngine:
     def warm(self) -> None:
         self.warmed.append(self.voice)  # type: ignore[attr-defined]
 
+    closed = False
+
+    def close(self) -> None:
+        self.closed = True
+
 
 class Speaker:
     def __init__(self) -> None:
@@ -748,12 +753,18 @@ async def test_the_voice_is_chosen_heard_and_used(tmp_path):
     mode.set_voice("Michael")
     await mode.preview()
     assert engine.voice == "Michael" and engine.spoke == [SAMPLE] and speaker.closed
-    # The voice is made ready when loaded and when chosen, not at its first sentence.
+    # The voice is made ready when loaded and when chosen, not at its first sentence; with
+    # voice off the models are freed after the preview, so the next is ready when it loads.
+    assert engine.closed and engine.warmed == ["Michael"]
     mode.set_voice("Bella")
+    mode.toggle_speaker()
     await eventually(lambda: engine.warmed == ["Michael", "Bella"])
+    mode.set_voice("Fenrir")
+    await eventually(lambda: engine.warmed == ["Michael", "Bella", "Fenrir"])
     assert speaker.played == 1
     mode.set_voice("Nobody")  # not a voice: the choice stays
-    assert mode.voice == "Bella"
+    assert mode.voice == "Fenrir"
+    mode.stop()
 
 
 class Controller:
@@ -1144,3 +1155,107 @@ async def test_a_second_preview_stops_the_first(tmp_path):
     assert speakers[0].stopped and speakers[0].closed  # never two at once
     speakers[1].stop()
     await asyncio.gather(first, second)
+
+
+async def test_voice_turned_off_frees_its_models_and_loads_them_again_when_on(tmp_path):
+    """The speech models leave the GPU (or memory) once the microphone and the speaker are
+    both off; the next time voice is on they load again."""
+    from kaden.frontends.desktop.voice.mode import VoiceMode
+
+    made: list[ScriptedEngine] = []
+
+    def make(_folder: Path) -> ScriptedEngine:
+        made.append(ScriptedEngine())
+        return made[-1]
+
+    mode = VoiceMode(Controller(), tmp_path, yes, engine=make, microphone=FakeMicrophone,
+                     speaker=Speaker, models=(), natural=False)
+    mode.toggle_speaker()
+    await eventually(lambda: mode.spoken)
+    mode.toggle_speaker()  # both off now
+    await eventually(lambda: made[0].closed)
+    assert mode._engine is None
+    mode.toggle_microphone()
+    await eventually(lambda: len(made) == 2 and mode._voice is not None)
+    assert not made[1].closed
+
+
+async def test_voice_loaded_at_start_stays_loaded_when_off(tmp_path):
+    """The user chose a voice ready at once over the memory it holds."""
+    from kaden.frontends.desktop.voice.mode import VoiceMode
+
+    engine = ScriptedEngine()
+    mode = VoiceMode(Controller(), tmp_path, yes, engine=lambda _folder: engine,
+                     microphone=FakeMicrophone, speaker=Speaker, models=(), natural=False)
+    mode.load_at_start = True
+    mode.toggle_speaker()
+    await eventually(lambda: mode.spoken)
+    mode.toggle_speaker()
+    await asyncio.sleep(0.05)
+    assert not engine.closed and mode._engine is engine
+
+
+async def test_a_preview_with_voice_off_frees_the_models_after_it(tmp_path):
+    from kaden.frontends.desktop.voice.mode import VoiceMode
+
+    engine = ScriptedEngine()
+    mode = VoiceMode(Controller(), tmp_path, yes, engine=lambda _folder: engine,
+                     microphone=FakeMicrophone, speaker=Speaker, models=(), natural=False)
+    await mode.preview()
+    assert engine.spoke and engine.closed and mode._engine is None
+
+
+async def test_a_close_that_fails_is_logged_and_voice_starts_again(tmp_path, caplog):
+    from kaden.frontends.desktop.voice.mode import VoiceMode
+
+    made: list[ScriptedEngine] = []
+
+    class Stuck(ScriptedEngine):
+        def close(self) -> None:
+            raise RuntimeError("CUDA error")
+
+    def make(_folder: Path) -> ScriptedEngine:
+        made.append(Stuck() if not made else ScriptedEngine())
+        return made[-1]
+
+    mode = VoiceMode(Controller(), tmp_path, yes, engine=make, microphone=FakeMicrophone,
+                     speaker=Speaker, models=(), natural=False)
+    mode.toggle_speaker()
+    await eventually(lambda: mode.spoken)
+    mode.toggle_speaker()
+    await eventually(lambda: "could not be freed" in caplog.text)
+    mode.toggle_speaker()
+    await eventually(lambda: len(made) == 2 and mode.spoken)
+
+
+async def test_turning_load_at_start_off_with_voice_off_frees_it(tmp_path):
+    from kaden.frontends.desktop.voice.mode import VoiceMode
+
+    engine = ScriptedEngine()
+    mode = VoiceMode(Controller(), tmp_path, yes, engine=lambda _folder: engine,
+                     microphone=FakeMicrophone, speaker=Speaker, models=(), natural=False)
+    mode.load_at_start = True
+    await mode.preload()
+    assert mode._engine is engine
+    mode.load_at_start = False
+    await eventually(lambda: engine.closed)
+
+
+async def test_voice_held_while_settings_are_open_is_freed_when_they_close(tmp_path):
+    """Trying voice after voice with Play loads the models once, not each time."""
+    from kaden.frontends.desktop.voice.mode import VoiceMode
+
+    made: list[ScriptedEngine] = []
+
+    def make(_folder: Path) -> ScriptedEngine:
+        made.append(ScriptedEngine())
+        return made[-1]
+
+    mode = VoiceMode(Controller(), tmp_path, yes, engine=make, microphone=FakeMicrophone,
+                     speaker=Speaker, models=(), natural=False)
+    mode.hold()
+    await mode.preview()
+    await mode.preview()
+    assert len(made) == 1 and not made[0].closed
+    mode.release()
+    await eventually(lambda: made[0].closed)

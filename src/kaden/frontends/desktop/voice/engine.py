@@ -37,6 +37,8 @@ class Speech(Protocol):
 
     def warm(self) -> None: ...
 
+    def close(self) -> None: ...
+
 
 _WORD = re.compile(r"[a-z']+|\d[\d,.]*")
 # Sounds a speech model makes up around a sentence; any not in the sentence is a flaw.
@@ -88,6 +90,8 @@ class Listener(Protocol):
         """What was said in `samples` (float32, mono, at RATE). `guarded`: "" for what may
         well not be speech, as from a microphone; not for speech it was made to hear."""
 
+    def close(self) -> None: ...
+
 
 class Parakeet:
     """A Listener with Parakeet, in English. Loading blocks."""
@@ -104,6 +108,9 @@ class Parakeet:
         stream.accept_waveform(RATE, samples)
         self._recognizer.decode_stream(stream)
         return stream.result.text.strip()
+
+    def close(self) -> None:
+        """Freed once the engine is dropped."""
 
 
 class Kokoro:
@@ -127,6 +134,9 @@ class Kokoro:
 
     def warm(self) -> None:
         """Every voice is ready once loaded."""
+
+    def close(self) -> None:
+        """Freed once the engine is dropped."""
 
 
 class SherpaEngine:
@@ -178,6 +188,10 @@ class SherpaEngine:
         if not (self.check and check):
             return self.speech.speak(text)
         return checked(self.speech.speak, self._hear_back, text)
+
+    def close(self) -> None:
+        self.speech.close()
+        self.listener.close()
 
     def _hear_back(self, samples: np.ndarray, rate: int) -> str:
         at_rate = np.interp(np.arange(0, len(samples), rate / RATE), np.arange(len(samples)),

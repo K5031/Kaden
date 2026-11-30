@@ -56,10 +56,11 @@ message box has a button for each; use either alone or both:
   say is not sent and the folder menu opens.
 - **Pick its voice** in **Settings → General → Voice**: Heart (the default), Bella,
   Nicole, Michael or Fenrir. **Play** lets you hear one first.
-- **The first click waits for voice to load**: a few seconds, about 13 with the natural
-  voice, once per run of Kaden. Turn on **Settings → General → Load voice at start** to
-  have it loaded in the background when Kaden starts instead; it then stays in memory
-  (GPU memory with the natural voice) while Kaden runs.
+- **Turning voice on waits for it to load**: a few seconds, about 13 with the natural
+  voice. When you turn the microphone and the speaker both off, voice is freed again
+  (about 5 GB of GPU memory with the natural voice), so the next time waits once more.
+  Turn on **Settings → General → Load voice at start** to have it loaded in the
+  background when Kaden starts instead; it then stays in memory while Kaden runs.
 - **A natural voice** with an NVIDIA GPU: install the `voice-gpu` extra (see
   [Desktop app](desktop-app.md#a-natural-voice)). Kaden then hears you with Whisper,
   which gets more of your words right, and speaks with Chatterbox, in its own voice

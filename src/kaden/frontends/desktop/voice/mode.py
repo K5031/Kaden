@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import logging
 from collections.abc import Awaitable, Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -26,6 +27,8 @@ from kaden.frontends.desktop.voice.natural import (
     recording,
 )
 from kaden.frontends.desktop.voice.turns import Engine, Player, State, Voice
+
+logger = logging.getLogger(__name__)
 
 # The voices to choose from, as Claude's voice mode offers a few by name. With the
 # natural voice: its own and those copied from recordings; otherwise Kokoro's best
@@ -64,8 +67,9 @@ class VoiceMode(QObject):
     """`listening`: the microphone is on; `speaking`: replies are read aloud. `changed`
     is emitted whenever either or `status` changes. `ask` puts a question to
     the user and answers whether they agreed. Nothing of speech is loaded until voice
-    mode is first turned on. `natural`: speak with the natural voice (installed() when
-    not given)."""
+    mode is turned on, and it is freed again once both are off, unless the user chose to
+    load it at start (`load_at_start`). `natural`: speak with the natural voice
+    (installed() when not given)."""
 
     changed = Signal()
 
@@ -97,13 +101,35 @@ class VoiceMode(QObject):
         self._starting: asyncio.Task[None] | None = None
         self._previewing: Player | None = None  # the preview playing
         self._loading: asyncio.Task[None] | None = None  # the engine, while it loads
-        self.load_at_start = False  # the user's choice: load the engine when Kaden starts
+        self._load_at_start = False
+        self._holds = 0  # what keeps the engine with voice off: a preview, open settings
+        self._closing: asyncio.Task[None] | None = None  # an engine being freed
         self._streamed = False  # the reply under way came as deltas
         controller.listeners.append(self._event)
 
     @property
     def on(self) -> bool:
         return self.listening or self.speaking
+
+    @property
+    def load_at_start(self) -> bool:
+        """The user's choice: load the engine when Kaden starts, and keep it loaded."""
+        return self._load_at_start
+
+    @load_at_start.setter
+    def load_at_start(self, on: bool) -> None:
+        self._load_at_start = on
+        if not on:
+            self._free_if_unused()
+
+    def hold(self) -> None:
+        """Keep the engine loaded with voice off until release(): while the settings,
+        where voices are tried, are open."""
+        self._holds += 1
+
+    def release(self) -> None:
+        self._holds -= 1
+        self._free_if_unused()
 
     def toggle_microphone(self) -> None:
         self._switch(not self.listening, self.speaking)
@@ -150,6 +176,26 @@ class VoiceMode(QObject):
         self.listening = self.speaking = False
         self.progress = None
         self._say("")
+        self._free_if_unused()
+
+    def _free_if_unused(self) -> asyncio.Task[None] | None:
+        """Free the engine (Engine.close, on a thread) when nothing uses it: voice is off,
+        no preview plays, and the user did not choose to keep it loaded."""
+        engine = self._engine
+        if engine is None or self.on or self._holds or self.load_at_start:
+            return None
+        self._engine = self._loading = None
+
+        async def close() -> None:
+            try:
+                await asyncio.to_thread(engine.close)
+            except Exception:  # memory not given back; voice still starts again
+                logger.exception("the speech models could not be freed")
+            finally:
+                if self._closing is closing:
+                    self._closing = None
+        closing = self._closing = asyncio.ensure_future(close())
+        return closing
 
     def voices(self) -> list[str]:
         if self.natural:
@@ -233,20 +279,27 @@ class VoiceMode(QObject):
         return sorted(found - {NATURAL})
 
     async def preview(self) -> None:
-        """Say SAMPLE in the chosen voice, getting the speech models first if need be."""
-        if not await self._ready():
-            return
-        assert self._engine is not None
-        samples, rate = await asyncio.to_thread(self._engine.speak, SAMPLE)
-        if self._previewing is not None:  # one preview at a time: the newest
-            self._previewing.stop()
-        speaker = self._previewing = self._make_speaker()
+        """Say SAMPLE in the chosen voice, getting the speech models first if need be;
+        with voice off they are freed after it."""
+        self.hold()
         try:
-            await speaker.play(samples, rate)
+            if not await self._ready():
+                return
+            assert self._engine is not None
+            samples, rate = await asyncio.to_thread(self._engine.speak, SAMPLE)
+            if self._previewing is not None:  # one preview at a time: the newest
+                self._previewing.stop()
+            speaker = self._previewing = self._make_speaker()
+            try:
+                await speaker.play(samples, rate)
+            finally:
+                speaker.close()
+                if self._previewing is speaker:
+                    self._previewing = None
         finally:
-            speaker.close()
-            if self._previewing is speaker:
-                self._previewing = None
+            self._holds -= 1
+            if (closing := self._free_if_unused()) is not None:
+                await closing
 
     async def _ready(self) -> bool:
         """The engine is loaded, its models fetched first with the user's yes; False when
@@ -288,10 +341,13 @@ class VoiceMode(QObject):
 
     async def _make(self) -> None:
         assert self.folder is not None
+        if self._closing is not None:  # the GPU's memory back before loading again
+            await self._closing
         engine = await asyncio.to_thread(self._make_engine, self.folder)
         engine.voice = self.voice  # type: ignore[attr-defined]
         self._engine = engine
         await self._warm()
+        self._free_if_unused()  # turned off while it loaded
 
     async def _warm(self) -> None:
         """Get the chosen voice ready; a recording that cannot be read shows up when it

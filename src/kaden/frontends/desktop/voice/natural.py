@@ -4,12 +4,14 @@ torch, chatterbox and transformers are imported only when it loads."""
 
 from __future__ import annotations
 
+import gc
 import io
 import re
 import threading
 from importlib.util import find_spec
 from itertools import pairwise
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
@@ -93,6 +95,16 @@ def recording(folder: Path, name: str) -> Path | None:
                  if path.suffix.lower() in RECORDING_TYPES and path.stem == name), None)
 
 
+TURNED_OFF = "voice was turned off"
+
+
+def _free_gpu(torch: Any) -> None:
+    """Give back to the GPU what torch keeps cached of models no longer held. Its CUDA
+    context stays until the process ends."""
+    gc.collect()
+    torch.cuda.empty_cache()
+
+
 class Chatterbox:
     """engine.Speech with Chatterbox, as NATURAL or a recording's name. Loading takes
     seconds and blocks; RuntimeError where there is no CUDA GPU. `speak` and `warm` may
@@ -117,10 +129,21 @@ class Chatterbox:
 
     def speak(self, text: str) -> tuple[np.ndarray, int]:
         with self._turn:
+            if self._model is None:  # a sentence asked for as voice was turned off
+                raise RuntimeError(TURNED_OFF)
             self._model.conds = self._sound_of(self.voice)
             with self._torch.inference_mode():
                 wav = self._model.generate(text)
-        return wav.squeeze(0).float().cpu().numpy(), self._model.sr
+            rate = self._model.sr
+        return wav.squeeze(0).float().cpu().numpy(), rate
+
+    def close(self) -> None:
+        """Off the GPU: the model and the voices it read, once a sentence being made is
+        done."""
+        with self._turn:
+            self._model = self._natural = None
+            self._voices.clear()
+        _free_gpu(self._torch)
 
     def warm(self) -> None:
         """Read the chosen recording now, not at its first sentence (seconds for a long
@@ -178,16 +201,24 @@ class Whisper:
             weights, dtype=torch.float32).to("cuda", torch.float16).eval()
         self._torch = torch
 
+    def close(self) -> None:
+        """Off the GPU, once what is being heard is done."""
+        with self._turn:
+            self._model = None
+        _free_gpu(self._torch)
+
     def transcribe(self, samples: np.ndarray, *, guarded: bool = True) -> str:
         long = len(samples) > self.WINDOW_S * self.RATE
         inputs = self._processor(
             samples, sampling_rate=self.RATE, return_tensors="pt",
             **({"truncation": False, "padding": "longest", "return_attention_mask": True}
                if long else {}))
-        features = inputs.input_features.to("cuda", self._torch.float16)
-        extra = {"attention_mask": inputs.attention_mask.to("cuda"),
-                 "return_timestamps": True} if long else {}
         with self._turn, self._torch.inference_mode():
+            if self._model is None:  # heard as voice was turned off
+                raise RuntimeError(TURNED_OFF)
+            features = inputs.input_features.to("cuda", self._torch.float16)
+            extra = {"attention_mask": inputs.attention_mask.to("cuda"),
+                     "return_timestamps": True} if long else {}
             if long:  # half a minute of noise does not get past the VAD
                 ids = self._model.generate(features, language="en", task="transcribe",
                                            **extra)

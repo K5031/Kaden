@@ -41,6 +41,10 @@ class Engine(Protocol):
         """Get ready to speak in the voice chosen, so that its first sentence does not
         wait for it."""
 
+    def close(self) -> None:
+        """Free what it holds (the GPU's memory): it is not used again. Blocks until a
+        sentence being made or heard is done."""
+
 
 class Player(Protocol):
     async def play(self, samples: np.ndarray, rate: int) -> None:

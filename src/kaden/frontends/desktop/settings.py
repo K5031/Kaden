@@ -559,6 +559,8 @@ class SettingsDialog(QDialog):
         self.remove_voice.setVisible(self.add_voice.isVisibleTo(self))
         self.recording_dialog: QFileDialog | None = None
         if voice is not None:
+            voice.hold()  # trying voices loads them once, freed when the settings close
+            self.finished.connect(lambda _result: voice.release())
             self.voice.setCurrentText(voice.voice)
             self.voice.currentTextChanged.connect(voice.set_voice)
             self.play_voice.clicked.connect(
