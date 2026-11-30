@@ -25,6 +25,7 @@ from kaden.frontends.desktop.messages import (
     DayLine,
     NoticeLine,
     PlanCard,
+    ShownLine,
     StepGroup,
     ToolCard,
     UserBubble,
@@ -49,6 +50,7 @@ from kaden.frontends.desktop.viewmodel import (
     NoticeItem,
     PromptsChanged,
     Removed,
+    ShownItem,
     ToolItem,
     Updated,
     UserItem,
@@ -215,6 +217,8 @@ class ConversationView(QScrollArea):
                 return DayLine(item)
             case ChecklistItem():
                 return PlanCard(item)
+            case ShownItem():
+                return ShownLine(item)
             case NoticeItem() if item.link is None and is_long(item.text):
                 return Detail(item.text, lines=1, chars=140)  # a life turned on, say
             case NoticeItem():

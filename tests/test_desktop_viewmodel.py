@@ -67,6 +67,7 @@ from kaden.frontends.desktop.viewmodel import (
     MemoryListChanged,
     NoticeItem,
     Phase,
+    ShownItem,
     ToolItem,
     Updated,
     UserItem,
@@ -576,6 +577,22 @@ def test_a_notice_meant_for_the_model_alone_is_not_shown():
     model.apply(MessageCommitted(Message(
         "n", Role.USER, (Text("The user is typing again."),), 0.0, Author.KADEN,
         hidden=True)))
+    assert not of(model, NoticeItem) and not of(model, UserItem)
+
+
+def test_a_picture_shown_to_the_agent_is_shown_to_the_user_too():
+    """A watch's picture (the user's screen) given to a life in a note of its own: the user
+    sees that it was, and what; the note's words stay the model's."""
+    from kaden.api import Author, Image
+
+    picture = Image("image/png", "aGVsbG8=", "screen.jpg")
+    model = ConversationModel()
+    model.load(_snapshot(), ())
+    model.apply(MessageCommitted(Message(
+        "n", Role.USER, (Text("[Watch w4, ScreenWatch] The user's screen now:"), picture),
+        60.0, Author.KADEN, hidden=True)))
+    [shown] = of(model, ShownItem)
+    assert shown.pictures == (picture,) and shown.created_at == 60.0
     assert not of(model, NoticeItem) and not of(model, UserItem)
 
 

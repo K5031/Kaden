@@ -2036,6 +2036,18 @@ class WatchInfo:
     kept: bool  # a Tools module keeps it (Tools.standing_watches): not the user's to stop
     fired: int  # times it fired since this runtime started
     last_fired_at: float | None  # when it last did, since then
+    screening: Screening | None = None  # the last outcome it asked to screen (screen_first)
+
+
+@dataclass(frozen=True, slots=True)
+class Screening:
+    """What was decided of a watch's outcome (ToolOutput.screen_first): whether it fired,
+    and why, in a sentence: the maintenance model's answer, or the runtime's reason when
+    the model could not be asked ("no answer: …", a model that cannot see images)."""
+
+    at: float
+    passed: bool
+    why: str
 
 
 @dataclass(frozen=True, slots=True)

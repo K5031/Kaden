@@ -27,11 +27,12 @@ MIN_LOOK_S = 2.0  # what the user may choose, at least: a capture is a full-scre
 CHANGE = 0.08  # mean difference of thumbnail pixels, 0-1, that counts as changed
 THUMB = (64, 36)  # greyscale, for comparing
 LONG_EDGE = 1568  # what the agent is given, at most; providers scale to about this anyway
-QUESTION = ("Would the agent want to see the user's screen as it is now, enough to look up "
-            "from what it is doing, maybe to say something?")
+QUESTION = ("The user's screen changed. Would someone beside them, who knows them, look up "
+            "at it now?")
 
 SPEC = ToolSpec(
     name=NAME,
+    title="Spectator",
     icon="screen",
     description=(
         "The user's screen, while they let you watch it (their Spectator switch): "

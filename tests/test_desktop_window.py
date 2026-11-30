@@ -959,6 +959,31 @@ async def test_a_thought_in_an_opened_group_is_a_row_like_its_steps(make, qapp):
     window.close()
 
 
+async def test_a_picture_shown_to_the_agent_has_a_line_with_it(make, qapp):
+    import base64
+    import io
+
+    from PIL import Image as Picture
+
+    from kaden.api import Author, Image, Message, MessageCommitted, Text
+    from kaden.frontends.desktop.messages import ShownLine
+
+    out = io.BytesIO()
+    Picture.new("RGB", (64, 36), (40, 40, 40)).save(out, "PNG")
+    picture = Image("image/png", base64.b64encode(out.getvalue()).decode(), "screen.png")
+    h: Harness = await make()
+    await h.start()
+    window, controller, _ = await open_window(h)
+    controller.model.apply(MessageCommitted(Message(
+        "n", Role.USER, (Text("[Watch w4, ScreenWatch] The user's screen now:"), picture),
+        time.time(), Author.KADEN, hidden=True)))
+    await asyncio.sleep(0)
+    [line] = widgets(window, ShownLine)
+    assert line.caption.text().startswith("Shown at ")
+    assert [p for p in line.pictures if not p.pixmap().isNull()]
+    window.close()
+
+
 async def test_a_first_page_too_short_to_scroll_brings_the_one_before(make, qapp):
     """With no room to scroll up, the page before comes by itself, and the view stays
     with the newest message."""
@@ -4215,6 +4240,27 @@ def test_a_watchs_line_says_how_often_and_when_it_fired():
     assert watch_detail(clock, now=next_morning) == "Fired 2 times, last on Nov 28 at 19:00"
     inbox = WatchInfo("w1", "BiliWatchMessages", None, True, 0, None)
     assert watch_detail(inbox) == "Not fired yet · kept by its tools"
+
+
+def test_a_screened_watchs_line_says_what_was_last_decided(qapp):
+    """What the gate thinks, where the user can see it: the line, and the whole reason in
+    the tooltip."""
+    import datetime
+
+    from kaden.api import Screening, WatchInfo
+    from kaden.frontends.desktop.panels import PanelsPane, watch_detail
+
+    noon = datetime.datetime(2026, 11, 30, 12, 3).timestamp()
+    why = "The user is just searching tiktoken on Google."
+    screen = WatchInfo("w4", "ScreenWatch", None, True, 2, noon - 600,
+                       Screening(noon, False, why))
+    assert watch_detail(screen, now=noon) == f"12:03 passed over: {why}"
+    shown = WatchInfo("w4", "ScreenWatch", None, True, 3, noon, Screening(noon, True, "A game."))
+    assert watch_detail(shown, now=noon) == "12:03 shown: A game."
+    pane = PanelsPane()
+    pane.show_panels([], [screen], {"ScreenWatch": "Your screen"})
+    [row] = pane.watch_rows()
+    assert why in row.toolTip() and "Fired 2 times" in row.toolTip()
 
 
 async def test_a_chats_modules_show_their_panels_in_a_pane_of_their_own(make, qapp):

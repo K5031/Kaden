@@ -282,6 +282,15 @@ class NoticeItem:
 
 
 @dataclass(eq=False)
+class ShownItem:
+    """Pictures Kaden showed the agent in a note of its own (a watch's: the user's screen),
+    so the user sees that it was shown them, and what."""
+
+    pictures: tuple[Image, ...]
+    created_at: float
+
+
+@dataclass(eq=False)
 class ChecklistItem:
     """The plan as the agent last wrote it (its TodoWrite calls), shown under the newest
     message while the agent works and gone when it stops."""
@@ -289,7 +298,8 @@ class ChecklistItem:
     steps: tuple[PlanItem, ...]
 
 
-type Item = UserItem | AssistantItem | ToolItem | NoticeItem | ChecklistItem | DayItem
+type Item = (UserItem | AssistantItem | ToolItem | NoticeItem | ShownItem | ChecklistItem
+             | DayItem)
 type Segment = Item | list[Item]
 
 
@@ -921,6 +931,8 @@ class ConversationModel:
             if (notice := notice_of(message)) is not None:
                 if notice:
                     self._add(NoticeItem(notice, "info"))
+                if pictures := tuple(b for b in message.blocks if isinstance(b, Image)):
+                    self._add(ShownItem(pictures, message.created_at))
             elif text or attached:
                 self._add(UserItem(text, message.id, attachments=attached))
             for block in message.blocks:

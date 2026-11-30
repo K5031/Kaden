@@ -47,9 +47,15 @@ changed (a new tab, scrolled code, a loading screen) are nothing it would remark
    a time: a second call (the agent's own, beside the kept watch) is refused for good.
 2. **Salience gate** (the runtime): the outcome carries `screen_first`, a question. The
    runtime asks the maintenance model (`SCREEN_SYSTEM`) with the picture, who the life is
-   (its instruction) and its notes' titles, so it judges by the life's interests, not by a
-   fixed idea of what is interesting. A no confirms the outcome without a notice; each
-   answer is logged (`watch_screened`, with its reason). A picture the model of the
+   (its instruction), its notes' titles and, as data, its own last answer for that watch
+   (shaped by what was on screen, so never as instructions). It
+   judges as someone beside the user who knows them would: they look up when something
+   new starts (a video, a game, a project), when something is striking, funny or going
+   wrong, or when the user seems stuck, not at more of the same. The notes are a hint of
+   what the life cares about, not a list to match: matching them, the first gate turned
+   away the user starting a two-hour video because it touched no note. A no confirms the
+   outcome without a notice; each answer is logged (`watch_screened`) and kept as the
+   watch's `WatchInfo.screening`. A picture the model of the
    life's own time cannot see is turned away without asking: it would get a line of text.
 3. **Main model**: a yes fires the watch: the life is woken as its own time, within its
    daily amount, by `[Watch w4, ScreenWatch] The user's screen now:` with the picture as
@@ -88,6 +94,12 @@ changed (a new tab, scrolled code, a loading screen) are nothing it would remark
   watching cheaper.
 
 ### The desktop
+
+- What it decided shows: the Tools pane's Spectator row says the last decision and its
+  reason ("12:03 passed over: …"), and each picture the life was shown appears in its
+  timeline as "Shown at 12:03" with the picture (`ShownItem`, for any note of Kaden's
+  that carries pictures). A firing is otherwise the runtime's word to the life, hidden
+  in its view; a picture of the user's screen is theirs to see leave.
 
 - A button per quick switch in the life's view header, after Files, Made and Tools: the
   switch's icon, accented while on; its tooltip says the title, on or off, and the

@@ -51,6 +51,7 @@ from kaden.frontends.desktop.viewmodel import (
     ChecklistItem,
     DayItem,
     NoticeItem,
+    ShownItem,
     ToolItem,
     UserItem,
     group_heading,
@@ -783,6 +784,31 @@ def _picture_labels(pictures: Sequence[Image]) -> list[QLabel]:
         label.setAccessibleName(picture.name or "Picture")
         labels.append(label)
     return labels
+
+
+class ShownLine(QWidget):
+    """Pictures Kaden showed the agent (ShownItem): when, quietly, and the pictures."""
+
+    def __init__(self, item: ShownItem) -> None:
+        super().__init__()
+        self.item = item
+        column = QVBoxLayout(self)
+        column.setContentsMargins(0, 0, 0, 0)
+        column.setSpacing(4)
+        self.caption = text_label(f"Shown at {clock(item.created_at)}", role="small",
+                                  tone="muted", selectable=False)
+        self.caption.setToolTip("What they were shown, as they saw it")
+        column.addWidget(self.caption)
+        self.pictures = _picture_labels(item.pictures)
+        row = QHBoxLayout()
+        row.setSpacing(6)
+        row.setAlignment(Qt.AlignmentFlag.AlignLeft)
+        for label in self.pictures:
+            row.addWidget(label)
+        column.addLayout(row)
+
+    def refresh(self) -> None:
+        pass
 
 
 class StepGroup(QFrame):
