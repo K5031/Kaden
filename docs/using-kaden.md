@@ -55,7 +55,10 @@ message box has a button for each; use either alone or both:
 - **In a new chat, choose its folder first**, also when you talk: until then, what you
   say is not sent and the folder menu opens.
 - **Pick its voice** in **Settings → General → Voice**: Heart (the default), Bella,
-  Nicole, Michael or Fenrir. **Play** lets you hear one first.
+  Nicole, Michael or Fenrir. With the natural voice installed, **Voice provider** above
+  it chooses who speaks: **Chatterbox** (the default), natural, with its own voice and
+  any you add from a recording (on the GPU), or **Kokoro**, light, with the five above
+  (on the CPU). **Play** lets you hear one first.
 - **Turning voice on waits for it to load**: a few seconds, about 13 with the natural
   voice. When you turn the microphone and the speaker both off, voice is freed again
   (about 5 GB of GPU memory with the natural voice), so the next time waits once more.

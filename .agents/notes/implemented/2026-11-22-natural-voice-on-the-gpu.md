@@ -24,11 +24,15 @@ models at speaking speed.
   Python 3.14 only (it holds PyTorch at 2.6 below that). The extra installs nothing on
   older Pythons, so there Kaden speaks with Kokoro.
 - **Its weights** (3.2 GB) are fetched into Kaden's voice folder with the other speech
-  models and the same question, not into Hugging Face's cache. Kokoro's model is not
-  fetched where Chatterbox speaks.
-- **Voices** with Chatterbox: its own (**Natural**), and any copied from a recording the
-  user adds in Settings → General → Voice → Add…, kept in the voice
-  folder under the file's name. With Kokoro, its five named voices.
+  models and the same question, not into Hugging Face's cache. Kokoro's model is fetched
+  only once one of its voices is chosen.
+- **The voice provider** (Settings → General → Voice provider, `VoiceMode.providers`):
+  **Chatterbox** or **Kokoro**, chosen apart from the voices, each with its own:
+  Chatterbox's own (**Natural**) and any copied from a recording the user adds (Voice →
+  Add…, kept in the voice folder under the file's name); Kokoro's five named voices,
+  light on the CPU. The provider picks the engine: another one frees the loaded engine
+  and loads its own, at once while voice is on. Without the natural voice, Kokoro alone,
+  and no provider row.
 - On an RTX 5060, it makes speech about twice as fast as it plays, in 3.7 GB of GPU
   memory; as each sentence is made while the one before plays, only the first of a reply
   is waited for. Sentences are spoken as each is

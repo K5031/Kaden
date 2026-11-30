@@ -5,7 +5,6 @@ speaker are switched on and off apart."""
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import logging
 from collections.abc import Awaitable, Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -35,6 +34,8 @@ logger = logging.getLogger(__name__)
 # American English speakers, by their number in kokoro-multi-lang-v1_0.
 KOKORO_VOICES = {"Heart": 3, "Bella": 2, "Nicole": 6, "Michael": 16, "Fenrir": 14}
 DEFAULT_VOICE = "Heart"
+# Who speaks: the natural voice, Chatterbox, where it is installed; Kokoro always.
+CHATTERBOX, KOKORO = "Chatterbox", "Kokoro"
 SAMPLE = "Hi, I'm Kaden. This is how I sound when we talk."
 STATUS = {State.LISTENING: "Listening…", State.THINKING: "Thinking…",
           State.SPEAKING: "Speaking… Esc to interrupt"}
@@ -68,8 +69,10 @@ class VoiceMode(QObject):
     is emitted whenever either or `status` changes. `ask` puts a question to
     the user and answers whether they agreed. Nothing of speech is loaded until voice
     mode is turned on, and it is freed again once both are off, unless the user chose to
-    load it at start (`load_at_start`). `natural`: speak with the natural voice
-    (installed() when not given)."""
+    load it at start (`load_at_start`). `natural`: Chatterbox, the natural voice, can be
+    chosen as the provider (installed() when not given); Kokoro always can. The provider
+    is the one that speaks the voice chosen, and picks the engine. `engine`: one maker for
+    every voice, for tests."""
 
     changed = Signal()
 
@@ -85,17 +88,21 @@ class VoiceMode(QObject):
         super().__init__()
         self.natural = installed() if natural is None else natural
         self.controller, self.folder, self._ask = controller, folder, ask
-        self._make_engine = engine or (_chatterbox if self.natural else _kokoro)
+        self._given_engine = engine
         self._make_microphone, self._make_speaker = microphone, speaker
         self._given_models = models  # instead of those the voice needs
         self._prepare = prepare  # what Kaden keeps of a recording added
         self._transport = transport
         self.listening = self.speaking = False
         self._recordings: list[str] = []  # the names of the voices copied from recordings
-        self.voice = self.voices()[0]
+        self.voice = self._voices_of(self.providers()[0])[0]
         self.status = ""
         self.progress: float | None = None  # of the model download, while it runs
         self._engine: Engine | None = None
+        self._engine_natural = False  # whether the engine loaded is the natural voice's
+        self._chosen: dict[str, str] = {}  # each provider's voice chosen last, this run
+        self._switching: asyncio.Task[None] | None = None  # to another engine, voice on
+        self._previews = 0  # previews speaking: their engine is not freed under them
         self._voice: Voice | None = None
         self._microphone: object | None = None
         self._starting: asyncio.Task[None] | None = None
@@ -181,8 +188,14 @@ class VoiceMode(QObject):
     def _free_if_unused(self) -> asyncio.Task[None] | None:
         """Free the engine (Engine.close, on a thread) when nothing uses it: voice is off,
         no preview plays, and the user did not choose to keep it loaded."""
+        if self._engine is None or self.on or self._holds or self.load_at_start:
+            return None
+        return self._drop_engine()
+
+    def _drop_engine(self) -> asyncio.Task[None] | None:
+        """Free the engine loaded, if any, whatever uses it."""
         engine = self._engine
-        if engine is None or self.on or self._holds or self.load_at_start:
+        if engine is None:
             return None
         self._engine = self._loading = None
 
@@ -197,16 +210,44 @@ class VoiceMode(QObject):
         closing = self._closing = asyncio.ensure_future(close())
         return closing
 
+    def providers(self) -> list[str]:
+        return [CHATTERBOX, KOKORO] if self.natural else [KOKORO]
+
+    @property
+    def provider(self) -> str:
+        """The one that speaks the voice chosen."""
+        return CHATTERBOX if self._speaks_naturally() else KOKORO
+
+    def set_provider(self, name: str) -> None:
+        """Speak with `name` (one of providers()), in the voice last chosen of it this run,
+        else its first; any other name changes nothing."""
+        if name in self.providers() and name != self.provider:
+            voices = self._voices_of(name)
+            chosen = self._chosen.get(name)
+            self.set_voice(chosen if chosen in voices else voices[0])
+
     def voices(self) -> list[str]:
-        if self.natural:
-            return [NATURAL, *self._recordings]
-        return list(KOKORO_VOICES)
+        """The provider's voices: the natural voice and those copied from recordings, or
+        Kokoro's."""
+        return self._voices_of(self.provider)
+
+    def _voices_of(self, provider: str) -> list[str]:
+        return [NATURAL, *self._recordings] if provider == CHATTERBOX else list(KOKORO_VOICES)
+
+    def is_recording(self, name: str) -> bool:
+        """Whether `name` is a voice copied from a recording (which can be removed)."""
+        return name in self._recordings
+
+    def _speaks_naturally(self, name: str | None = None) -> bool:
+        """Whether `name` (the voice chosen when None) is spoken by the natural voice."""
+        name = self.voice if name is None else name
+        return self.natural and (name == NATURAL or name in self._recordings)
 
     def models(self) -> tuple[download.Model, ...]:
         """The speech models voice mode needs, as it is set."""
         if self._given_models is not None:
             return self._given_models
-        return download.models(natural=self.natural)
+        return download.models(natural=self._speaks_naturally())
 
     def use(self, controller: Controller) -> None:
         """Talk with the conversation `controller` shows from now on; a voice conversation
@@ -221,18 +262,57 @@ class VoiceMode(QObject):
 
     def set_voice(self, name: str) -> None:
         """Speak as `name` (one of voices()) from now on; any other name changes nothing."""
-        if name in self.voices():
-            self.voice = name
-            if self._engine is not None:
-                self._engine.voice = name  # type: ignore[attr-defined]
-                asyncio.ensure_future(self._warm())
+        if name not in [v for p in self.providers() for v in self._voices_of(p)]:
+            return
+        self.voice = name
+        self._chosen[self.provider] = name
+        engine = self._engine
+        if engine is None:  # a load under way loads what is chosen (_ready, preload)
+            return
+        if self._engine_natural == self._speaks_naturally(name):
+            engine.voice = name  # type: ignore[attr-defined]
+            asyncio.ensure_future(self._warm())
+        elif self._starting is not None:  # starting: _ready loads the engine for it
+            return
+        elif self.on:  # another engine speaks it: asked for, then this one is freed
+            if self._switching is None or self._switching.done():
+                self._switching = asyncio.ensure_future(
+                    self._switch_engine(engine.voice))  # type: ignore[attr-defined]
+        elif not self._previews:  # a preview speaking frees it after (_ready swaps it)
+            self._drop_engine()
+            if self.load_at_start:
+                asyncio.ensure_future(self.preload())
+
+    async def _switch_engine(self, speaking_as: str) -> None:
+        """With voice on: the chosen voice's models fetched first, with the user's yes;
+        then its engine speaks in place of this one. On a no, `speaking_as`, the engine's
+        voice, speaks on. One at a time: a voice chosen meanwhile is the one switched to."""
+        assert self.folder is not None
+        while True:
+            chosen = self.voice
+            needed = await asyncio.to_thread(download.missing, self.folder, self.models())
+            if needed and not await self._get(needed):
+                if self._speaks_naturally(self.voice) != self._engine_natural:
+                    self._chosen.pop(self.provider, None)
+                    self.voice = speaking_as
+                self._say("")
+                return
+            if self.voice == chosen or not needed:
+                break  # else another was chosen while asked: its models are checked too
+        listening, speaking = self.listening, self.speaking
+        if not (listening or speaking) or self._engine_natural == self._speaks_naturally():
+            self._say("")
+            return  # turned off, or a voice of this engine chosen meanwhile
+        self.stop()
+        self._drop_engine()
+        self._switch(listening, speaking)
 
     async def restore(self, name: str | None) -> None:
         """Find the recordings added before and speak as `name`, the voice chosen before,
-        where it is still one of voices(); the first of them otherwise."""
+        where it is still one of a provider's voices; the first provider's first otherwise."""
         if self.natural and self.folder is not None:
             self._recordings = await asyncio.to_thread(self._recorded, self.folder)
-        self.voice = self.voices()[0]
+        self.voice = self._voices_of(self.providers()[0])[0]
         if name is not None:
             self.set_voice(name)
 
@@ -244,6 +324,9 @@ class VoiceMode(QObject):
         cannot be read or kept."""
         if self.folder is None:
             raise RuntimeError("Voice needs Kaden's data folder, and there is none.")
+        if path.stem in KOKORO_VOICES:
+            raise ValueError(f"{path.stem} is one of Kokoro's voices: rename the recording "
+                             "to add it.")
         folder = self.folder / RECORDINGS_DIR
 
         def copy() -> None:
@@ -276,12 +359,13 @@ class VoiceMode(QObject):
     def _recorded(folder: Path) -> list[str]:
         found = {path.stem for path in (folder / RECORDINGS_DIR).glob("*")
                  if path.suffix.lower() in RECORDING_TYPES}
-        return sorted(found - {NATURAL})
+        return sorted(found - {NATURAL, *KOKORO_VOICES})
 
     async def preview(self) -> None:
         """Say SAMPLE in the chosen voice, getting the speech models first if need be;
         with voice off they are freed after it."""
         self.hold()
+        self._previews += 1
         try:
             if not await self._ready():
                 return
@@ -298,36 +382,46 @@ class VoiceMode(QObject):
                     self._previewing = None
         finally:
             self._holds -= 1
+            self._previews -= 1
             if (closing := self._free_if_unused()) is not None:
                 await closing
 
     async def _ready(self) -> bool:
         """The engine is loaded, its models fetched first with the user's yes; False when
         they said no."""
-        if self._engine is not None:
-            return True
         if self.folder is None:
             raise RuntimeError("Voice needs Kaden's data folder, and there is none.")
-        self._say("Getting voice ready…")
-        needed = await asyncio.to_thread(download.missing, self.folder, self.models())
-        if needed and not await self._get(needed):
-            self._say("")
-            return False
-        self._say("Getting voice ready…")
-        await self._load()
-        self._say("")
-        return True
+        while True:  # a voice of the other engine may be chosen while one loads
+            if self._engine is not None:
+                if self._engine_natural == self._speaks_naturally():
+                    self._say("")
+                    return True
+                self._drop_engine()
+            self._say("Getting voice ready…")
+            needed = await asyncio.to_thread(download.missing, self.folder, self.models())
+            if needed and not await self._get(needed):
+                self._say("")
+                return False
+            self._say("Getting voice ready…")
+            await self._load()
 
     async def preload(self) -> None:
         """Load the engine and make the voice ready in the background, as when the user
         first turns voice on, but with nothing asked or shown: models not yet downloaded
         are left for that first time, and a load that fails is tried again then."""
-        if self._engine is not None or self.folder is None:
+        if self.folder is None:
             return
-        if await asyncio.to_thread(download.missing, self.folder, self.models()):
-            return
-        with contextlib.suppress(Exception):
-            await self._load()
+        while True:  # a voice of the other engine may be chosen while one loads
+            if self._engine is not None:
+                if self._engine_natural == self._speaks_naturally():
+                    return
+                self._drop_engine()
+            if await asyncio.to_thread(download.missing, self.folder, self.models()):
+                return
+            try:
+                await self._load()
+            except Exception:  # noqa: BLE001 - tried again at the first click
+                return
 
     async def _load(self) -> None:
         """Load the engine once: whoever asks while it loads waits for the same load."""
@@ -343,18 +437,22 @@ class VoiceMode(QObject):
         assert self.folder is not None
         if self._closing is not None:  # the GPU's memory back before loading again
             await self._closing
-        engine = await asyncio.to_thread(self._make_engine, self.folder)
-        engine.voice = self.voice  # type: ignore[attr-defined]
-        self._engine = engine
+        natural = self._speaks_naturally()
+        make = self._given_engine or (_chatterbox if natural else _kokoro)
+        engine = await asyncio.to_thread(make, self.folder)
+        if natural == self._speaks_naturally():  # else another engine's: _ready swaps it
+            engine.voice = self.voice  # type: ignore[attr-defined]
+        self._engine, self._engine_natural = engine, natural
         await self._warm()
         self._free_if_unused()  # turned off while it loaded
 
     async def _warm(self) -> None:
         """Get the chosen voice ready; a recording that cannot be read shows up when it
         is spoken, so it is not reported here."""
-        assert self._engine is not None
+        if (engine := self._engine) is None:  # freed meanwhile
+            return
         try:
-            await asyncio.to_thread(self._engine.warm)
+            await asyncio.to_thread(engine.warm)
         except Exception:  # noqa: BLE001, S110 - see the docstring
             pass
 

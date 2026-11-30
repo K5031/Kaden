@@ -10,7 +10,7 @@ from collections.abc import Awaitable, Callable, Sequence
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import QSize, Qt
+from PySide6.QtCore import QSignalBlocker, QSize, Qt
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -73,7 +73,7 @@ from kaden.frontends.desktop.viewmodel import (
     tool_changes,
     user_message,
 )
-from kaden.frontends.desktop.voice.mode import KOKORO_VOICES, VoiceMode
+from kaden.frontends.desktop.voice.mode import CHATTERBOX, KOKORO, KOKORO_VOICES, VoiceMode
 from kaden.frontends.desktop.voice.natural import RECORDING_TYPES
 from kaden.frontends.desktop.widgets import (
     PREVIEW_ROLE,
@@ -543,15 +543,19 @@ class SettingsDialog(QDialog):
 
         self.memory = MemoryDialog(self, controller, embedded=True)
         self.servers = McpDialog(self, runtime, controller, embedded=True)
-        # How Kaden sounds when you talk with it: chosen at once, as Claude's voice is.
+        # Who speaks (Chatterbox, where installed, or Kokoro), then in which of its voices:
+        # chosen at once, as Claude's voice is.
+        self.provider = QComboBox()
+        self.provider.addItems(voice.providers() if voice is not None else [KOKORO])
         self.voice = QComboBox()
         self.voice.addItems(voice.voices() if voice is not None else list(KOKORO_VOICES))
+        self._voice_mode = voice
         self.play_voice = QPushButton("Play")
         self.play_voice.setEnabled(voice is not None)
         # The natural voice speaks in any voice it hears in a recording.
         self.add_voice = QPushButton("Add…")
         self.add_voice.setToolTip("Add a voice from a recording")
-        self.add_voice.setVisible(voice is not None and voice.natural)
+        self.add_voice.setVisible(voice is not None and voice.provider == CHATTERBOX)
         self.remove_voice = QToolButton()
         self.remove_voice.setIcon(theme.icon("close", theme.current().muted, 14))
         self.remove_voice.setToolTip("Remove this voice")
@@ -560,7 +564,10 @@ class SettingsDialog(QDialog):
         self.recording_dialog: QFileDialog | None = None
         if voice is not None:
             voice.hold()  # trying voices loads them once, freed when the settings close
-            self.finished.connect(lambda _result: voice.release())
+            voice.changed.connect(self._show_voice)  # one taken back (its models refused)
+            self.finished.connect(lambda _result: self._let_voice_go(voice))
+            self.provider.setCurrentText(voice.provider)
+            self.provider.currentTextChanged.connect(self._choose_provider)
             self.voice.setCurrentText(voice.voice)
             self.voice.currentTextChanged.connect(voice.set_voice)
             self.play_voice.clicked.connect(
@@ -574,6 +581,10 @@ class SettingsDialog(QDialog):
         voice_row.addWidget(self.add_voice)
         voice_row.addWidget(self.remove_voice)
         self._show_removable()
+        self.provider_row = _setting(
+            "Voice provider", "Chatterbox: natural, and copies a voice from a recording; on "
+            "an NVIDIA GPU. Kokoro: light, on the CPU.", self.provider)
+        self.provider_row.setVisible(self.provider.count() > 1)
         # Voice loaded when Kaden starts, so the first click does not wait for it.
         self.load_voice = Switch()
         self.load_voice.setEnabled(voice is not None)
@@ -598,6 +609,7 @@ class SettingsDialog(QDialog):
                          "one is fine.", self.light),
                 self.model_note,
                 _setting(MODULE_LABELS["tools"], MODULE_HINTS["tools"], self.modules["tools"]),
+                self.provider_row,
                 _setting("Voice", "When you talk with Kaden.", voice_row),
                 _setting("Load voice at start", "Ready at the first click. Uses memory while "
                          "Kaden runs.", self.load_voice),
@@ -683,10 +695,37 @@ class SettingsDialog(QDialog):
             lambda path: self.controller.command(self._add_recording(voice, Path(path))))
         self.recording_dialog.open()
 
+    def _choose_provider(self, name: str) -> None:
+        if self._voice_mode is not None:
+            self._voice_mode.set_provider(name)
+            self._show_voice()
+
+    def _let_voice_go(self, voice: VoiceMode) -> None:
+        voice.changed.disconnect(self._show_voice)
+        voice.release()
+
+    def _show_voice(self) -> None:
+        """The provider and voice as voice mode has them: after the provider changed, or
+        a voice was taken back (its models refused)."""
+        mode = self._voice_mode
+        if mode is None:
+            return
+        names = [self.voice.itemText(i) for i in range(self.voice.count())]
+        with QSignalBlocker(self.provider), QSignalBlocker(self.voice):
+            self.provider.setCurrentText(mode.provider)
+            if names != mode.voices():
+                self.voice.clear()
+                self.voice.addItems(mode.voices())
+            self.voice.setCurrentText(mode.voice)
+        natural = mode.provider == CHATTERBOX
+        self.add_voice.setVisible(natural)
+        self.remove_voice.setVisible(natural)
+        self._show_removable()
+
     def _show_removable(self, *_: object) -> None:
         """Only a voice copied from a recording can be removed."""
-        self.remove_voice.setEnabled(self.voice.currentIndex() > 0
-                                     and self.add_voice.isVisibleTo(self))
+        self.remove_voice.setEnabled(self._voice_mode is not None
+                                     and self._voice_mode.is_recording(self.voice.currentText()))
 
     def _confirm_removal(self, voice: VoiceMode) -> None:
         name = self.voice.currentText()
@@ -697,14 +736,15 @@ class SettingsDialog(QDialog):
 
     async def _remove_recording(self, voice: VoiceMode, name: str) -> None:
         await voice.remove_recording(name)
-        self.voice.removeItem(self.voice.findText(name))
+        with QSignalBlocker(self.voice):  # the item after it is not chosen by that
+            self.voice.removeItem(self.voice.findText(name))
         self.voice.setCurrentText(voice.voice)
         self._show_removable()
 
     async def _add_recording(self, voice: VoiceMode, path: Path) -> None:
         name = await voice.add_recording(path)
-        if self.voice.findText(name) < 0:
-            self.voice.addItem(name)
+        if self.voice.findText(name) < 0:  # in its place: after those before it
+            self.voice.insertItem(voice.voices().index(name), name)
         self.voice.setCurrentText(name)
 
     def show_page(self, name: str) -> None:

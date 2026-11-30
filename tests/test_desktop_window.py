@@ -2385,12 +2385,12 @@ def test_a_prompt_of_a_kind_the_app_does_not_know_is_answered_in_words(qapp):
 
 async def test_the_chosen_voice_is_kept_with_the_look(tmp_path):
     saved = tmp_path / "desktop.json"
-    assert await window_module.load_voice(saved) == "Heart"
+    assert await window_module.load_voice(saved) is None  # voice mode's own default
     await window_module.save_look(saved, voice="Bella")
     assert await window_module.load_voice(saved) == "Bella"
     assert await window_module.load_look(saved) == (theme.zoom(), theme.choice())
     saved.write_text('{"voice": 3}')
-    assert await window_module.load_voice(saved) == "Heart"
+    assert await window_module.load_voice(saved) is None
     # Which view was open: Continuous, or the user's chats (the default).
     assert await window_module.load_view(saved) is False
     await window_module.save_look(saved, voice="Bella", life=True)
@@ -2509,8 +2509,7 @@ async def test_the_voice_is_chosen_in_settings(make, qapp):
 
 
 async def test_a_voice_is_added_from_a_recording_in_settings(make, qapp, tmp_path):
-    from kaden.frontends.desktop.voice.mode import NATURAL, VoiceMode
-
+    from kaden.frontends.desktop.voice.mode import KOKORO, KOKORO_VOICES, NATURAL, VoiceMode
     h: Harness = await make()
     await h.start()
     window, controller, _ = await open_window(h)
@@ -2543,6 +2542,12 @@ async def test_a_voice_is_added_from_a_recording_in_settings(make, qapp, tmp_pat
     names = [dialog.voice.itemText(i) for i in range(dialog.voice.count())]
     assert names == [NATURAL] and dialog.voice.currentText() == voice.voice == NATURAL
     assert not dialog.remove_voice.isEnabled()  # Natural cannot
+    # The provider apart: Kokoro's voices replace the list, and recordings are its own.
+    assert not dialog.provider_row.isHidden()
+    dialog.provider.setCurrentText(KOKORO)
+    names = [dialog.voice.itemText(i) for i in range(dialog.voice.count())]
+    assert names == list(KOKORO_VOICES) and voice.voice == dialog.voice.currentText() == "Heart"
+    assert dialog.add_voice.isHidden() and dialog.remove_voice.isHidden()
 
 
 def test_the_hint_in_the_message_box_starts_after_the_cursor(qapp):

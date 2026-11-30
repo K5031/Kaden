@@ -221,14 +221,15 @@ async def load_suggest(path: Path) -> bool:
 
 
 
-async def load_voice(path: Path) -> str:
-    """The name of the voice saved in `path`; DEFAULT_VOICE where there is none."""
-    def read() -> str:
+async def load_voice(path: Path) -> str | None:
+    """The name of the voice saved in `path`; None where there is none (voice mode then
+    speaks in its first provider's first voice)."""
+    def read() -> str | None:
         try:
             name = json.loads(path.read_text(encoding="utf-8")).get("voice")
         except (OSError, ValueError, AttributeError):
-            return DEFAULT_VOICE
-        return name if isinstance(name, str) else DEFAULT_VOICE
+            return None
+        return name if isinstance(name, str) else None
     return await asyncio.to_thread(read)
 
 
