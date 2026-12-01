@@ -80,3 +80,28 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "$GITHUB_REF_NAME" packages/* --title "Kaden $GITHUB_REF_NAME" --notes-file notes.md
+
+  # The PyPI package (`uv tool install "kaden[desktop]"`), built and tried each run, and
+  # published from a tag once the GitHub release is made. PyPI's trusted publishing: the
+  # job proves it is this workflow (id-token), so no token is stored. The `kaden` project
+  # on pypi.org names this repository and release.yml as its trusted publisher.
+  pypi:
+    needs: [version, package, release]
+    if: >-
+      !cancelled() && needs.package.result == 'success'
+      && (needs.release.result == 'success' || needs.release.result == 'skipped')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
+      - name: Build
+        run: uv build
+      # As the docs install it: with the desktop extra, on the Python they name.
+      - name: Try the wheel
+        run: uvx --isolated --python 3.13 --from "$(ls dist/kaden-*.whl)[desktop]" kaden --help
+      - name: Publish
+        if: github.ref_type == 'tag'
+        run: uv publish --trusted-publishing always

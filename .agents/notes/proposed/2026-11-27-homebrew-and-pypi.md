@@ -15,13 +15,21 @@ A Homebrew formula for a Python app is built from PyPI's files, so PyPI comes fi
 ### PyPI, from the release workflow
 
 - The release workflow (`.github/workflows/release.yml`) gains a `pypi` job after
-  `version`. It runs `uv build` (sdist and wheel) and `uv publish`, with PyPI's trusted
+  the GitHub release. It runs `uv build` (sdist and wheel) and `uv publish`, with PyPI's trusted
   publishing: the job has `id-token: write`, and no token is stored. The PyPI project
   `kaden` is created with this repository and workflow as its trusted publisher (a step
   the user does once on pypi.org).
 - The package is the same `kaden` with its `desktop` extra, so
   `uv tool install "kaden[desktop]"` also works on Linux and macOS.
 - Run by hand, the workflow builds but does not publish, as for the Linux packages.
+- **Built:** the `pypi` job (after the GitHub release, so a release that fails its
+  CHANGELOG check is not published; run by hand it builds and runs the wheel), the source
+  package limited to Kaden (`only-include`: a Briefcase build's environments left in the
+  checkout made `uv build` refuse), the README's links made full GitHub addresses for
+  PyPI's page, and `tests/test_packaging.py`. Not tried on TestPyPI: its trusted
+  publisher would be a second one to set up, for a job whose build is tried each run.
+  The name is claimed by the first tag: no upload by hand (it would take the version
+  number from the release).
 
 ### The tap
 
@@ -112,21 +120,22 @@ A Homebrew formula for a Python app is built from PyPI's files, so PyPI comes fi
 ## Implementation plan
 
 Files: `.github/workflows/release.yml` (a `pypi` job; a dispatch to the tap),
-`pyproject.toml` (sdist includes; the classifiers PyPI shows), `README.md` and
+`pyproject.toml` (sdist includes; the project's links), `README.md` and
 `docs/getting-started.md` (install with `uv tool` and Homebrew), and a new repository
 `K5031/homebrew-kaden` (`Formula/kaden.rb`, `.github/workflows/update.yml`,
 `.github/workflows/tests.yml`).
 
-1. `uv build` locally, then install the sdist and the wheel in clean venvs and run
-   `kaden --help` (a test in `tests/test_packaging.py` that builds and checks the sdist
-   holds what the wheel does).
-2. The `pypi` job, tried on TestPyPI first (trusted publishing works there too).
+1. Done: `tests/test_packaging.py` builds both packages (the wheel from the sdist) and
+   checks the wheel holds Kaden's every file; the `pypi` job runs the wheel's
+   `kaden --help` with the desktop extra.
+2. Done: the `pypi` job (not tried on TestPyPI, above).
 3. The tap repository with a formula written by `brew create --python` and
    `brew update-python-resources`, installed on a Mac (the runner, then the user's).
 4. The dispatch from Kaden's release to the tap's update workflow.
 5. Docs.
 
 Open questions for the user:
-- Create the PyPI project `kaden` now (it holds the name), or at the first release?
+- ~~Create the PyPI project `kaden` now, or at the first release?~~ At the first release,
+  from the workflow (the user, 2026-11-30).
 - Without the voice in the Homebrew install for now: fine?
 - Create the `K5031/homebrew-kaden` repository (it must be made by you, on GitHub)?

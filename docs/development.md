@@ -183,6 +183,17 @@ desktop app drawn off screen for 30 s), then makes the GitHub release with them.
 before building when the tag and the version differ. Run it by hand (Actions → Release →
 Run workflow) to build and check only, without a release.
 
+Once the GitHub release is made, the workflow also publishes the version on PyPI (its
+`pypi` job), with PyPI's trusted publishing: no token is stored. Run by hand, it builds
+and tries the PyPI package without publishing it. A version, once on PyPI, cannot be
+uploaded again. The source package holds Kaden alone
+(`[tool.hatch.build.targets.sdist]`), and PyPI shows `README.md` as the project's page, so
+its links are full GitHub addresses.
+
+Once, before the first release: on pypi.org, under Your account → Publishing, add a
+pending publisher: project `kaden`, owner `K5031`, repository `Kaden`, workflow
+`release.yml`, no environment.
+
 A Flatpak needs `flatpak-builder`; a macOS `.dmg` must be built on a Mac:
 
 ```bash
