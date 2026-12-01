@@ -2,7 +2,7 @@
 
 ## What you need
 
-- Linux or macOS. On macOS there is no ready-made download yet: install it from source
+- Linux or macOS. On macOS there is no ready-made download yet: install it with uv
   (below); its tests run on macOS, but it has not been tried on a Mac by hand. Windows
   is not supported.
 - An API key from one provider: [Anthropic](https://platform.claude.com/) (Claude),
@@ -23,20 +23,33 @@ install it:
 Kaden is then in your apps, and `kaden` (or `kd`) starts it from a terminal. A new
 release is installed the same way, over the old one.
 
+### With uv, from PyPI
+
+On other systems, install the released version with [uv](https://docs.astral.sh/uv/).
+This needs Python 3.12 or newer (the app is tested on 3.13):
+
+```bash
+uv tool install --python 3.13 "kaden[desktop]"
+kaden
+```
+
+This puts the `kaden` command on your PATH, and `kd`, a shorter name for the same thing.
+The `desktop` extra installs what the [desktop app](desktop-app.md) needs; without it,
+Kaden can only be [driven by another program](headless.md). A new release:
+`uv tool upgrade kaden`.
+
 ### From source
 
-On other systems, to follow changes before they are released, or for the
-[GPU voice](using-kaden.md), install from source. This needs Python 3.12 or newer (the
-app is tested on 3.13) and [uv](https://docs.astral.sh/uv/):
+To follow changes before they are released, install from a checkout, with the same
+Python and uv:
 
 ```bash
 git clone https://github.com/K5031/Kaden.git
 uv tool install --python 3.13 --editable "Kaden[desktop]"
 ```
 
-This puts the `kaden` command on your PATH, and `kd`, a shorter name for the same thing.
-The `desktop` extra installs what the [desktop app](desktop-app.md) needs; without it,
-Kaden can only be [driven by another program](headless.md).
+For the [natural voice](desktop-app.md#a-natural-voice), which Kaden then installs itself
+from its settings, use Python 3.14 instead (`--python 3.14`).
 
 **Updating.** `git pull` in the `Kaden` folder updates the code. When an update adds a
 library, install again with `--reinstall` added, then restart Kaden:
@@ -50,7 +63,7 @@ Without uv, use a virtual environment (systems such as Arch refuse a system-wide
 
 ```bash
 python -m venv ~/.venvs/kaden
-~/.venvs/kaden/bin/pip install "kaden[desktop] @ git+https://github.com/K5031/Kaden.git"
+~/.venvs/kaden/bin/pip install "kaden[desktop]"
 ~/.venvs/kaden/bin/kaden
 ```
 

@@ -12,6 +12,18 @@ OpenAI-compatible models.
 
 The [desktop app](https://github.com/K5031/Kaden/blob/main/docs/desktop-app.md), ready for a new chat.
 
+- **Chats** in a folder you choose, with Claude Code's tools and ways: shell, files, web,
+  plan mode, subagents, hooks and skills, and your project's `CLAUDE.md` or `AGENTS.md`.
+- **Ambient:** a Kaden with a life of its own beside your chats, with its own name,
+  memory, folder and daily amount. It does its own things, watches what it follows, can
+  watch your screen with you, and talks to you when it wants to.
+- **Voice:** talk with it, in a voice of your choice; with an NVIDIA GPU, a natural
+  voice or one copied from a recording.
+- **A desktop mascot** that shows what Kaden is doing and says what it says, and that
+  you can type to.
+- **Memory** that lasts across chats, and **permissions** it keeps when you always or
+  never allow something.
+
 A runtime drives four swappable modules (Core, Memory, Tools, Frontend); see
 [`src/kaden/api.py`](https://github.com/K5031/Kaden/blob/main/src/kaden/api.py) and [`SPEC.md`](https://github.com/K5031/Kaden/blob/main/SPEC.md).
 
@@ -30,10 +42,20 @@ Then start **Kaden** from your apps. The first time, it asks which AI provider y
 (Anthropic, DeepSeek or OpenAI) and your key for it. `kaden` also starts it from a
 terminal.
 
+### With uv
+
+On other systems, from PyPI. Requires Python 3.12+ (the app is tested on 3.13) and
+[uv](https://docs.astral.sh/uv/):
+
+```bash
+uv tool install --python 3.13 "kaden[desktop]"
+kaden
+```
+
 ### From source
 
-For other systems, the GPU voice, or the latest changes. Requires Linux, Python 3.12+ and
-[uv](https://docs.astral.sh/uv/):
+For the latest changes, or, on Python 3.14, the GPU voice, which Kaden then installs
+itself:
 
 ```bash
 git clone https://github.com/K5031/Kaden.git

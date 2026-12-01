@@ -5,10 +5,21 @@
 The first release with packages to download: Ubuntu 24.04 and 26.04, Fedora 44 and
 Arch. Kaden is now licensed under the AGPL, version 3 or later.
 
-- **Continuous:** one Kaden with a life of its own beside your chats, behind the switch at
-  the top right: their own memory, journal and daily amount, and their own settings
-  behind the gear in their view (name, who they are, daily amount, tool settings, saved
-  answers).
+- **Ambient:** one Kaden with a life of its own beside your chats, behind the switch at
+  the top right: their own memory, folder and daily amount, their own model if you like,
+  and their own settings behind the gear in their view (name, who they are, daily amount,
+  model, voice, tool settings, saved answers, their memory notes). Their view is a
+  timeline of what they did, divided by day, with **Files**, **Made** (what they made)
+  and **Tools** (what they watch and keep). They hand work to subagents, write watches of
+  their own that wake them, and talk to you when they want to: a dot on the switch says
+  so while you are in your chats.
+- **Spectator:** let Ambient watch your screen (the screen button by their name), as
+  someone beside you: they comment rather than describe. How often they look is a
+  setting; with several screens they watch the one Kaden is on.
+- **A desktop mascot** for Ambient or your chats (Settings, or Ambient's settings): a
+  character on your desktop that shows what Kaden is doing, and the expressions the agent
+  chooses. It can show what Kaden says in a bubble beside it, with a field to type back,
+  and stays on top (on KDE Wayland too). Import your own as a folder of pictures.
 - **Memory recall:** before the agent answers, the notes from its long-term memory that
   are relevant to what came in are brought before it, as in Claude Code.
 - **Claude Code's tools and ways:** its shell, file and web tools, plan mode, subagents
@@ -16,20 +27,42 @@ Arch. Kaden is now licensed under the AGPL, version 3 or later.
 - **Permissions:** Always allow is one click and names what it keeps; on commands joined
   with `&&`, `;` or `|` it keeps each part, and such a chain runs without asking only when
   every part is allowed. Never allow is under ▾ beside Deny.
-- **Notifications:** when Kaden or Continuous waits on your answer and the window is not
+- **Notifications:** when Kaden or Ambient waits on your answer and the window is not
   in front, a desktop notification says so.
 - **Voice:** talk with Kaden, choose its voice or add one from a recording, and, with an
-  NVIDIA GPU, a natural voice; microphone and speaker apart, loaded at start if you like.
+  NVIDIA GPU, a natural voice. **Voice provider** chooses Chatterbox (natural) or Kokoro
+  (light, on the CPU); Chatterbox's **Install** under it adds the natural voice and
+  **Remove** takes it away again, when Kaden was installed from source with `uv tool
+  install`. Ambient can have a voice of its own, chosen in its settings. Microphone and speaker apart, loaded at start if you like;
+  speech follows the system's sound output, and voice frees its models when turned off.
 - **Watches:** a tool can watch something (new videos, messages) and wake the agent each
-  time it happens, also after a restart.
+  time it happens, also after a restart, and the agent can write its own: a command that
+  wakes it when it prints (`Monitor`, as in Claude Code).
 - **A Bilibili account of its own** for the agent, logged in by a QR code you scan: it
   follows channels, hears of their new videos, and reads and sends messages, quickly
   while a conversation is going. Whose messages wake it is a setting.
 - **Tool settings:** a Tools module can offer settings, on a Tools page in Settings.
-- **Backups** of your chats and Continuous, once a day.
-- **Continuous rests and waits sensibly:** it can rest until a time or until something
-  wakes it, a check-in says how long it rested, and a question it asks you closes after
-  three minutes without an answer, so it never freezes while you are away.
+- **Backups** of your chats and Ambient, once a day.
+- **Ambient waits sensibly:** it rests until something wakes it (you, something it
+  watches, a time in its plan), never just because time passed; a time that came while
+  Kaden was closed wakes it once at start. A question it asks you closes after three
+  minutes without an answer, so it never freezes while you are away.
+- **Your project's instructions:** a `CLAUDE.md` or `AGENTS.md` in a chat's folder
+  reaches the agent, and the system prompt says where the work is (folder, git branch,
+  platform). A built-in coding skill, and file tools that say how to use them well.
+- **Long conversations:** with the hour-long cache on, a large conversation left idle is
+  compacted before its cache expires, as in Claude Code; scrolling near the top loads
+  earlier messages in place.
+- **Steps:** a long-running step says how long it has run; an opened group of steps is
+  one box of lines, repeats counted. The conversation's watches show under **Tools**; to
+  stop one, ask the agent.
+- **Settings:** a chat can suggest your next message (off by default); scrolling over a
+  setting scrolls the page, not the setting.
+- **Custom themes:** JSON files in the data folder's `themes/`, chosen under ☰ → View →
+  Theme; a theme can put a picture behind Ambient's view.
+- **Auto permissions** refuse what the automatic check does not allow, as Claude Code's
+  auto mode; protected paths as Claude Code has them.
+- A large screenshot is shrunk to fit, not refused.
 - **macOS:** the file tools, a Seatbelt sandbox for commands and screenshots work on a Mac
   (tested on GitHub's Mac runners); install from source there for now.
 - **Sandbox:** on Linux, local sockets under `/run` (Docker, the system bus) are out of a

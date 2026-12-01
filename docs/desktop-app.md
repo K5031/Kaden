@@ -69,13 +69,15 @@ background. A picture that cannot be read is skipped and the theme's menu item s
 
 ## Install
 
-Ready-made downloads (a `.dmg` for macOS, a Flatpak and an AppImage for Linux) are not
-published yet. Until then, install Kaden with its `desktop` extra from a checkout (see
-[Getting started](getting-started.md) for cloning):
+Each release has packages for Ubuntu, Fedora and Arch, which install the app. Elsewhere,
+install Kaden with its `desktop` extra with uv, from PyPI or from a checkout (see
+[Getting started](getting-started.md#install)):
 
 ```bash
-uv tool install --python 3.13 --editable "Kaden[desktop]"
+uv tool install --python 3.13 "kaden[desktop]"
 ```
+
+A `.dmg` for macOS, a Flatpak and an AppImage are not published yet.
 
 Then start it:
 
@@ -109,8 +111,14 @@ settings, **Chatterbox** sits under Voice provider: **Install** adds it, **Remov
 away again. It keeps going if you close the settings; **Cancel** stops an install while it is
 still downloading, before Kaden is changed. Quitting then stops it too; once Kaden is
 being changed, Kaden closes when it is done. When it is done, **Restart Kaden** starts
-Kaden again with it. That works when Kaden was installed with `uv tool install`;
-otherwise install it with Kaden yourself:
+Kaden again with it. That works when Kaden was installed from a checkout with `uv tool
+install --editable` on Python 3.14; otherwise install it with Kaden yourself, from PyPI:
+
+```bash
+uv tool install --python 3.14 "kaden[desktop,voice-gpu]"
+```
+
+or from a checkout:
 
 ```bash
 uv tool install --python 3.14 --editable "Kaden[desktop,voice-gpu]"

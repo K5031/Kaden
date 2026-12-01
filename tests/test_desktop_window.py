@@ -3802,7 +3802,7 @@ async def test_without_uv_it_says_how_instead(make, qapp, monkeypatch):
     window, _controller, _ = await open_window(h)
     row = AddOnRow(addons.ADDONS[0], window.addon_work)  # tool: None
     assert not row.button.isEnabled()
-    assert 'uv tool install --python 3.14 --editable "Kaden[desktop,voice-gpu]"' in \
+    assert 'uv tool install --python 3.14 "kaden[desktop,voice-gpu]"' in \
         row.status.text()
     window.close()
 

@@ -445,10 +445,10 @@ class AddOnRow(QWidget):
             change = "remove" if installed else "add"
             extras = "desktop" if installed else f"desktop,{addon.extra}"
             python = "" if installed else f"--python {addon.python[0]}.{addon.python[1]} "
-            status = (f"Kaden can {change} this itself only when installed with uv tool "
-                      f"install from its folder, with nothing else. To {change} it, run "
-                      f"from beside the Kaden folder: uv tool install {python}--editable "
-                      f'"Kaden[{extras}]" (with any other add-ons you keep in the brackets)')
+            status = (f"Kaden can {change} this itself only when installed from its source "
+                      f"folder with uv tool install --editable. To {change} it yourself: "
+                      f'uv tool install {python}"kaden[{extras}]" (with any other add-ons '
+                      "you keep in the brackets)")
         elif addons.unfit(addon) and not installed:
             status = (f"Needs Kaden on Python {addon.python[0]}.{addon.python[1]}: "
                       "reinstall Kaden with that Python to add it.")
