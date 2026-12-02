@@ -39,7 +39,10 @@ class DragArea(QFrame):
 
 class WindowEdges(QObject):
     """Resizing a window without a frame: near an edge the cursor shows the direction, and
-    pressing there hands the resize to the window system."""
+    pressing there hands the resize to the window system. It watches the window's own
+    native window, which gets its mouse events before any widget does, never the whole
+    app: for each event a filter sees, PySide makes a Python object of what receives it,
+    and Qt's web engine (the board) has objects it cannot make one of."""
 
     MARGIN = 6  # px inside the frame's edge
     GRIP = 8  # px of the shadow outside it
@@ -49,7 +52,16 @@ class WindowEdges(QObject):
         super().__init__(window)
         self.window = window
         self.cursor_set = False
-        QApplication.instance().installEventFilter(self)
+        self._watched: QObject | None = None  # the window's native window, once it has one
+        self.watch()
+
+    def watch(self) -> None:
+        """Watch the window's native window: call it when the window shows, as one is
+        made then (and again if its flags change)."""
+        handle = self.window.windowHandle()
+        if handle is not None and handle is not self._watched:
+            handle.installEventFilter(self)
+            self._watched = handle
 
     def edges(self, global_pos: QPoint, over: QWidget | None = None) -> Qt.Edge:
         """The edges `global_pos` is on; `over` is the widget under it. The frame is the
@@ -75,11 +87,12 @@ class WindowEdges(QObject):
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
         kind = event.type()
-        if kind not in (QEvent.Type.MouseMove, QEvent.Type.MouseButtonPress):
+        if watched is not self._watched or kind not in (QEvent.Type.MouseMove,
+                                                        QEvent.Type.MouseButtonPress):
             return False
-        if not isinstance(watched, QWidget) or watched.window() is not self.window:
-            return False
-        edges = self.edges(event.globalPosition().toPoint(), watched)  # type: ignore[attr-defined]
+        at = event.position().toPoint()  # type: ignore[attr-defined]
+        over = self.window.childAt(at)  # the widget under it: a scroll bar keeps its own
+        edges = self.edges(event.globalPosition().toPoint(), over)  # type: ignore[attr-defined]
         if kind == QEvent.Type.MouseMove:
             self._show_cursor(edges)
             return False

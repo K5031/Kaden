@@ -122,7 +122,10 @@ replies are plain text. Only the widget modules and `theme.py` know about the lo
 
 The window has no title bar from the desktop (`FramelessWindowHint`): the header and the
 sidebar's top row move the window (`startSystemMove`), the header ends with the window
-buttons, and `WindowEdges` resizes from the border. `RoundedCorners`, an overlay that
+buttons, and `WindowEdges` resizes from the border. It filters the window's own native
+window, never the whole app: PySide makes a Python object of whatever an app-wide
+filter's event goes to, and it crashed doing so for Qt's web engine (the board) on a
+hover. `RoundedCorners`, an overlay that
 lets the mouse through, rounds the corners (12 px, a hairline outline) by clearing what
 lies outside them, and paints a shadow in a 24 px margin around the frame, because a
 window without a title bar gets none from the desktop. Square and without the margin

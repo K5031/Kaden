@@ -1673,6 +1673,7 @@ class MainWindow(QMainWindow):
 
     def showEvent(self, event: QShowEvent) -> None:
         super().showEvent(event)
+        self._edges.watch()  # its native window exists now
         handle = self.windowHandle()
         if handle is not None and not self._screen_followed:
             self._screen_followed = True

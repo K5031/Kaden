@@ -1559,6 +1559,45 @@ async def test_the_window_draws_its_own_title_bar(make, qapp):
     await eventually(lambda: not window.isMaximized())
 
 
+async def test_the_edges_watch_their_own_window_only(make, qapp, monkeypatch):
+    """Not every event of the app: a filter on the whole app made PySide build a Python
+    object for each, and the board's web engine view has objects it cannot (it crashed
+    on a hover). Its own native window gets every mouse event it needs first."""
+    from PySide6.QtCore import QPointF
+    from PySide6.QtGui import QMouseEvent
+    from PySide6.QtWidgets import QWidget
+
+    from kaden.frontends.desktop.frame import WindowEdges
+
+    seen: list[object] = []
+    real = WindowEdges.eventFilter
+
+    def spy(self, watched, event):
+        if event.type() == QEvent.Type.MouseMove:
+            seen.append(watched)
+        return real(self, watched, event)
+    monkeypatch.setattr(WindowEdges, "eventFilter", spy)
+    h: Harness = await make()
+    await h.start()
+    window, _controller, _ = await open_window(h)
+    window.resize(800, 600)
+    window.show()
+    other = QWidget()  # another window of the app, as the board is
+    other.show()
+
+    def move(target) -> None:
+        QApplication.sendEvent(target, QMouseEvent(
+            QEvent.Type.MouseMove, QPointF(5, 5), QPointF(5, 5), Qt.MouseButton.NoButton,
+            Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier))
+    move(other)
+    move(other.windowHandle())
+    assert seen == []
+    move(window.windowHandle())
+    assert seen == [window.windowHandle()]
+    other.close()
+    window.close()
+
+
 async def test_the_model_picker_under_the_message_box_shows_the_models_name(make, qapp):
     h: Harness = await make()
     await h.start()
