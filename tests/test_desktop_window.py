@@ -2624,7 +2624,7 @@ class FakeLife:
         self.asked: list[Any] = []
         self.has_lived, self.name, self.about = has_lived, "Kaden", ""
         self.model: str | None = None
-        self.made: list[str] = []  # expressions it made, not yet taken
+        self.shown: list[tuple[str, dict]] = []  # its calls the app shows, not yet taken
         self.said: list[str] = []  # its words to the user, this session
         self.started_model: str | None = None  # as its process started
 
@@ -2667,9 +2667,9 @@ class FakeLife:
         asked, self.asked = self.asked, []
         return asked
 
-    def take_expressions(self) -> list[str]:
-        made, self.made = self.made, []
-        return made
+    def take_shown(self) -> list[tuple[str, dict]]:
+        shown, self.shown = self.shown, []
+        return shown
 
 
 async def test_the_life_takes_over_the_window_and_gives_it_back(make, qapp):
@@ -3354,7 +3354,7 @@ async def test_the_window_tells_the_tools_which_screen_it_is_on(make, qapp):
     await eventually(lambda: isinstance(window._dialog, LifeSettingsDialog)
                      and window._dialog.isVisible())
     assert "spectator_screen" not in window._dialog.tool_rows.controls
-    assert "Tools" not in window._dialog.pages  # nothing of the user's to set
+    assert not window._dialog.tool_rows.rows  # nothing of the user's to set (the Board row)
     window._dialog.reject()
     window.close()
 
@@ -3427,10 +3427,46 @@ async def test_an_expression_the_life_makes_shows_on_the_mascot(make, qapp, tmp_
     asyncio.create_task(controller.run())
     await window.use_mascot("fox")
     assert window.mascot is not None
-    life.made = ["happy"]
-    window._life_expressed()  # as a change of the life's calls it
-    assert window.mascot._expression == "happy" and life.made == []
+    life.shown = [("expression", {"expression": "happy"})]
+    window._life_shown()  # as a change of the life's calls it
+    assert window.mascot._expression == "happy" and life.shown == []
     window.close()
+
+
+async def test_the_life_writes_on_its_board_and_closes_it(make, qapp, tmp_path):
+    """A Board call of the life's opens its board with the call's text; the next
+    replaces it; close closes it. Quitting closes it too."""
+    from PySide6.QtWidgets import QLabel
+
+    class FakeView(QLabel):
+        html = ""
+
+        def setHtml(self, html: str, base: object = None) -> None:
+            self.html = html
+
+    h: Harness = await make()
+    await h.start()
+    them: Harness = await make()
+    await them.start()
+    life = FakeLife(them.runtime)
+    controller = Controller(h.runtime, ConversationModel())
+    window = MainWindow(h.runtime, controller, tmp_path / "desktop.json", life=life)
+    asyncio.create_task(controller.run())
+    window.board_view = FakeView
+    assert window.board is None
+    life.shown = [("board", {"text": "So $e^{i\\pi}=-1$"})]
+    window._life_shown()
+    board = window.board
+    assert board is not None and board.isVisible()
+    assert board.windowTitle() == f"{life.name}'s board"
+    life.shown = [("board", {"close": True})]
+    window._life_shown()
+    assert not board.isVisible()
+    life.shown = [("board", {"text": "Again"})]
+    window._life_shown()
+    assert board.isVisible() and window.board is board
+    window.close()
+    assert not board.isVisible()
 
 
 async def test_what_kaden_says_shows_beside_the_mascot_when_asked(make, qapp, tmp_path):
@@ -3788,6 +3824,32 @@ async def test_the_add_on_row_is_in_both_settings_windows(make, qapp, monkeypatc
                                       install=work)):
         assert dialog.voice_rows.natural is not None
         assert dialog.voice_rows.natural.addon.name == "Chatterbox"
+        dialog.reject()
+    window.close()
+
+
+async def test_the_board_is_installed_from_the_lifes_tools(make, qapp, monkeypatch):
+    """The board is Ambient's: its row is on the Tools page of the life's settings, even
+    with no tool settings there, and not in the chats' Settings."""
+    from kaden import addons
+
+    monkeypatch.setattr(addons, "installed", lambda addon: False)
+    h: Harness = await make()
+    await h.start()
+    window, controller, _ = await open_window(h)
+    work = window.addon_work
+    life = LifeSettingsDialog(window, controller, "Ahri", "", await h.runtime.settings(),
+                              1.0, memory=controller, install=work)
+    assert life.board_row is not None and life.board_row.addon.name == "Board"
+    life.show_page("Tools")
+    assert life.board_row.isVisibleTo(life)
+    chats = SettingsDialog(window, h.runtime, controller, await h.runtime.settings(), [],
+                           0.0, install=work)
+    assert not hasattr(chats, "board_row")
+    without = LifeSettingsDialog(window, controller, "Ahri", "", await h.runtime.settings(),
+                                 1.0, memory=controller)
+    assert without.board_row is None
+    for dialog in (life, chats, without):
         dialog.reject()
     window.close()
 

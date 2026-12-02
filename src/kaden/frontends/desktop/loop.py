@@ -101,10 +101,11 @@ def run_on_qt(main: Coroutine[Any, Any, Any]) -> Any:
     from PySide6.QtGui import QIcon
     from PySide6.QtWidgets import QApplication, QMessageBox
 
-    from kaden.frontends.desktop import app_menu, theme
+    from kaden.frontends.desktop import app_menu, board, theme
 
     app = QApplication.instance()
     if not isinstance(app, QApplication):
+        board.load_engine()  # before the application, as Qt's web engine needs
         app = QApplication(sys.argv[:1])
         app.setApplicationName("Kaden")
         app.setDesktopFileName(app_menu.APP_ID)

@@ -37,6 +37,8 @@ class AddOn:
 ADDONS = (
     AddOn("Chatterbox", "A natural voice, and voices copied from recordings. Needs an "
           "NVIDIA GPU.", "voice-gpu", "about 3 GB", "chatterbox", python=(3, 14)),
+    AddOn("Board", "A board Ambient writes on to explain things, formulas typeset.",
+          "board", "about 120 MB", "PySide6.QtWebEngineWidgets"),
 )
 
 

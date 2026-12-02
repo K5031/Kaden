@@ -1,0 +1,168 @@
+"""The board's window: Markdown made HTML in Python, its math left as TeX for KaTeX in
+the page (.agents/notes/proposed/2026-12-01-the-board.md)."""
+
+from __future__ import annotations
+
+import pytest
+from PySide6.QtWidgets import QApplication
+
+from kaden.frontends.desktop import board
+
+
+@pytest.fixture
+def qapp():
+    return QApplication.instance() or QApplication([])
+
+
+def test_markdown_becomes_html_with_its_math_kept_as_tex():
+    page = board.html("# Euler\n\nSo $e^{i\\pi} + 1 = 0$, and\n\n$$\\int_0^1 x\\,dx = "
+                      "\\frac{1}{2}$$\n\n- *one* step")
+    assert "<h1>Euler</h1>" in page and "<em>one</em>" in page
+    assert '<span class="math inline">e^{i\\pi} + 1 = 0</span>' in page
+    assert '<div class="math display">\\int_0^1 x\\,dx = \\frac{1}{2}</div>' in page
+
+
+def test_math_is_not_read_as_markdown_and_html_is_not_run():
+    """An underscore or star in TeX is not emphasis; the agent's HTML is shown as text."""
+    page = board.html("$a_1 * b_2 * c$ and <script>alert(1)</script> and $x<y$")
+    assert '<span class="math inline">a_1 * b_2 * c</span>' in page
+    assert "<script>" not in page and "&lt;script&gt;" in page
+    assert '<span class="math inline">x&lt;y</span>' in page
+
+
+def test_the_page_typesets_with_the_bundled_katex():
+    """No network: KaTeX's files are Kaden's own."""
+    page = board.page("$x$", dark=True)
+    assert 'src="katex.min.js"' in page and 'href="katex.min.css"' in page
+    assert (board.KATEX / "katex.min.js").is_file()
+    assert any((board.KATEX / "fonts").glob("KaTeX_Main-Regular.woff2"))
+    assert "http" not in page.split("<body")[0]
+
+
+def test_the_board_window_shows_writes_and_closes(qapp):
+    """A call's text replaces what it showed; close hides it. The view is made when it is
+    first shown."""
+    made: list = []
+    fake = fake_view_class()
+
+    def view():
+        made.append(fake())
+        return made[-1]
+    window = board.BoardWindow("Ahri", view)
+    assert window.windowTitle() == "Ahri's board" and not made
+    window.write("$x$")
+    assert window.isVisible() and len(made) == 1 and "math inline" in made[0].html
+    window.write("Now $y$")
+    assert len(made) == 1 and ">y<" in made[0].html and ">x<" not in made[0].html
+    window.close_board()
+    assert not window.isVisible()
+    window.write("again")
+    assert window.isVisible()
+    window.close_board()
+
+
+def fake_view_class():
+    from PySide6.QtWidgets import QLabel
+
+    class FakeView(QLabel):
+        html = ""
+
+        def setHtml(self, html: str, base: object = None) -> None:
+            self.html = html
+    return FakeView
+
+
+def test_the_desktop_shows_boards_only_with_the_web_engine_loaded(monkeypatch):
+    """Without the add-on, or with one that did not load, the life is not offered the
+    Board tool: nothing would show it."""
+    from kaden.frontends import desktop
+
+    monkeypatch.setattr(board, "loaded", False)
+    assert desktop.shows() == ("expression",)
+    monkeypatch.setattr(board, "loaded", True)
+    assert desktop.shows() == ("expression", "board")
+
+
+def test_the_web_engine_is_loaded_before_the_app_is_made(monkeypatch):
+    """Qt's rule: QtWebEngineWidgets is imported, and OpenGL contexts shared, before the
+    QApplication; nothing is loaded without the add-on, and one that fails to load (a
+    missing system library) leaves Kaden starting without a board."""
+    import importlib
+
+    from PySide6.QtCore import QCoreApplication, Qt
+
+    loaded: list[str] = []
+    monkeypatch.setattr(importlib, "import_module", lambda name: loaded.append(name))
+    monkeypatch.setattr(board, "loaded", False)
+    monkeypatch.setattr(board, "available", lambda: False)
+    board.load_engine()
+    assert loaded == [] and not board.loaded
+    monkeypatch.setattr(board, "available", lambda: True)
+    board.load_engine()
+    assert loaded == [board.ENGINE] and board.loaded
+    assert QCoreApplication.testAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts)
+
+    def broken(name: str) -> None:
+        raise ImportError("libnss3.so: cannot open shared object file")
+    monkeypatch.setattr(importlib, "import_module", broken)
+    monkeypatch.setattr(board, "loaded", False)
+    board.load_engine()
+    assert not board.loaded
+
+
+def test_dollar_amounts_stay_text():
+    """A price is not math: math's dollar signs hug their formula."""
+    page = board.html("It costs $5 and $10 today, so $a + b$ and $5$.")
+    assert "It costs $5 and $10 today" in page
+    assert '<span class="math inline">a + b</span>' in page
+    assert '<span class="math inline">5</span>' in page
+
+
+def test_double_dollars_in_a_line_stay_in_its_paragraph():
+    page = board.html("Text $$x^2$$ more")
+    assert page.strip() == ('<p>Text <span class="math display">x^2</span> more</p>')
+
+
+def test_links_and_pictures_are_text():
+    """The board is not a browser: a link would take the board away from what it shows,
+    and a picture from the web does not load in it."""
+    page = board.html("[the docs](https://example.com) and ![a cat](https://e.com/c.png)")
+    assert "<a" not in page and "<img" not in page
+    assert "the docs" in page and "a cat" in page
+
+
+def test_closing_the_board_drops_its_view(qapp):
+    """Chromium's view is freed when the board closes, by the agent or the user, and made
+    again when it writes."""
+    made: list = []
+    fake = fake_view_class()
+
+    def view():
+        made.append(fake())
+        return made[-1]
+    window = board.BoardWindow("Ahri", view)
+    window.write("$x$")
+    window.close_board()
+    assert window._view is None
+    window.write("$y$")
+    assert len(made) == 2
+    window.close()  # by the user
+    assert window._view is None
+
+
+def test_a_theme_change_redraws_the_board(qapp):
+    made: list = []
+    fake = fake_view_class()
+
+    def view():
+        made.append(fake())
+        return made[-1]
+    window = board.BoardWindow("Ahri", view)
+    window.write("$x$")
+    made[0].html = ""
+    from PySide6.QtCore import QEvent
+    from PySide6.QtWidgets import QApplication
+
+    QApplication.sendEvent(window, QEvent(QEvent.Type.PaletteChange))
+    assert "math inline" in made[0].html
+    window.close_board()

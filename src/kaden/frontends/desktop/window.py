@@ -15,7 +15,7 @@ import json
 import logging
 import shutil
 import tempfile
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -100,6 +100,7 @@ from kaden.frontends.common import (
     raises_limit,
 )
 from kaden.frontends.desktop import app_menu, kwin, theme
+from kaden.frontends.desktop import board as board_module
 from kaden.frontends.desktop import mascot as mascot_module
 from kaden.frontends.desktop.composer import AttachmentStrip, MessageBox
 from kaden.frontends.desktop.conversation import ConversationView
@@ -332,6 +333,8 @@ class MainWindow(QMainWindow):
         controller.folder_required = True  # its new chats get a folder before a message
         controller.ask_for_folder = self._offer_folders
         self.life = life  # the one who lives on, hosted by the app
+        self.board: board_module.BoardWindow | None = None  # the life's, once it wrote
+        self.board_view: Callable[[], QWidget] = board_module.web_view
         self.addon_work = AddOnWork(controller, self.relaunch)  # outlives Settings
         self._quit_after_addon = False
         self.life_dialog: LifeDialog | None = None
@@ -404,7 +407,7 @@ class MainWindow(QMainWindow):
         if life is not None:
             life.listeners.append(self._life_said)
             life.listeners.append(self._mascot_follows)
-            life.listeners.append(self._life_expressed)
+            life.listeners.append(self._life_shown)
         controller.listeners.append(self._mascot_heard)
         self.voice.changed.connect(self._mascot_follows)
 
@@ -1419,13 +1422,30 @@ class MainWindow(QMainWindow):
             self.mascot.say(words)
         self._mascot_follows()
 
-    def _life_expressed(self) -> None:
-        """An expression the life made shows on the mascot."""
+    def _life_shown(self) -> None:
+        """The life's calls the app shows: an expression on the mascot, its board."""
         if self.life is None:
             return
-        for made in self.life.take_expressions():
-            if self.mascot is not None:
+        for display, arguments in self.life.take_shown():
+            if (display == "expression" and self.mascot is not None
+                    and isinstance(made := arguments.get("expression"), str)):
                 self.mascot.express(made)
+            elif display == "board":
+                self._write_board(arguments)
+
+    def _write_board(self, arguments: Mapping[str, Any]) -> None:
+        """A Board call: its text on the life's board, made when first written, or the
+        board closed."""
+        if arguments.get("close"):
+            if self.board is not None:
+                self.board.close_board()
+            return
+        if not isinstance(text := arguments.get("text"), str) or not text or self.life is None:
+            return
+        if self.board is None:
+            self.board = board_module.BoardWindow(self.life.name, self.board_view)
+        self.board.setWindowTitle(f"{self.life.name}'s board")
+        self.board.write(text)
 
     def _mascot_said(self, text: str) -> None:
         """What the user typed beside the mascot, to whom it follows: the life while it
@@ -2234,6 +2254,8 @@ class MainWindow(QMainWindow):
             self.tray.hide()
         if self.mascot is not None:
             self.mascot.close()
+        if self.board is not None:
+            self.board.close()
         self.voice.stop()
         self._themes_watch.blockSignals(True)  # nothing reads the themes for it any more
         self._themes_due.stop()

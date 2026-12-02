@@ -69,7 +69,7 @@ def test_uv_is_found_where_the_app_menu_does_not_look(tmp_path, monkeypatch):
 
 def test_an_add_on_needs_its_python():
     """Chatterbox installs only on Python 3.14: on 3.13 uv would add nothing."""
-    [voice] = addons.ADDONS
+    voice = addons.ADDONS[0]
     assert voice.python == (3, 14)
     assert addons.unfit(voice, (3, 13)) and not addons.unfit(voice, (3, 14))
 
@@ -84,7 +84,7 @@ def test_the_add_ons_are_named_as_shown_and_are_extras_of_kaden():
 
     extras = tomllib.loads((Path(__file__).parent.parent / "pyproject.toml").read_text())[
         "project"]["optional-dependencies"]
-    assert [a.name for a in addons.ADDONS] == ["Chatterbox"]
+    assert [a.name for a in addons.ADDONS] == ["Chatterbox", "Board"]
     assert all(a.extra in extras for a in addons.ADDONS)
 
 
@@ -103,3 +103,10 @@ async def test_running_it_can_be_stopped():
     task.cancel()
     with pytest.raises(asyncio.CancelledError):
         await asyncio.wait_for(task, 5)
+
+
+def test_the_board_is_qts_web_engine():
+    """What it downloads is the web engine; the board's code and KaTeX are Kaden's own."""
+    [board] = [a for a in addons.ADDONS if a.name == "Board"]
+    assert board.extra == "board" and board.probe == "PySide6.QtWebEngineWidgets"
+    assert not addons.unfit(board, (3, 12))

@@ -57,6 +57,8 @@ desktop = "kaden.frontends.desktop:factory"
 
 [project.optional-dependencies]
 desktop = [
+    "markdown-it-py>=4.3",
+    "mdit-py-plugins>=0.7",
     "numpy>=2.5.4",
     "pygments>=2.21",
     "pyside6-addons>=6.12.0",
@@ -64,6 +66,12 @@ desktop = [
     "qasync>=0.28.0",
     "sherpa-onnx>=1.13,<2",
     "sherpa-onnx-core>=1.13,<2",  # the libraries; uv does not see sherpa-onnx requires it
+]
+# The board, where Ambient writes out math: Qt's web engine, for KaTeX
+# (.agents/notes/proposed/2026-12-01-the-board.md).
+board = [
+    "kaden[desktop]",
+    "pyside6-webengine>=6.12.0",
 ]
 # The natural voice on an NVIDIA GPU (docs/using-kaden.md). Chatterbox allows a PyTorch
 # new enough for RTX 50 GPUs on Python 3.14 only.

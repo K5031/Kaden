@@ -313,12 +313,12 @@ class VoiceRows:
         self._show()
 
 
-def _natural_row(work: AddOnWork | None) -> AddOnRow | None:
-    """Chatterbox's add-on row, where the app can install add-ons (`work` given)."""
+def _addon_row(work: AddOnWork | None, extra: str) -> AddOnRow | None:
+    """The row of the add-on of `extra`, where the app works on add-ons (`work` given)."""
     if work is None:
         return None
-    [natural] = [a for a in addons.ADDONS if a.extra == "voice-gpu"]
-    return AddOnRow(natural, work)
+    [addon] = [a for a in addons.ADDONS if a.extra == extra]
+    return AddOnRow(addon, work)
 
 
 class AddOnWork(QObject):
@@ -646,7 +646,8 @@ class LifeSettingsDialog(QDialog):
             self, voice[0] if voice is not None else None, controller,
             "When you talk with them; one of your voice provider's. Applies at once.",
             own=voice[1:] if voice is not None else (None, lambda _voice: None),
-            natural=_natural_row(install))
+            natural=_addon_row(install, "voice-gpu"))
+        self.board_row = _addon_row(install, "board")  # where they write out what they explain
         self.error = error_label()
         self.mascot_rows = MascotRows(self, mascot, controller,
                                       lambda text: say(self.error, text))
@@ -662,10 +663,13 @@ class LifeSettingsDialog(QDialog):
             _setting("Daily amount (US$)", "What their own time may cost a day. Your "
                      "messages always reach them.", self.daily),
             *self.mascot_rows.rows)}
-        if self.tool_rows.rows:
-            pages["Tools"] = _page("Tools", *self.tool_rows.rows, text_label(
-                f"A change applies after {name} restarts, except a quick switch, which "
-                "applies at once.", selectable=False, role="small"))
+        if self.tool_rows.rows or self.board_row is not None:
+            footer = (text_label(f"A change applies after {name} restarts, except a "
+                                 "quick switch, which applies at once.", selectable=False,
+                                 role="small"),) if self.tool_rows.rows else ()
+            pages["Tools"] = _page("Tools", *(
+                (self.board_row,) if self.board_row is not None else ()),
+                *self.tool_rows.rows, *footer)
         pages["Saved answers"] = _page("Saved answers", _setting(
             "Saved answers", "What you said always or never to in their view. Theirs, apart "
             "from your chats'.", self.answers, below=True))
@@ -1018,7 +1022,7 @@ class SettingsDialog(QDialog):
         self.memory = MemoryDialog(self, controller, embedded=True)
         self.servers = McpDialog(self, runtime, controller, embedded=True)
         self.voice_rows = VoiceRows(self, voice, controller, "When you talk with Kaden.",
-                                    natural=_natural_row(install))
+                                    natural=_addon_row(install, "voice-gpu"))
         # A guess at the user's next message after a reply in a chat (the window's setting).
         self.suggest = Switch()
         self.suggest.setEnabled(suggest is not None)

@@ -15,7 +15,7 @@ import asyncio
 import json
 import os
 import sys
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -95,8 +95,9 @@ class Life:
         self.said: list[str] = []  # its words to the user, answering or not, this session
         self._messages: list[str] = []  # what it said by itself, not yet taken
         self._questions: list[Prompt] = []  # what it waits on the user for, not yet taken
-        self._expressions: list[str] = []  # the expressions it made, not yet taken
-        self._expression_tools: set[str] = set()  # its tools that make one (ToolTitles)
+        # Its calls of tools the app shows (display, arguments), not yet taken.
+        self._shown: list[tuple[str, Mapping[str, Any]]] = []
+        self._displays: dict[str, str] = {}  # its tools the app shows, by name (ToolTitles)
         self._asked = False  # the turn under way was started by the user
         self._live: RemoteRuntime | None = None
         self._starting: asyncio.Task[None] | None = None
@@ -148,19 +149,19 @@ class Life:
         """Its own folder, its work folder: what it keeps there, the user can see."""
         return self.folder / HOME
 
-    def take_expressions(self) -> list[str]:
-        """The expressions it made (a call of a ToolSpec.expression tool) since this was
-        last called."""
-        made, self._expressions = self._expressions, []
-        return made
+    def take_shown(self) -> list[tuple[str, Mapping[str, Any]]]:
+        """Its calls of tools the app shows (ToolSpec.shown_in), each with the display it
+        is shown in (an expression on the mascot, the board), since this was last
+        called."""
+        shown, self._shown = self._shown, []
+        return shown
 
-    def _makes_expressions(self) -> set[str]:
-        """Its tools that make an expression: as last said, or as its snapshot has them
+    def _display_of(self, tool: str) -> str | None:
+        """Where the app shows a tool of its: as last said, or as its snapshot has it
         when it attached."""
         snapshot = self.snapshot
         attached = snapshot.shown_tools if snapshot else {}
-        return self._expression_tools | {name for name, shown in attached.items()
-                                         if shown == "expression"}
+        return self._displays.get(tool) or attached.get(tool)
 
     def take_questions(self) -> list[Prompt]:
         """What it began to wait on the user for (a permission, a question) since this was
@@ -263,12 +264,10 @@ class Life:
         if envelope is not None and isinstance(envelope.event, PromptOpened):
             self._questions.append(envelope.event.prompt)
         if envelope is not None and isinstance(envelope.event, ToolTitles):
-            self._expression_tools = {name for name, shown in envelope.event.shown.items()
-                                      if shown == "expression"}
+            self._displays = dict(envelope.event.shown)
         if (envelope is not None and isinstance(envelope.event, ToolStarted)
-                and envelope.event.call.name in self._makes_expressions()
-                and isinstance(made := envelope.event.call.arguments.get("expression"), str)):
-            self._expressions.append(made)
+                and (display := self._display_of(envelope.event.call.name)) is not None):
+            self._shown.append((display, envelope.event.call.arguments))
         if envelope is not None and isinstance(envelope.event, MessageCommitted):
             message = envelope.event.message
             text = "".join(b.text for b in message.blocks if isinstance(b, Text)).strip()
@@ -281,7 +280,7 @@ class Life:
 
     def _ended(self) -> None:
         live, self._live = self._live, None
-        self._expression_tools = set()  # a process of its to come says its own
+        self._displays = {}  # a process of its to come says its own
         if live is None:
             return
         live.detach()

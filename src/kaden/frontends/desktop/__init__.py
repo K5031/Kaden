@@ -29,8 +29,13 @@ from kaden.frontends.life import Life
 from kaden.frontends.sessions import SubSessions, user_words
 from kaden.runtime import backup
 
-# What the desktop shows of tool calls (FrontendInfo.shows): the mascot's expressions.
-SHOWS = ("expression",)
+
+def shows() -> tuple[str, ...]:
+    """What the desktop shows of tool calls (FrontendInfo.shows): the mascot's
+    expressions, and the life's board once Qt's web engine (its add-on) loaded at start."""
+    from kaden.frontends.desktop import board
+
+    return ("expression", "board") if board.loaded else ("expression",)
 
 
 def factory(options: dict[str, Any], paths: InstancePaths) -> DesktopFrontend:
@@ -55,7 +60,7 @@ class DesktopFrontend(Frontend):
         # The children it starts get the configuration it was started with.
         self.sessions = (SubSessions(data_dir, config_file=config_file)
                          if data_dir is not None else None)
-        self.life = (Life(data_dir, config_file=config_file, shows=SHOWS)
+        self.life = (Life(data_dir, config_file=config_file, shows=shows())
                      if data_dir is not None else None)
 
     def tools(self) -> Sequence[Tools]:
@@ -64,7 +69,7 @@ class DesktopFrontend(Frontend):
     @property
     def info(self) -> FrontendInfo:
         return FrontendInfo(name="desktop", interactive_permissions=True, kind="window",
-                            shows=SHOWS)
+                            shows=shows())
 
     async def run(self, runtime: RuntimeAPI) -> None:
         """Returns when the main window closes or the runtime's event stream ends."""

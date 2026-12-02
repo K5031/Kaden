@@ -264,25 +264,28 @@ async def test_its_process_is_told_what_the_app_shows(tmp_path, monkeypatch):
     assert "--shows=expression,board" in spawned["flags"]
 
 
-def test_the_expressions_it_makes_reach_the_app(tmp_path):
-    """A call of a tool that shows an expression (named so by ToolTitles) is heard, so
-    the app's mascot can show it; other calls are not."""
+def test_the_calls_the_app_shows_reach_it(tmp_path):
+    """A call of a tool shown in one of the app's displays (named so by ToolTitles) is
+    heard with its display, so the mascot shows an expression and the board its text;
+    other calls are not."""
     from kaden.api import EventEnvelope, ToolCall, ToolStarted, ToolTitles
 
     life = Life(tmp_path)
-    shown: list[str] = []
-    life.listeners.append(lambda: shown.extend(life.take_expressions()))
+    shown: list = []
+    life.listeners.append(lambda: shown.extend(life.take_shown()))
     happy = ToolCall("c0", "Expression", {"expression": "happy"})
     life._event(EventEnvelope(1, ToolStarted(happy)))
     assert shown == []  # not known yet as one
-    life._event(EventEnvelope(2, ToolTitles({}, {}, {"Expression": "expression"})))
+    life._event(EventEnvelope(2, ToolTitles({}, {}, {"Expression": "expression",
+                                                       "Board": "board"})))
     life._event(EventEnvelope(3, ToolStarted(happy)))
     life._event(EventEnvelope(4, ToolStarted(ToolCall("c2", "Read", {"file_path": "x"}))))
-    assert shown == ["happy"]
+    life._event(EventEnvelope(5, ToolStarted(ToolCall("c3", "Board", {"text": "$x$"}))))
+    assert shown == [("expression", {"expression": "happy"}), ("board", {"text": "$x$"})]
     # A new process of its says its own: what the last one said is forgotten.
     life._ended()
     life._event(EventEnvelope(1, ToolStarted(happy)))
-    assert shown == ["happy"]
+    assert len(shown) == 2
 
 
 def test_its_words_are_kept_for_the_mascot_in_order(tmp_path):
@@ -296,7 +299,7 @@ def test_its_words_are_kept_for_the_mascot_in_order(tmp_path):
     assert life.said == ["Morning!", "Morning!"]
 
 
-def test_the_expression_tools_it_had_when_attached_count_too(tmp_path, monkeypatch):
+def test_the_shown_tools_it_had_when_attached_count_too(tmp_path, monkeypatch):
     """Named in its snapshot, before any ToolTitles reached the app."""
     from kaden.api import (
         AgentState,
@@ -315,7 +318,7 @@ def test_the_expression_tools_it_had_when_attached_count_too(tmp_path, monkeypat
     life = Life(tmp_path)
     life._event(EventEnvelope(1, ToolStarted(ToolCall("c", "Expression",
                                                       {"expression": "waving"}))))
-    assert life.take_expressions() == ["waving"]
+    assert life.take_shown() == [("expression", {"expression": "waving"})]
 
 
 async def test_it_lives_without_a_ceiling_on_what_the_user_allows_it(

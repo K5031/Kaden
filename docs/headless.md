@@ -79,7 +79,10 @@ same way: the snapshot's `tool_icons` and `ToolTitles`'s `icons`. A tool whose c
 an expression of the agent (Kaden's `Expression`, which the desktop mascot shows) is
 offered only when Kaden is started with `--shows expression`, and is named in the
 snapshot's `shown_tools` and `ToolTitles`'s `shown` (tool name → `expression`); its
-call's `expression` argument names the face.
+call's `expression` argument names the face. Likewise `Board`, a board an Ambient life
+writes on, is offered only with `--shows board`, and only to a life: its call's `text` is
+Markdown with `$…$` math for the board to show, replacing what it showed, or `close` is
+true.
 
 **States.** `StateChanged` carries `not_started`, `idle`, `thinking`, `running_tools`,
 `awaiting_permission`, `finishing`, `stopping`, `stopped` or `failed`. The agent is at

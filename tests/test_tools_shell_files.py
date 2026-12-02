@@ -485,6 +485,7 @@ async def test_read_only_flags(tools):
         "WebSearch": True,
         "WebFetch": True,
         "Expression": True,  # a frontend shows it; nothing changes
+        "Board": True,
     }
     assert [spec.name for spec in await tools.list_tools() if spec.foreground] == ["Bash"]
     stall = {spec.name: spec.stall_timeout for spec in await tools.list_tools()}
@@ -510,6 +511,7 @@ async def test_the_tools_take_claude_codes_parameters(tools):
         "WebFetch": {"url", "prompt", "start"},
         "NotebookEdit": {"notebook_path", "cell_id", "new_source", "cell_type", "edit_mode"},
         "Expression": {"expression"},  # Kaden's own: the desktop mascot's
+        "Board": {"text", "close"},  # Kaden's own: the life's board
     }
 
 

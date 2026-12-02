@@ -29,7 +29,7 @@ app's; the life runs in another process, and modules never call each other.
   [add-ons](../proposed/2026-11-30-add-ons.md)). On a `ToolStarted` of
   one, the window shows the call's `expression` on the mascot for a few seconds
   (`Mascot.express`, `EXPRESS_S` 4 s): the chats' through the window's controller
-  (`MainWindow._mascot_heard`), the life's through `Life.take_expressions`.
+  (`MainWindow._mascot_heard`), the life's through `Life.take_shown` (each call with its display).
 - **A pack has any of the list.** One it lacks shows nothing; a pack's own pictures
   outside the list are never asked for.
 
