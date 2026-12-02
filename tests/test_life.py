@@ -48,7 +48,11 @@ async def test_it_lives_in_its_own_folder_on_a_life_of_its_own(tmp_path, child_e
         assert settings["system_prompt"] == ""
         assert "## Doing the work" not in settings["base_prompt"]  # not an assistant's
         assert "TaskOutput" in settings["base_prompt"]  # the facts of its tools stay
-        assert Path(settings["work_folder"]) == folder / "home"  # a folder of its own
+        # The user can see its folder; what it keeps there, a journal or anything else, is
+        # its own choice, so no file is named for it.
+        assert "the user can see what is in it" in settings["base_prompt"]
+        assert "journal" not in settings["base_prompt"].lower()
+        assert life.home == folder / "home" == Path(settings["work_folder"])  # its own
         assert settings["compact_window"] == 150_000  # compacted before a day costs much
         assert settings["idle_compaction"] == 100_000  # under its window, unlike 200K
         assert not list(data.glob("*.db"))  # nothing of it in the user's own memory
@@ -138,22 +142,6 @@ async def test_a_model_of_its_own_runs_all_it_does(tmp_path, child_env):
         settings = tomllib.loads((data / "life" / "settings.toml").read_text())
         assert settings["model"] == settings["maintenance_model"] == "fake-2"  # upkeep too
         assert snapshot.conversation.duty.model == "fake-2"
-    finally:
-        await life.aclose()
-
-
-async def test_the_user_can_see_its_folder_and_no_file_is_named_for_it(tmp_path, child_env):
-    """Its prompt says the user can see what is in its folder, and names no file: what it
-    keeps there, a journal or anything else, is its own choice."""
-    data = home(tmp_path, [{"text": ""}])
-    life = Life(data, pace_s=(0.05, 30))
-    try:
-        await life.start()
-        await eventually(lambda: life.snapshot)
-        settings = tomllib.loads((data / "life" / "settings.toml").read_text())
-        assert "the user can see what is in it" in settings["base_prompt"]
-        assert "journal" not in settings["base_prompt"].lower()
-        assert life.home == data / "life" / "home" == Path(settings["work_folder"])
     finally:
         await life.aclose()
 

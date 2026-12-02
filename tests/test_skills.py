@@ -75,16 +75,10 @@ def test_a_broken_skill_is_skipped_and_reported(tmp_path: Path):
     assert len(problems) == 3 and all(str(tmp_path) in p for p in problems)
 
 
-def test_kaden_comes_with_a_memory_cleanup_skill():
-    found, problems = skills.load([skills.BUILTIN])
-    assert problems == []
-    assert "consolidate-memory" in found
-
-
-def test_kaden_comes_with_a_coding_skill():
+def test_kaden_comes_with_a_memory_cleanup_and_a_coding_skill():
     """A trade's guidance is a skill, loaded for a coding task, not in every request."""
     found, problems = skills.load([skills.BUILTIN])
-    assert problems == [] and "coding" in found
+    assert problems == [] and "consolidate-memory" in found and "coding" in found
     coding = found["coding"].skill
     assert "code" in coding.description
     text = found["coding"].text

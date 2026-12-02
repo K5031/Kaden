@@ -143,22 +143,6 @@ async def test_a_question_in_its_reply_is_answered_with_send_message(
     assert sessions.sessions[0].state == "done"
 
 
-async def test_cancelling_the_call_stops_the_child(make, tmp_path, child_env):
-    h, sessions = await parent(make, tmp_path, [
-        Step(calls=[call("Agent", {"description": "Think forever", "prompt": "Think forever", "run_in_background": True}, id="s")]),
-        Step(text="Started.")],
-        [{"hang": True}])
-    await h.turn("Go")
-    await eventually(lambda: sessions.sessions and sessions.sessions[0].state == "working",
-                     timeout=30)
-    child = sessions.sessions[0]
-    await h.runtime.cancel_operation("s")
-    await eventually(lambda: child.state == "stopped", timeout=15)
-    assert child.live is None and child.agent_state is None  # no longer listened to
-    await eventually(lambda: child.returncode is not None, timeout=15)
-    assert child.state == "stopped"
-
-
 async def test_background_work_keeps_a_child_from_counting_as_done(
         make, tmp_path, child_env):
     """Its turn ended, but work it started still runs: it is done once that finished and
@@ -333,6 +317,8 @@ async def test_a_stopped_child_resumes(make, tmp_path, child_env):
     child = await eventually(lambda: sessions.sessions and sessions.sessions[0].state
                              == "working" and sessions.sessions[0], timeout=30)
     await h.runtime.cancel_operation("s")
+    await eventually(lambda: child.state == "stopped", timeout=15)
+    assert child.live is None and child.agent_state is None  # no longer listened to
     await eventually(lambda: child.returncode is not None, timeout=15)
     assert child.state == "stopped" and child.resumable
     await sessions.resume(child)

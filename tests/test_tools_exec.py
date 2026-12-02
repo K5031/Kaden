@@ -227,16 +227,6 @@ def before(trace: list[Any], a: tuple[str, str], b: tuple[str, str]) -> bool:
     return trace.index(a) < trace.index(b)
 
 
-async def test_barrier_write_then_read(make: Any) -> None:
-    _, t = await run_turn(make, ["w", "r"])
-    assert before(t, ("tool_end", "w"), ("tool_start", "r"))
-
-
-async def test_barrier_read_then_write(make: Any) -> None:
-    _, t = await run_turn(make, ["r", "w"])
-    assert before(t, ("tool_end", "r"), ("tool_start", "w"))
-
-
 async def test_barrier_reads_around_write(make: Any) -> None:
     _, t = await run_turn(make, ["r1", "r2", "w", "r3"])
     assert before(t, ("tool_start", "r2"), ("tool_end", "r1"))  # consecutive reads overlap

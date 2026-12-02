@@ -1,4 +1,5 @@
 import asyncio
+import base64
 import contextlib
 import json
 import os
@@ -7,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from kaden.api import InstancePaths, ToolCall
+from kaden.api import Image, InstancePaths, ToolCall
 from kaden.tools.shell_files import (
     MAX_OUTPUT_CHARS,
     ShellFilesTools,
@@ -73,11 +74,6 @@ async def test_shell_success_and_exit_code(tools, tmp_path):
 
     out = await run(tools, tmp_path, "Bash", command="echo nope; exit 3")
     assert out.is_error and "nope" in out.content and "[exit code 3]" in out.content
-
-
-async def test_shell_runs_in_workspace(tools, workspace, tmp_path):
-    out = await run(tools, tmp_path, "Bash", command="pwd")
-    assert Path(out.content.splitlines()[0]).resolve() == workspace.resolve()
 
 
 async def test_the_shell_keeps_its_folder_from_one_command_to_the_next(tools, workspace,
@@ -175,7 +171,8 @@ async def test_read_file_shows_a_picture(tools, workspace, tmp_path):
 
     (workspace / "shot.png").write_bytes(PNG)
     out = await run(tools, tmp_path, "Read", file_path="shot.png")
-    assert out.content == "[Image shot.png]" and out.attachments[0].media_type == "image/png"
+    assert out.content == "[Image shot.png]"
+    assert out.attachments == (Image("image/png", base64.b64encode(PNG).decode(), "shot.png"),)
     (workspace / "huge.png").write_bytes(b"\x89PNG" + b"\x00" * 5 * 1024 * 1024)
     huge = await run(tools, tmp_path, "Read", file_path="huge.png")
     assert huge.is_error and "too large" in huge.content

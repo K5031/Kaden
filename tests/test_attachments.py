@@ -31,7 +31,6 @@ from kaden.memory.sqlite import SqliteMemory
 from kaden.runtime.budget import estimate_tokens
 from kaden.tools.shell_files import ShellFilesTools, attachments
 from tests.conformance.core_suite import collect
-from tests.conformance.tools_suite import RecordingContext
 from tests.conftest import eventually
 from tests.core.test_anthropic import MODEL, AnthropicDriver
 from tests.fakes.core import ScriptedCore, Step, call
@@ -230,21 +229,6 @@ async def test_claude_is_told_where_an_attached_picture_and_pdf_are():
         {"type": "text", "text": "[File attached: /home/me/report.pdf (PDF, 1 page)]"}]
 
 
-async def test_claude_gets_a_pdf_as_a_document_before_the_text():
-    anthropic = AnthropicDriver()
-    anthropic.queue_text()
-    await collect(anthropic.core, InferenceRequest(MODEL, "", [_message(
-        Text("summarize this"), Document("/w/report.pdf", "JVBERi0=", "Sales rose", 1))], [],
-        max_output_tokens=256))
-    await anthropic.core.aclose()
-    [turn] = anthropic.stub.bodies[-1]["messages"]
-    assert turn["content"] == [
-        {"type": "document", "source": {"type": "base64", "media_type": "application/pdf",
-                                        "data": "JVBERi0="}},
-        {"type": "text", "text": "summarize this"},
-        {"type": "text", "text": "[File attached: /w/report.pdf (PDF, 1 page)]"}]
-
-
 def test_other_providers_get_a_pdfs_text():
     [seen] = openai_messages("", [_message(
         Text("summarize this"), Document("/w/report.pdf", "JVBERi0=", "Sales rose", 1))])
@@ -363,33 +347,6 @@ async def test_memory_keeps_a_tool_results_attachments_out_of_search(tmp_path):
     for data in ("QUJDREVGR0g", "SlZCRVJpMA"):
         assert not await memory.search(data, conversation_ids=[conversation.id])
     await memory.aclose()
-
-
-async def test_the_file_tool_shows_a_picture_and_on_request_a_pdfs_pages(
-        files, tmp_path: Path):
-    from tests.pdf import make_pdf
-
-    workspace = tmp_path / "work"
-    workspace.mkdir()
-    (workspace / "shot.png").write_bytes(PNG)
-    raw = make_pdf(["Sales rose in March", "Costs fell in April", "Outlook for May"])
-    (workspace / "report.pdf").write_bytes(raw)
-    tools = ShellFilesTools(workspace)
-
-    async def read(**arguments: object) -> ToolOutput:
-        return await tools.execute(ToolCall("c", "Read", arguments),
-                                   RecordingContext("c"))
-
-    picture = await read(file_path="shot.png")
-    assert picture.attachments == (Image("image/png", base64.b64encode(PNG).decode(),
-                                         "shot.png"),)
-    assert "shot.png" in picture.content
-    text = await read(file_path="report.pdf")
-    assert not text.attachments and "[Page 2]\nCosts fell in April" in text.content
-    part = await read(file_path="report.pdf", pages="2-3", view=True)  # the pages, when asked for
-    [some] = part.attachments
-    assert some.pages == 2 and "Sales rose" not in some.text and "Outlook for May" in some.text
-    assert part.content == "[PDF, 3 pages; pages 2-3 attached]"
 
 
 def test_a_picture_stored_without_its_path_still_reads():

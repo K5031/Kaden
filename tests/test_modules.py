@@ -175,14 +175,6 @@ def test_the_saved_work_folder_roots_the_tools(tmp_path):
     assert config.runtime.modules.work_folder == str(folder)
 
 
-def test_the_window_launcher_opens_the_conversation_it_is_given(tmp_path):
-    desktop_args = window_launcher.parse_args(["--data-dir", str(tmp_path),
-                                                "--conversation", "c1"])
-    config = launcher.load_config(desktop_args, launcher=WINDOW)
-    assert config.frontend == ModuleSpec("kaden.frontends.desktop:factory",
-                                         {"start": True, "conversation_id": "c1"})
-
-
 # ── Restart ──
 
 

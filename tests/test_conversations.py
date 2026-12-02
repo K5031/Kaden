@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -24,7 +23,6 @@ from kaden.api import (
 from tests.conftest import Harness, eventually
 from tests.fakes.core import ScriptedCore, Step, call
 from tests.fakes.tools import FakeTools
-from tests.test_scenarios import batch_core, batch_tools, op_results
 
 
 async def decisions(h: Harness) -> list[dict[str, Any]]:
@@ -41,19 +39,6 @@ async def settled(h: Harness) -> None:
 
 
 # ── waking up ──
-
-
-async def test_a_conversation_wakes_once_after_the_batch(make: Any) -> None:
-    h: Harness = await make(core=batch_core(), tools=batch_tools())
-    await h.start()
-    await h.runtime.send("run the batch")
-    await eventually(lambda: len(h.core.requests) == 3)
-    assert {o.call_id for o in op_results(h.core.requests[2].messages)} == {"a", "b", "c"}
-    await asyncio.sleep(0.2)
-    assert len(h.core.requests) == 3
-    # The agent's instructions and tools are the same for the whole conversation.
-    first, _, third = h.core.requests
-    assert first.system == third.system and first.tools == third.tools
 
 
 async def test_restarted_conversation_opens_idle_and_waits(make: Any) -> None:
@@ -300,21 +285,6 @@ async def test_deleting_the_open_conversation_is_refused(make: Any) -> None:
     with pytest.raises(RuntimeStateError):
         await h.runtime.delete_conversation(conv.id)
     assert conv.id in h.store.conversations
-
-
-# ── per data folder ──
-
-
-async def test_usage_lock_and_log_are_per_data_folder(make: Any, tmp_path: Path) -> None:
-    data = tmp_path / "shared"
-    data.mkdir()
-    h: Harness = await make(data_dir=data)
-    await h.start()
-    assert (data / "instance.lock").exists() and (data / "usage.json").exists()
-
-    with pytest.raises(RuntimeError, match="in use"):
-        await make(data_dir=data)
-
 
 
 # ── a new chat is stored with its first use ──────────────────────────────

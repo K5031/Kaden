@@ -13,6 +13,7 @@ import pytest
 
 from kaden.api import (
     AgentState,
+    Author,
     Budget,
     Completed,
     Core,
@@ -160,8 +161,10 @@ async def test_c_background_work_wakes_the_agent(make: Any) -> None:
     ]
     assert transcript[2].blocks[0].status == ToolStatus.BACKGROUNDED
     assert op_results(transcript)[0].status == ToolStatus.OK
-    assert any(isinstance(b, OperationResult) for m in core.requests[2].messages
-               for b in m.blocks)
+    assert transcript[4].author is Author.KADEN  # the outcome is not the user's message
+    woken = core.requests[2].messages[-1]
+    assert woken.role == Role.USER and woken.blocks == (
+        OperationResult("f1", ToolStatus.OK, "fetch finished"),)
     await asyncio.sleep(0.3)
     assert len(core.requests) == 3  # implicit idle with nothing pending: no re-prompt
 
@@ -226,8 +229,12 @@ async def test_e_batch_wakeup(make: Any) -> None:
     wakes = [cur.seq for prev, cur in itertools.pairwise(changes)
              if prev.event.state == AgentState.IDLE and cur.event.state == AgentState.THINKING]
     assert len(wakes) == 2 and wakes[1] > finished_seq  # user send, then one batch wake
-    woken = h.core.requests[2]
+    first, _, woken = h.core.requests
     assert {o.call_id for o in op_results(woken.messages)} == {"a", "b", "c"}
+    # The agent's instructions and tools are the same for the whole conversation.
+    assert first.system == woken.system and first.tools == woken.tools
+    await asyncio.sleep(0.2)
+    assert len(h.core.requests) == 3
 
 
 # ── F: stop ──

@@ -10,6 +10,8 @@ import pytest
 
 from kaden.frontends.desktop import app_menu
 
+REAL_RELOAD_ICONS = app_menu._reload_icons
+
 
 @pytest.fixture
 def data_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
@@ -91,6 +93,9 @@ def test_install_tells_running_programs_to_reload_icons(data_home: Path,
 
 def test_install_works_without_dbus_send(data_home: Path,
                                          monkeypatch: pytest.MonkeyPatch) -> None:
+    ran: list[list[str]] = []
+    monkeypatch.setattr(app_menu, "_reload_icons", REAL_RELOAD_ICONS)
     monkeypatch.setattr(app_menu.shutil, "which", lambda name: None)
+    monkeypatch.setattr(app_menu.subprocess, "run", lambda args, **kw: ran.append(args))
     app_menu.install()
-    assert app_menu.is_current()
+    assert app_menu.is_current() and ran == []

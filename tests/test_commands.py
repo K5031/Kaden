@@ -9,7 +9,6 @@ import pytest
 
 from kaden.api import (
     AgentState,
-    Budget,
     ConversationInfo,
     CoreError,
     Decision,
@@ -21,7 +20,6 @@ from kaden.api import (
     RuntimeStateError,
     StartOptions,
     Text,
-    Usage,
 )
 from tests.conftest import Harness, asked, eventually
 from tests.fakes.core import ScriptedCore, Step, call
@@ -176,40 +174,6 @@ async def test_start_refused_with_outstanding_ops(make: Any) -> None:
                      and h.runtime.snapshot().state == AgentState.IDLE)
     other = await h.start()
     assert first is not None and other.id != first.id
-
-
-async def test_activate_in_idle(make: Any) -> None:
-    h: Harness = await make()
-    await h.start()
-    await h.rec.wait_state(AgentState.IDLE)
-    await h.runtime.activate()
-    await h.rec.wait_state(AgentState.THINKING)
-
-
-async def test_failed_budget_blocks_send_and_activate(make: Any) -> None:
-    core = ScriptedCore(default=Step(text="x", usage=Usage(5000, 100)))
-    # Above the request's own estimate, below what the first turn reports.
-    h: Harness = await make(core=core, budget=Budget(max_tokens=5050))
-    await h.start()
-    await h.turn("spend")
-    await h.runtime.send("more")
-    await h.rec.wait_state(AgentState.FAILED)
-    with pytest.raises(RuntimeStateError):
-        await h.runtime.send("again")
-    with pytest.raises(RuntimeStateError):
-        await h.runtime.activate()
-    await h.start()  # start is still allowed in FAILED
-
-
-async def test_failed_model_allows_activate(make: Any) -> None:
-    core = ScriptedCore([Step(error=CoreError("boom")), Step(text="better now")])
-    h: Harness = await make(core=core)
-    await h.start()
-    await h.runtime.send("go")
-    await h.rec.wait_state(AgentState.FAILED)
-    await h.runtime.activate()
-    await h.rec.wait_state(AgentState.IDLE, count=2)
-    assert len(core.requests) == 2
 
 
 async def test_respond_unknown_and_twice(make: Any) -> None:

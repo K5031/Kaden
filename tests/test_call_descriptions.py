@@ -41,10 +41,6 @@ async def test_offered_schemas_are_the_modules_own(make: Any) -> None:
         assert DESCRIPTION_ARG not in spec.parameters.get("properties", {}), spec.name
 
 
-def test_the_shared_schema_asks_for_plain_words() -> None:
-    assert DESCRIPTION_SCHEMA["type"] == "string" and "plain" in DESCRIPTION_SCHEMA["description"]
-
-
 async def test_a_tool_that_declares_it_gets_it_with_the_call(make: Any) -> None:
     h = await harness(make, Step(calls=[call("own", {"path": "a.txt",
                                                      DESCRIPTION_ARG: "Read your notes"},

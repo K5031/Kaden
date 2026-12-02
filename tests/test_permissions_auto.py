@@ -150,8 +150,9 @@ def test_a_launchers_message_reads_to_the_model_as_a_request() -> None:
 
 
 async def test_ask_still_shows_a_card(make: Any) -> None:
+    reviewer = Reviewer()
     core = ScriptedCore([Step(calls=[call("outside", id="o")]), Step(text="done")],
-                        maintenance=Reviewer())
+                        maintenance=reviewer)
     h = await make(core=core, tools=tools(), permissions=PermissionPolicy.ASK)
     await h.start()
     await h.runtime.send("go")
@@ -159,7 +160,7 @@ async def test_ask_still_shows_a_card(make: Any) -> None:
     [request] = h.runtime.snapshot().prompts
     await h.runtime.respond(request.id, Decision.ALLOW_ONCE)
     await eventually(lambda: h.runtime.snapshot().state == AgentState.IDLE)
-    assert h.tools.started == ["o"]
+    assert h.tools.started == ["o"] and reviewer.requests == []  # the user decided
 
 
 async def test_confined_calls_are_not_reviewed(make: Any) -> None:

@@ -755,7 +755,7 @@ async def test_the_voice_is_chosen_heard_and_used(tmp_path):
     assert engine.voice == "Michael" and engine.spoke == [SAMPLE] and speaker.closed
     # The voice is made ready when loaded and when chosen, not at its first sentence; with
     # voice off the models are freed after the preview, so the next is ready when it loads.
-    assert engine.closed and engine.warmed == ["Michael"]
+    assert engine.closed and mode._engine is None and engine.warmed == ["Michael"]
     mode.set_voice("Bella")
     mode.toggle_speaker()
     await eventually(lambda: engine.warmed == ["Michael", "Bella"])
@@ -1194,16 +1194,6 @@ async def test_voice_loaded_at_start_stays_loaded_when_off(tmp_path):
     mode.toggle_speaker()
     await asyncio.sleep(0.05)
     assert not engine.closed and mode._engine is engine
-
-
-async def test_a_preview_with_voice_off_frees_the_models_after_it(tmp_path):
-    from kaden.frontends.desktop.voice.mode import VoiceMode
-
-    engine = ScriptedEngine()
-    mode = VoiceMode(Controller(), tmp_path, yes, engine=lambda _folder: engine,
-                     microphone=FakeMicrophone, speaker=Speaker, models=(), natural=False)
-    await mode.preview()
-    assert engine.spoke and engine.closed and mode._engine is None
 
 
 async def test_a_close_that_fails_is_logged_and_voice_starts_again(tmp_path, caplog):

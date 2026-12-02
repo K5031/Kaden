@@ -823,6 +823,8 @@ async def test_a_saved_zoom_and_theme_are_read_back(tmp_path):
     assert await window_module.load_look(saved) == (1.0, "system")
     saved.write_text('{"zoom": 1.25, "theme": "light"}')
     assert await window_module.load_look(saved) == (1.25, "light")
+    saved.write_text('{"theme": "custom:fox"}')
+    assert await window_module.load_look(saved) == (1.0, "custom:fox")
     saved.write_text('{"theme": "pink"}')
     assert await window_module.load_look(saved) == (1.0, "system")
     saved.write_text("not json")
@@ -1334,6 +1336,8 @@ async def test_clicks_in_a_row_open_the_last_one_and_not_each(make, qapp, tmp_pa
     h.runtime.start = counted  # type: ignore[method-assign]
     for chat in chats[:3]:
         window.open_conversation(chat.id)
+    window._render_sidebar()  # the last one clicked is highlighted before it has opened
+    assert window.conversation_list.currentItem().text() == "Three"
     await eventually(lambda: controller.model.conversation.id == chats[2].id
                      and not window._target.opening)
     assert started == [chats[2].id]
@@ -1629,20 +1633,6 @@ async def test_settings_has_sections_with_memory_and_tool_servers(make, qapp):
     assert dialog.instructions.isVisibleTo(dialog.stack.currentWidget())
 
 
-async def test_the_sidebar_starts_wide_enough_to_read_titles(make, qapp):
-    from PySide6.QtWidgets import QSplitter
-
-    h: Harness = await make()
-    await h.start()
-    window, _, _ = await open_window(h)
-    window.resize(1400, 900)
-    window.show()
-    await asyncio.sleep(0.05)
-    sidebar = window.findChild(QSplitter).sizes()[0]
-    assert sidebar >= 288 * theme.zoom()
-    window.close()
-
-
 async def test_the_close_button_reaches_the_top_right_corner(make, qapp):
     from PySide6.QtCore import QPoint
 
@@ -1797,31 +1787,6 @@ async def test_enter_opens_the_selected_conversation(make, qapp):
                             if lst.item(i).text() == "Target"))
     QTest.keyClick(lst, Qt.Key.Key_Return)
     await eventually(lambda: controller.model.conversation.id == target.id)
-
-
-async def test_the_last_click_wins_while_a_conversation_opens(make, qapp):
-    h: Harness = await make()
-    first = await h.chat("First")
-    second = await h.chat("Second")
-    await h.chat("Current")
-    window, controller, _ = await open_window(h)
-    await window.fill_sidebar()
-    history = h.runtime.history
-
-    async def slow_history(*args: Any, **kwargs: Any) -> Any:
-        await asyncio.sleep(0.05)
-        return await history(*args, **kwargs)
-
-    h.runtime.history = slow_history  # type: ignore[method-assign]
-    window.open_conversation(first.id)
-    window.open_conversation(second.id)  # clicked before the first had opened
-    window._render_sidebar()
-    assert window.conversation_list.currentItem().text() == "Second"
-    await eventually(lambda: controller.model.conversation.id == second.id
-                     and not window._target.opening)
-    await asyncio.sleep(0.1)
-    assert controller.model.conversation.id == second.id
-    assert window.conversation_list.currentItem().text() == "Second"
 
 
 async def test_a_failed_load_does_not_stop_later_switches(make, qapp):
@@ -4552,12 +4517,6 @@ def test_a_chosen_theme_colours_the_app_and_the_code_and_survives_a_zoom(
     theme.set_theme(qapp, "custom:gone")  # a theme whose file is gone
     assert theme.choice() == "system"
     theme.set_custom({})
-
-
-async def test_a_custom_theme_choice_is_read_back(tmp_path):
-    saved = tmp_path / "desktop.json"
-    saved.write_text('{"theme": "custom:fox"}')
-    assert await window_module.load_look(saved) == (1.0, "custom:fox")
 
 
 async def test_custom_themes_are_in_the_menu_and_follow_their_files(

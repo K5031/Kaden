@@ -527,6 +527,7 @@ async def test_an_exhausted_budget_refuses_with_that_reason(make: Any) -> None:
         with pytest.raises(RuntimeStateError) as caught:
             await command
         assert caught.value.reason is Refusal.BUDGET
+    await h.start()  # start is still allowed in FAILED
 
 
 async def test_the_state_says_when_the_model_is_no_longer_asked(make: Any) -> None:
@@ -642,27 +643,6 @@ async def test_session_switch_conversation(make: Any) -> None:
         await h.runtime.start(StartOptions(conversation_id="missing"))
 
 
-async def test_a_finished_background_task_wakes_the_agent(make: Any) -> None:
-    """The agent started the work for the user, so it reports when the work is done
-    without waiting to be asked."""
-    tools = FakeTools()
-    tools.slow("bg", 0.4)
-    core = ScriptedCore([Step(calls=[call("bg", id="bg")]), Step(text="started it"),
-                         Step(text="it finished")])
-    h: Harness = await make(core=core, tools=tools)
-    await h.start()
-    await h.turn("go")
-    await eventually(lambda: len(core.requests) == 3)
-    woken = core.requests[2].messages[-1]
-    assert woken.role == Role.USER and woken.blocks == (
-        OperationResult("bg", ToolStatus.OK, "bg finished"),)
-    await h.rec.wait_for(lambda r: any(
-        isinstance(e, MessageCommitted) and e.message.blocks == (Text("it finished"),)
-        for e in r.events))
-    await asyncio.sleep(0.2)
-    assert len(core.requests) == 3  # woken once
-
-
 async def test_shutdown_cancels_calls(make: Any) -> None:
     tools = FakeTools()
     tools.hanging("bg")
@@ -704,21 +684,6 @@ async def test_stop_before_cycle_starts(make: Any) -> None:
     assert [m.blocks for m in await h.transcript()] == [(Text("never answered"),)]
 
 
-async def test_stop_keeps_message_queued_before_stop(make: Any) -> None:
-    core = ScriptedCore([Step(text="thinking", hang=True)])
-    h: Harness = await make(core=core)
-    await h.start()
-    await h.runtime.send("first")
-    await eventually(lambda: core.requests)
-    await h.runtime.send("second")
-    await h.runtime.stop()
-    await h.rec.wait_state(AgentState.STOPPED)
-    await asyncio.sleep(0.1)
-    assert len(core.requests) == 1
-    texts = [b.text for m in await h.transcript() for b in m.blocks if isinstance(b, Text)]
-    assert texts == ["first", "thinking", "second"]
-
-
 async def test_message_queued_before_stop_appended_at_stopped(make: Any) -> None:
     core = ScriptedCore([Step(text="thinking", hang=True)])
     h: Harness = await make(core=core)
@@ -738,6 +703,8 @@ async def test_message_queued_before_stop_appended_at_stopped(make: Any) -> None
     await asyncio.sleep(0.1)
     assert len(core.requests) == 1
     assert AgentState.THINKING not in h.rec.states[h.rec.states.index(AgentState.STOPPED):]
+    texts = [b.text for m in await h.transcript() for b in m.blocks if isinstance(b, Text)]
+    assert texts == ["first", "thinking", "before stop"]
     assert (await h.transcript())[-1].id == queued.message_id
 
 
@@ -896,21 +863,6 @@ async def test_a_notice_is_written_as_kaden_and_wakes_the_agent(make: Any) -> No
     assert core.requests[0].messages[0].blocks[0].text.endswith(
         "] [Runtime notice] Sub-session 1 ended a turn: done.")
     assert (await h.runtime.list_conversations())[0].preview is None  # nothing the user wrote
-
-
-async def test_background_outcomes_are_not_the_users_message(make: Any) -> None:
-    tools = FakeTools()
-    tools.slow("bg", 0.4)
-    core = ScriptedCore([Step(calls=[call("bg", id="b")]), Step(text="Started."),
-                         Step(text="It finished.")])
-    h: Harness = await make(core=core, tools=tools, initial_wait_s=0.05)
-    await h.start()
-    await h.runtime.send("go")
-    await eventually(lambda: len(core.requests) == 3
-                     and h.runtime.snapshot().state == AgentState.IDLE)
-    outcome = next(m for m in await h.transcript()
-                   if any(isinstance(b, OperationResult) for b in m.blocks))
-    assert outcome.role is Role.USER and outcome.author is Author.KADEN
 
 
 async def test_activate_empty_conversation(make: Any) -> None:

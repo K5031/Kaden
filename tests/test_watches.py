@@ -135,7 +135,7 @@ async def test_taskstop_ends_a_watch_and_a_watch_never_holds_anything_up(make):
     await h.start(first.id)
 
 
-async def test_a_second_call_for_the_same_watch_gives_the_one_there_is(make):
+async def test_a_second_call_for_the_same_watch_gives_the_one_there_is_counted_once(make):
     source, tools = Source(), FakeTools()
     watching(tools, source)
     core = ScriptedCore([Step(calls=[call("news", {"topic": "x"}, id="a")]),
@@ -146,6 +146,8 @@ async def test_a_second_call_for_the_same_watch_gives_the_one_there_is(make):
     results = await h.results()
     assert "Watching (w1)" in results["a"].content
     assert "Already watching (w1)" in results["b"].content
+    assert h.runtime.snapshot().usage.tool_calls == 1  # the second is the one there is
+    assert max(e.snapshot.tool_calls for e in h.rec.of(UsageUpdated)) == 1
 
 
 async def test_watches_go_on_after_a_restart_without_a_word(make):
@@ -292,18 +294,6 @@ async def test_a_watch_looks_again_only_once_its_news_is_in_the_conversation(mak
     await source.items.put("a headline")
     await eventually(lambda: source.calls == 2)
     assert looks == [["a headline"]]
-
-
-async def test_a_watch_is_counted_once(make):
-    source, tools = Source(), FakeTools()
-    watching(tools, source)
-    core = ScriptedCore([Step(calls=[call("news", {"topic": "x"}, id="a")]),
-                         Step(calls=[call("news", {"topic": "x"}, id="b")]), Step(text="ok")])
-    h: Harness = await make(core=core, tools=tools, **FAST_WATCH)
-    await h.start()
-    await h.turn("watch x")
-    assert h.runtime.snapshot().usage.tool_calls == 1  # the second is the one there is
-    assert max(e.snapshot.tool_calls for e in h.rec.of(UsageUpdated)) == 1
 
 
 class Shuffling(Keeping):
@@ -616,24 +606,6 @@ async def test_a_firings_picture_reaches_the_model_as_a_picture(make):
     await eventually(lambda: pictures(h))
     assert seen(h, "[Watch w1, news] The screen now:")
     assert not seen(h, "[Image attached")  # the picture itself, not a line about it
-
-
-async def test_a_lifes_own_firing_brings_its_picture(make):
-    """On a life, where a firing of its own watch comes as its own time."""
-    inbox = Source()
-    tools = Keeping()
-    tools.as_user = False
-    watching(tools, inbox, "inbox")
-    life = Duty("You are Mira.", DutyKind.LIFE, min_interval_s=30, max_interval_s=60)
-    h: Harness = await make(core=ScriptedCore([Step(text="")]), tools=tools, **FAST_WATCH)
-    await h.start()
-    await h.runtime.set_duty(life)
-    await eventually(lambda: inbox.calls == 1)
-    await idle(h)
-    await inbox.items.put(ToolOutput("The screen now:", attachments=(
-        Image("image/png", PIXEL, "screen.png"),)))
-    await eventually(lambda: pictures(h))
-    assert seen(h, "The screen now:")
 
 
 def screen_now() -> ToolOutput:

@@ -19,6 +19,9 @@ from kaden.api import (
     ModelInfo,
     OperationInfo,
     OperationResult,
+    Panel,
+    PanelRow,
+    PanelsChanged,
     PermissionPolicy,
     PlanItem,
     PlanStatus,
@@ -38,6 +41,8 @@ from kaden.api import (
     ToolStatus,
     Usage,
     UsageSnapshot,
+    WatchesChanged,
+    WatchInfo,
 )
 from kaden.frontends.wire import from_json, to_json
 
@@ -64,6 +69,10 @@ INFO = ConversationInfo("conv", "Title", 1.0, 2.0, folder="/w",
     SettingsUpdate(budget=Budget(max_cost_usd=2.0), permissions=PermissionPolicy.ASK),
     StartOptions(conversation_id="c"),
     ModelInfo("m", "M", context_window=10),
+    PanelsChanged((Panel("0:follows", "Bilibili", (PanelRow("Nature Notes", "birds"),),
+                         note="Following 1"),)),
+    WatchesChanged((WatchInfo("w3", "Monitor", "daily clock", False, 2, 1795976903.0),
+                    WatchInfo("w1", "BiliWatchMessages", None, True, 0, None))),
 ])
 def test_values_round_trip(value):
     assert from_json(json.loads(json.dumps(to_json(value)))) == value
@@ -126,19 +135,3 @@ def test_tool_icons_cross_the_channel():
     assert from_json(json.loads(json.dumps(to_json(said)))) == said
     older = {"type": "ToolTitles", "titles": {"look": "Look around"}}  # a child before icons
     assert from_json(older) == ToolTitles({"look": "Look around"}, {})
-
-
-def test_panels_cross_the_channel():
-    from kaden.api import Panel, PanelRow, PanelsChanged
-
-    said = PanelsChanged((Panel("0:follows", "Bilibili", (PanelRow("Nature Notes", "birds"),),
-                                note="Following 1"),))
-    assert from_json(json.loads(json.dumps(to_json(said)))) == said
-
-
-def test_watches_cross_the_channel():
-    from kaden.api import WatchesChanged, WatchInfo
-
-    said = WatchesChanged((WatchInfo("w3", "Monitor", "daily clock", False, 2, 1795976903.0),
-                           WatchInfo("w1", "BiliWatchMessages", None, True, 0, None)))
-    assert from_json(json.loads(json.dumps(to_json(said)))) == said
