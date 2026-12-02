@@ -156,6 +156,9 @@ class SetupRuntime:
     async def notify(self, text: str) -> None:
         self._refuse()
 
+    async def compact(self, focus: str = "") -> None:
+        self._refuse()
+
     async def activate(self) -> None:
         self._refuse()
 

@@ -50,6 +50,7 @@ from kaden.api import (
     DESCRIPTION_ARG,
     DESCRIPTION_SCHEMA,
     Attachment,
+    ConversationId,
     Document,
     Image,
     InstancePaths,
@@ -83,6 +84,8 @@ SHELL_STALL_TIMEOUT = 600.0  # seconds without output before the runtime may sta
 # What each conversation read, kept in the data folder: a conversation outlives the process.
 READ_RECORD = "files-read.json"
 READ_RECORD_VERSION = 1
+CHARS_PER_TOKEN = 4  # Tools.after_compaction's budget, in characters
+_BINARY_PROBE = 8192  # bytes of a file looked at for a NUL: binary, not put back
 READ_RECORD_MAX = 2000  # files, the most recently read or written, in any conversation
 HEARTBEAT_INTERVAL = 0.5  # min seconds between silent heartbeats from file walks
 TERMINATE_GRACE = 2.0  # SIGTERM -> SIGKILL delay when a command is cancelled
@@ -337,6 +340,16 @@ factory.user_config = (  # type: ignore[attr-defined]
     screen.SCREENS_SETTING,
     spectator.SCREEN_SETTING,
 )
+
+
+@dataclass(frozen=True)
+class _PutBack:
+    """The ToolContext a file put back after a compaction is opened with: as a confined
+    call's, so it is reached inside the work folder without links."""
+
+    conversation_id: str
+    call_id: str = ""
+    confined: bool = True
 
 
 def sandbox_environment(environ: Mapping[str, str]) -> dict[str, str]:
@@ -997,6 +1010,41 @@ class ShellFilesTools(Tools):
             while len(self._seen) > READ_RECORD_MAX:
                 del self._seen[next(iter(self._seen))]
             self._write_record()
+
+    async def after_compaction(self, conversation_id: ConversationId, max_tokens: int) -> str:
+        return await asyncio.to_thread(self._files_back, conversation_id,
+                                       max_tokens * CHARS_PER_TOKEN)
+
+    def _files_back(self, conversation_id: ConversationId, room: int) -> str:
+        """The files the conversation read or wrote, the newest first, as they are now, in at
+        most `room` characters: each gets at most a quarter of it, so several come back.
+        Each is opened as a confined Read opens it (a regular file in the work folder,
+        reached without links), only as much read as fits; a binary file is left out. Not
+        recorded as read: changing one still needs a Read. Blocking."""
+        with self._seen_lock:
+            self._read_record()
+            paths = [p for c, p in reversed(self._seen) if c == conversation_id]
+        reach = _PutBack(conversation_id)
+        head = "Files you were working on, as they are now:"
+        parts, left = [], room - len(head)
+        for path in paths:
+            name = f"\n\n{self._display(path)}:\n```\n"
+            fits = min(left, room // 4) - len(name) - len("\n```")
+            if fits <= 0:
+                break
+            try:
+                fd = self._open(path, os.O_RDONLY, reach)
+                with os.fdopen(fd, "rb") as f:
+                    data = f.read(fits * 4 + 1)  # at most four bytes a character
+            except (OSError, ToolError):  # gone, outside, a link, a pipe, unreadable
+                continue
+            if b"\0" in data[:_BINARY_PROBE]:
+                continue
+            text = data.decode("utf-8", errors="replace")
+            body = text if len(text) <= fits else text[:max(0, fits - 1)] + "…"
+            parts.append(f"{name}{body}\n```")
+            left -= len(parts[-1])
+        return head + "".join(parts) if parts else ""
 
     def _read_record(self) -> None:
         """What was read before Kaden started, once; one that cannot be read, or of

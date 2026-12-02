@@ -29,6 +29,13 @@ TTL = 2.0  # the fake model's cache, in seconds: compaction is due TTL / 2 after
 CACHED = (replace(DEFAULT_MODELS[0], cache_ttl_s=TTL), *DEFAULT_MODELS[1:])
 BIG = Usage(5_000, 10)  # a turn's prompt over the threshold below
 
+def committed(complete: Any, summary: str) -> bool:
+    """As a Memory does: a summary given is committed, and the runtime told so."""
+    if summary:
+        complete.compacted()
+    return bool(summary)
+
+
 
 @pytest.fixture(autouse=True)
 def quick(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -47,7 +54,7 @@ def idle_memory(h: Harness, summary: str = "<summary>s</summary>") -> list[Any]:
         if not h.memory.contexts[-1].idle:
             return False
         calls.append(complete)
-        return bool(await complete("Summarize up to here.",
+        return committed(complete, await complete("Summarize up to here.",
                                    [Message("m", Role.USER, (Text("now"),), 0.0)],
                                    max_tokens=20, compacting=True, in_conversation=True))
 
@@ -128,7 +135,7 @@ async def test_not_after_a_compaction_since_the_last_turn(make: Any) -> None:
         nonlocal passes
         passes += 1
         if passes == 2:  # after the answer
-            return bool(await complete("Summarize.",
+            return committed(complete, await complete("Summarize.",
                                        [Message("m", Role.USER, (Text("x"),), 0.0)],
                                        max_tokens=20, light=True, compacting=True))
         return False
@@ -288,3 +295,53 @@ async def test_a_result_that_wakes_nothing_keeps_the_pass(make: Any) -> None:
     await h.start()
     await h.turn("go")
     await eventually(lambda: calls, timeout=5)
+
+
+def turn_memory(h: Harness) -> list[tuple[bool, bool]]:
+    """Memory that compacts in a cycle when the conversation can be continued, recording
+    (continues, idle) for each maintain."""
+    seen: list[tuple[bool, bool]] = []
+
+    async def maintain(complete: Completion) -> bool:
+        context = h.memory.contexts[-1]
+        seen.append((complete.continues, context.idle))
+        if not complete.continues or context.idle:
+            return False
+        return committed(complete, await complete("Summarize up to here.",
+                                   [Message("m", Role.USER, (Text("now"),), 0.0)],
+                                   max_tokens=20, compacting=True, in_conversation=True))
+
+    h.memory.maintain_override = maintain
+    return seen
+
+
+async def test_a_compaction_in_a_turn_continues_the_conversation_while_its_cache_is_warm(
+        make: Any) -> None:
+    """As Claude Code's: the main model writes the summary from the conversation's own
+    cached request, not the maintenance model from a fresh one."""
+    core = ScriptedCore(models=CACHED, default=lambda r: Step(
+        text="<summary>s</summary>" if r.messages[-1].blocks[0].text.endswith("now")
+        else "ok"))
+    h: Harness = await make(core=core, idle_compaction=0)
+    seen = turn_memory(h)
+    await h.start()
+    await h.turn("go")
+    first = core.requests[0]
+    assert seen[0] == (False, False)  # nothing sent yet: nothing to continue
+    await h.turn("again")
+    assert (True, False) in seen
+    compacting = next(r for r in core.requests
+                      if r.messages[-1].blocks[0].text.endswith("now"))
+    assert (compacting.model, compacting.system, compacting.maintenance) == (
+        first.model, first.system, False)
+    assert compacting.messages[:len(first.messages)] == first.messages
+
+
+async def test_with_its_cache_gone_the_maintenance_model_summarizes(make: Any) -> None:
+    core = ScriptedCore(default=Step(text="ok"))  # a model that keeps no cache
+    h: Harness = await make(core=core, idle_compaction=0)
+    seen = turn_memory(h)
+    await h.start()
+    await h.turn("go")
+    await h.turn("again")
+    assert seen and all(continues is False for continues, _ in seen)

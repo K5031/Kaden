@@ -638,6 +638,11 @@ class ContextRequest:
     # conversation expires: Memory compacts now what its next compaction would cut, below
     # its threshold too, with Completion(in_conversation=True), and does nothing else.
     idle: bool = False
+    # The user asked (RuntimeAPI.compact): Memory compacts now what its next compaction
+    # would cut, below its threshold too, its summary keeping `focus` (the user's words on
+    # what to keep, "" for none) in particular, and does nothing else.
+    compact: bool = False
+    focus: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -717,14 +722,25 @@ class Completion(Protocol):
     may be empty (a model that spends its whole output limit on reasoning); Memory must then
     change nothing.
 
-    in_conversation=True, only in the idle pass (ContextRequest.idle) and with
-    compacting=True: the request is the conversation's next one as a turn would send it
-    (its system prompt, tools and assembled context, on its model, maintenance=False), with
-    `system` and `messages` as one user message at the end, so the provider's cache covers
-    the conversation. Memory's text then asks about the conversation the model sees; light
-    is ignored, max_tokens is at least a turn's, and an answer that calls a tool comes back
-    empty.
+    in_conversation=True, only when `continues` and with compacting=True: the request is the
+    conversation's next one as a turn would send it (its system prompt, tools and assembled
+    context, on its model, maintenance=False), with `system` and `messages` as one user
+    message at the end, so the provider's cache covers the conversation. Memory's text then
+    asks about the conversation the model sees; light is ignored, max_tokens is at least a
+    turn's, and an answer that calls a tool comes back empty.
     """
+
+    def compacted(self) -> None:
+        """Memory calls it once a compaction's summary is committed: the conversation was
+        compacted (CompactionFinished.compacted; the Tools put back what it worked on).
+        Output alone does not say so: it may be no summary."""
+
+    @property
+    def continues(self) -> bool:
+        """Whether in_conversation calls are offered: in the idle pass, and in a cycle while
+        the provider still caches the conversation's last request, which the next one
+        continues. Memory then writes its summary from the conversation, as Claude Code
+        does, on the main model at cache prices; without, from what it sends itself."""
 
     def max_input_tokens(self, *, light: bool = False) -> int:
         """Context window of the model that serves the given kind of call, so Memory
@@ -1308,6 +1324,15 @@ class Tools(abc.ABC):
         runtime starts each named one that is not running and ends one no longer named.
         StandingWatch.as_user says how their outcomes wake it."""
         return ()
+
+    async def after_compaction(self, conversation_id: ConversationId, max_tokens: int) -> str:
+        """Optional: what the agent of `conversation_id` should see again after Memory
+        compacted its context, within `max_tokens` (about four characters a token), "" for
+        nothing (the default). The runtime adds it as a hidden notice. The built-in Tools
+        give the files the conversation read or wrote most recently, as they are now, those
+        in the work folder only, opened as a confined Read opens them; not recorded as
+        read."""
+        return ""
 
     async def apply_setting(self, name: str, value: ToolValue) -> None:
         """Optional: the new value of a setting that applies at once (ToolSetting.live),
@@ -2337,6 +2362,14 @@ class RuntimeAPI(Protocol):
         happened outside it which the agent should know (a sub-session's report to its
         parent). Queued and delivered as send's message is, and authorizes a cycle the
         same way; stored with Author.KADEN, so nothing takes it for the user's words."""
+
+    async def compact(self, focus: str = "") -> None:
+        """Compact the conversation now, as Claude Code's /compact: Memory summarizes what
+        its next compaction would (ContextRequest.compact), its summary keeping `focus`, the
+        user's words on what to keep. While IDLE, STOPPED or FAILED, in a conversation with
+        messages (else RuntimeStateError); a due idle pass is ended first. No turn follows,
+        nothing is said. Returns once Memory is done; CompactionStarted and
+        CompactionFinished show it as any compaction."""
 
     async def activate(self) -> None:
         """User-initiated cycle with no new message. If the transcript is empty or its

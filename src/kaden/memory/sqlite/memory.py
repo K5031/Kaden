@@ -78,7 +78,7 @@ logger = logging.getLogger(__name__)
 # A store of another version is refused.
 SCHEMA_VERSION = 11
 # Output headroom on top of the summary budget, for its tags.
-_SUMMARY_TAG_TOKENS = 64  # the summary and topics tags
+_SUMMARY_TAG_TOKENS = 64  # the analysis, summary and topics tags
 _SAVE_OUTPUT_TOKENS = 1024  # the pass after an answer: the changes it writes
 _SAVE_NOTES_FRACTION = 0.05  # of its window: note texts shown to it, newest first
 _TITLE_OUTPUT_TOKENS = 20
@@ -233,6 +233,20 @@ This conversation is the agent's own life: "they" below is the agent, not the us
    and what they said to the user and the user to them."""
 
 
+def _output_tokens(summary_tokens: int) -> int:
+    """What a summary request may write: its analysis (as long as the summary may be),
+    the summary with its topics, and the tags."""
+    return 2 * summary_tokens + _SUMMARY_TAG_TOKENS
+
+
+def _focus(context: ContextRequest) -> str:
+    """The user's words on what to keep, when they asked for this compaction (/compact)."""
+    if not context.focus:
+        return ""
+    return (f"\nThe user asked for this compaction and wants kept in particular, in their "
+            f"words: {context.focus}\n")
+
+
 def _sections(info: ConversationInfo) -> str:
     """The sections of `info`'s summary: a life's, or a chat's."""
     return _LIFE_SECTIONS if info.duty is not None else _CHAT_SECTIONS
@@ -247,13 +261,20 @@ it stay in the agent's context word for word. Drop details that no longer matter
 original messages stay searchable in an archive. Write it in these sections, with their
 headings, leaving out a section with nothing in it:
 {sections}
-
+{focus}
 Then list the topics covered so far, one short line each with its date: every topic
 from the previous summary's list, then the new ones. Never drop a topic; when the list
 grows long, merge closely related ones into one line. The list tells the agent what it
 can search the archive for.
 
+First, in <analysis>, go through the excerpt in order: what the user asked and said, what
+was done, decided and found, what failed, what is under way and what was asked next.
+This is your working out, not kept: only the summary and the topics are.
+
 Reply exactly in this format:
+<analysis>
+your going through it
+</analysis>
 <summary>
 updated summary
 </summary>
@@ -279,13 +300,20 @@ details that no longer matter; the original messages stay searchable in an archi
 Write it in these sections, with their headings, leaving out a section with nothing in
 it:
 {sections}
-
+{focus}
 Then list the topics covered so far, one short line each with its date: every topic from
 the earlier summary's list, then the new ones. Never drop a topic; when the list grows
 long, merge closely related ones into one line. The list tells you what you can search
 the archive for.
 
+First, in <analysis>, go through the conversation in order: what the user asked and said,
+what was done, decided and found, what failed, what is under way and what was asked
+next. This is your working out, not kept: only the summary and the topics are.
+
 Reply exactly in this format:
+<analysis>
+your going through it
+</analysis>
 <summary>
 updated summary
 </summary>
@@ -340,6 +368,9 @@ punctuation at the end."""
 _TITLE_REQUEST = "<message>\n{text}\n</message>\n\nWrite the title."
 
 _SUMMARY_RE = re.compile(r"<summary>(.*?)</summary>", re.DOTALL)
+# The working out the summary request asks for first: at the start only, as a summary may
+# quote the tag (Kaden working on its own code).
+_ANALYSIS_RE = re.compile(r"\A\s*<analysis>.*?(?:</analysis>|\Z)", re.DOTALL)
 _TOPICS_RE = re.compile(r"<topics>(.*?)</topics>", re.DOTALL)
 TOPICS_HEADING = "Topics so far (search the history for details):"
 _SAVE_RE = re.compile(r'<save title="([^"]*)"(?: description="([^"]*)")?>(.*?)</save>',
@@ -601,7 +632,8 @@ class SqliteArchive(Memory):
         async with self._locks[conversation_id]:
             state = await self._run(_read_state, conversation_id)
             seeding = state.info.seed_from is not None and not state.seeded
-            if context.idle:  # compaction alone, once a seeded conversation has its seed
+            if context.idle or context.compact:  # compaction alone, once a seeded
+                # conversation has its seed
                 return not seeding and await self._compact(state, complete, context)
             acted = False
             if seeding:
@@ -621,6 +653,7 @@ class SqliteArchive(Memory):
         summary_tokens = max(1, int(self._config.summary_fraction * context.max_tokens))
         system = _SYSTEM_PROMPT.format(summary_tokens=summary_tokens,
                                        sections=_sections(state.info),
+                                       focus=_focus(context),
                                        summary=summary or "(none)")
         return system, summary_tokens
 
@@ -641,7 +674,7 @@ class SqliteArchive(Memory):
             await self._run(_commit_summary, state.info.id, 0, "")
             return False
         system, summary_tokens = self._prompt(state, source.summary, context)
-        output_tokens = summary_tokens + _SUMMARY_TAG_TOKENS
+        output_tokens = _output_tokens(summary_tokens)
         allowance = complete.max_input_tokens(light=True) - output_tokens - count(system)
         starts = _valid_starts(messages, pending_calls_block=False) if messages else []
         first = _max_true(len(starts), lambda k: k == 0 or count(
@@ -664,22 +697,30 @@ class SqliteArchive(Memory):
         sizes = [count([a.message]) for a in state.active]
         total = (sum(sizes) + (count(state.summary) if state.summary else 0)
                  + (count([state.task]) if state.task else 0))
-        if total <= config.trigger_fraction * context.max_tokens and not context.idle:
+        if (total <= config.trigger_fraction * context.max_tokens and not context.idle
+                and not context.compact):
             return False
         system, summary_tokens = self._prompt(state, state.summary, context)
-        output_tokens = summary_tokens + _SUMMARY_TAG_TOKENS
-        if context.idle:  # the model sees the conversation, its summary so far included
+        output_tokens = _output_tokens(summary_tokens)
+        summary = ""
+        if context.idle or complete.continues:  # the model sees the conversation, its summary
+            # so far included: from the provider's cache, on the main model
             cuts = _cuts(state.active, sizes, config.remove_fraction)
             if not cuts:
                 return False
             cut = cuts[-1]
             output = await complete(_IDLE_PROMPT.format(summary_tokens=summary_tokens,
-                                                        sections=_sections(state.info)), [],
+                                                        sections=_sections(state.info),
+                                                        focus=_focus(context)), [],
                                     max_tokens=output_tokens, compacting=True,
                                     in_conversation=True)
-            if "<summary>" not in output:  # not a summary: the model went on with its work
+            # Not a summary (the model went on with its work, or had no room): the idle
+            # pass leaves it; any other compaction asks the maintenance model instead.
+            if "<summary>" in _ANALYSIS_RE.sub("", output, count=1):
+                summary = _parse_output(output, summary_tokens, count)
+            if not summary and context.idle:
                 return False
-        else:
+        if not summary:
             allowance = complete.max_input_tokens(light=True) - output_tokens - count(system)
             selection = _choose_cut(state.active, sizes, config.remove_fraction, allowance,
                                     count)
@@ -690,12 +731,13 @@ class SqliteArchive(Memory):
                 system, [_user_message(transcript)], max_tokens=output_tokens, light=True,
                 compacting=True,
             )
-        summary = _parse_output(output, summary_tokens, count)
+            summary = _parse_output(output, summary_tokens, count)
         if not summary:  # e.g. reasoning used the whole output limit: keep the context
             logger.warning("compaction of %s returned no summary; nothing compacted",
                            conversation_id)
             return False
         await self._run(_commit_summary, conversation_id, state.active[cut - 1].seq, summary)
+        complete.compacted()
         return True
 
     async def _title(self, conversation_id: ConversationId, complete: Completion) -> bool:
@@ -1320,7 +1362,11 @@ def _shortened(text: str) -> str:
 
 def _parse_output(output: str, summary_tokens: int, count: TokenCounter) -> str:
     """The summary, then the topics list under TOPICS_HEADING. Over budget, the prose is
-    cut first: the topics get up to half the budget, whole lines from the top."""
+    cut first: the topics get up to half the budget, whole lines from the top. The
+    analysis before them is the model's working out, never kept, even cut off."""
+    output = _ANALYSIS_RE.sub("", output, count=1)
+    if "<summary>" in output and "</summary>" not in output:
+        return ""  # cut off by the output limit: kept whole or not at all
     summary_match, topics_match = _SUMMARY_RE.search(output), _TOPICS_RE.search(output)
     summary = (summary_match.group(1) if summary_match else
                _TOPICS_RE.sub("", output) if topics_match else output).strip()

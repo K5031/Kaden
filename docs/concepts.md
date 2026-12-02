@@ -174,9 +174,12 @@ Kaden keeps every message of every conversation until you delete the conversatio
 - When a conversation fills about 90% of the room it has, all but its newest tenth is
   **summarized**: the newest part, with the work under way, stays word for word. The
   summary is written in sections, starting with what was being done and the next step
-  you asked for, so the agent goes on from it. The model for memory upkeep reads what it
-  summarizes: one whose context is much smaller than the main model's summarizes only
-  what it can read, so less is saved. That room is the model's context, less what is
+  you asked for, so the agent goes on from it. While the provider still has the
+  conversation cached (Claude, for minutes or an hour), your main model writes the
+  summary from the cached conversation, as Claude Code does, which costs a tenth of
+  reading it afresh; otherwise the model for memory upkeep reads and summarizes it. One
+  whose context is much smaller than the main model's summarizes only what it can read,
+  so less is saved. That room is the model's context, less what is
   kept for its reply, and at most 400K tokens unless you choose otherwise (as Claude Code),
   so a long chat on a model with a 1M context is summarized near 360K rather than growing
   toward a million, each step costing more. Ambient counts its context as 150K tokens at most, so its
@@ -190,6 +193,13 @@ Kaden keeps every message of every conversation until you delete the conversatio
   fade from the summary as it is rewritten, but the list keeps every topic, so the agent
   knows what it can search for. The chat shows
   "Compacting conversation…" while this runs, then "Conversation compacted".
+- **After a compaction**, the files in its work folder that the agent was reading or
+  editing most recently are put back in front of it as they are now, so it goes on with
+  them in view, as in Claude Code. You do not see this note in the chat. To change one,
+  it still reads it first.
+- **Compact when you like:** type `/compact` in the message box, or `/compact` and what
+  to keep ("/compact keep the auth bug details"), while Kaden is not working, and it
+  compacts now, as Claude Code's `/compact` does. Nothing is sent to the agent.
 - The agent can **search** a conversation's full history, including summarized parts, and
   your other conversations that are not archived.
 - **Long-term memory** is a set of notes shared by all your conversations: **About you**

@@ -1173,6 +1173,9 @@ def user_message(error: Exception) -> str:
     return text
 
 
+COMPACT = "/compact"  # typed alone, or with what to keep: compacts the conversation now
+
+
 class Controller:
     """Runs the event pump for one ConversationModel and issues runtime commands."""
 
@@ -1318,6 +1321,15 @@ class Controller:
         conversation. `refused` is called when it is not sent: the chat needs a folder
         (ask_for_folder is called), or the runtime refused it (its reason is noticed)."""
         if not (text.strip() or files):
+            return
+        command, *focus = text.split(None, 1) or [""]
+        if command == COMPACT and not files:  # Claude Code's /compact, with what to keep
+            def not_compacted(error: Exception) -> None:
+                self.model.notify(user_message(error))
+                if refused is not None:
+                    refused()
+            self.command(self.runtime.compact(focus[0].strip() if focus else ""),
+                         failed=not_compacted)
             return
         if self.needs_folder:
             if self.ask_for_folder is not None:

@@ -153,6 +153,9 @@ class Restart:
     conversation_id: str | None  # the conversation to reopen; None = let the frontend ask
 
 
+# Of the context: what the Tools put back after a compaction (Tools.after_compaction), as
+# much as the summary's share.
+AFTER_COMPACTION_SHARE = 0.05
 AUTO_COMPACT_WINDOW = 400_000  # Claude Code's auto window on a model with a 1M window
 IDLE_COMPACTION = 200_000  # Claude Code's default (Continuous sets its own, under its window)
 

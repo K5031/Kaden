@@ -80,6 +80,11 @@ class FakeCompletion:
     input_tokens: int = UNLIMITED  # max_input_tokens() of both models
     calls: list[dict] = field(default_factory=list)
     kept: list[str] = field(default_factory=list)  # tokens kept by the latest call
+    continues: bool = False  # Completion.continues: in_conversation is offered
+    committed: int = 0  # Completion.compacted calls: summaries Memory committed
+
+    def compacted(self) -> None:
+        self.committed += 1
 
     def max_input_tokens(self, *, light: bool = False) -> int:
         return self.input_tokens
@@ -100,6 +105,11 @@ class FakeCompletion:
 
 class Hanging:
     """Completion that blocks until released, to observe or abandon in-flight maintenance."""
+
+    continues = False
+
+    def compacted(self) -> None:
+        self.inner.compacted()
 
     def __init__(self, inner: FakeCompletion) -> None:
         self.inner = inner
@@ -130,6 +140,11 @@ class Hanging:
 
 
 class Failing:
+    continues = False
+
+    def compacted(self) -> None:
+        pass
+
     def __init__(self, error: BaseException) -> None:
         self.error = error
 

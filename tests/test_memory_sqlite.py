@@ -589,6 +589,11 @@ from kaden.api import ContextRequest
 from kaden.memory.sqlite import SqliteMemory
 
 class Complete:
+    continues = False
+
+    def compacted(self):
+        pass
+
     def __init__(self, memory):
         self.memory = memory
 
@@ -1070,3 +1075,102 @@ async def test_a_lifes_summary_has_the_sections_of_a_life(open_store):
             assert heading in system, heading
         assert "Files and code" not in system
         assert "the agent's own life" in system  # "they" is the agent, not the user
+
+
+async def test_a_compaction_continues_the_conversation_when_it_can(open_store):
+    """Completion.continues: the main model summarizes from the conversation it sees,
+    cached, not the maintenance model from a transcript sent afresh."""
+    memory = open_store()
+    conv = await memory.create_conversation(title="test")
+    await fill(memory, conv.id, tokens(0, 40))
+    completion = FakeCompletion(render=tagged, continues=True)
+    assert await maintain(memory, conv.id, completion)
+    [call] = [c for c in completion.calls if c["compacting"]]
+    assert call["in_conversation"] and not call["light"] and call["messages"] == []
+
+
+async def test_the_model_goes_through_the_conversation_before_it_summarizes(open_store):
+    """As Claude Code's: an analysis first, in its own tags, with room for it; only the
+    summary and the topics are kept."""
+    memory = open_store()
+    conv = await memory.create_conversation(title="test")
+    await fill(memory, conv.id, tokens(0, 40))
+
+    def analysed(kept: list[str], text: str) -> str:
+        return ("<analysis>\nThe user asked for X; tok0 matters.\n</analysis>\n"
+                + tagged(kept, text))
+    completion = FakeCompletion(render=analysed)
+    assert await maintain(memory, conv.id, completion)
+    [call] = [c for c in completion.calls if c["compacting"]]
+    assert "<analysis>" in call["system"]
+    summary = (await memory.inspect(conv.id)).summary
+    assert "The user asked for X" not in summary and "<analysis>" not in summary
+    assert call["max_tokens"] > SUMMARY_TOKENS * 2  # room for the analysis too
+
+
+async def test_an_analysis_never_becomes_the_summary(open_store):
+    memory = open_store()
+    conv = await memory.create_conversation(title="test")
+    await fill(memory, conv.id, tokens(0, 40))
+    output = "<analysis>thinking it over</analysis>\nSummary: tok1"  # no summary tags
+    assert await maintain(memory, conv.id, FakeCompletion(render=lambda kept, text: output))
+    summary = (await memory.inspect(conv.id)).summary
+    assert "thinking it over" not in summary and "tok1" in summary
+
+
+@pytest.mark.parametrize("output", [
+    "<analysis>thinking it over and then the output ran o",  # cut off in the analysis
+    "<analysis>a</analysis>\n<summary>\n## Current work\nhalf of it, then the output ran o",
+])
+async def test_a_summary_cut_off_by_the_output_limit_compacts_nothing(open_store, output):
+    """Kept whole or not at all: a half-written one would lose its topics and its tags."""
+    memory = open_store()
+    conv = await memory.create_conversation(title="test")
+    messages = await fill(memory, conv.id, tokens(0, 40))
+    assert not await maintain(memory, conv.id,
+                              FakeCompletion(render=lambda kept, text: output))
+    assert len(await active(memory, conv.id)) == len(messages)
+
+
+async def test_a_summary_that_quotes_the_analysis_tag_keeps_all_of_it(open_store):
+    """Kaden working on its own code: "<analysis>" in a file quoted in the summary."""
+    memory = open_store()
+    conv = await memory.create_conversation(title="test")
+    await fill(memory, conv.id, tokens(0, 40))
+    output = ("<analysis>a</analysis>\n<summary>\n- memory.py now asks for <analysis> "
+              "before the summary\n</summary>\n<topics>\n- compaction (2026-12-02)\n</topics>")
+    assert await maintain(memory, conv.id, FakeCompletion(render=lambda kept, text: output))
+    summary = (await memory.inspect(conv.id)).summary
+    assert "asks for <analysis> before the summary" in summary
+    assert "compaction (2026-12-02)" in summary and "<summary>" not in summary
+
+
+async def test_when_the_conversation_gives_no_summary_the_maintenance_model_writes_it(
+        open_store):
+    """The main model went on with its work, or had no room: the same compaction falls
+    back to the maintenance model, not retried at main-model prices every step."""
+    memory = open_store()
+    conv = await memory.create_conversation(title="test")
+    await fill(memory, conv.id, tokens(0, 40))
+
+    def answer(kept: list[str], text: str) -> str:
+        return "Let me run the tests first." if "Pause here" in text else tagged(kept, text)
+    completion = FakeCompletion(render=answer, continues=True)
+    assert await maintain(memory, conv.id, completion)
+    compacting = [c for c in completion.calls if c["compacting"]]
+    assert [c["in_conversation"] for c in compacting] == [True, False]
+    assert compacting[1]["light"]
+
+
+async def test_compacting_on_request_compacts_now_keeping_what_the_user_asked(open_store):
+    """/compact: below the threshold too, the user's words on what to keep in the request,
+    and nothing else (no title, no saving pass)."""
+    memory = open_store()
+    conv = await memory.create_conversation(title=None)
+    await fill(memory, conv.id, tokens(0, 4))  # far below the threshold
+    completion = FakeCompletion(render=tagged)
+    asked = replace(context(conv.id), compact=True, focus="the auth bug")
+    assert await memory.maintain(conv.id, completion, asked)
+    [call] = completion.calls
+    assert call["compacting"] and "the auth bug" in call["system"]
+    assert len(await active(memory, conv.id)) < 4

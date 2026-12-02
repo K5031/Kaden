@@ -48,6 +48,14 @@ from tests.fakes.core import ScriptedCore, Step, call
 from tests.fakes.tools import FakeTools
 
 
+def committed(complete: Any, summary: str) -> bool:
+    """As a Memory does: a summary given is committed, and the runtime told so."""
+    if summary:
+        complete.compacted()
+    return bool(summary)
+
+
+
 def perm_tools() -> FakeTools:
     tools = FakeTools()
     tools.instant("read", read_only=True)
@@ -769,7 +777,7 @@ async def test_compaction_is_announced(make: Any, summary: str) -> None:
         passes += 1
         await complete("Save.", [first], max_tokens=20, light=True)
         if passes == 1:
-            return bool(await complete("Summarize.", [first], max_tokens=20, light=True,
+            return committed(complete, await complete("Summarize.", [first], max_tokens=20, light=True,
                                        compacting=True))
         return False
 

@@ -36,6 +36,7 @@ drives its sub-sessions this way:
 | `start` | `conversation_id`, `model`, `seed_from`, `folder` (all optional) |
 | `send` | `text`, optional `files`: paths of files to attach (an image or a PDF the model sees, a text file with its content), optional `spoken`: `true` when the user said it aloud and hears the reply, so the agent is told to answer in a way that can be listened to |
 | `activate`, `stop` | none |
+| `compact` | optional `focus`: what the summary should keep, in your words. Compacts the conversation now, while idle, stopped or failed |
 | `cancel_operation` | `call_id` |
 | `select_model` | `model_id` |
 | `set_duty` | `duty`: `{instruction, kind ("life"), min_interval_s, max_interval_s}` or `null` to end it: what Ambient gives its conversation ([Ambient](concepts.md#ambient)) |

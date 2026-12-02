@@ -141,6 +141,7 @@ from kaden.runtime.budget import (
 )
 from kaden.runtime.config import (
     ACTIVATION_NOTICE,
+    AFTER_COMPACTION_SHARE,
     AUTO_COMPACT_WINDOW,
     HIDDEN_NOTICE_MARK,
     NOTICE_MARK,
@@ -389,14 +390,23 @@ class _Sent:
 
 
 class _Completion:
-    """Metered one-shot inference handed to Memory.maintain. `turn`: in the idle pass, the
-    conversation's next request, which in_conversation calls continue."""
+    """Metered one-shot inference handed to Memory.maintain. `turn`: the conversation's next
+    request, which in_conversation calls continue (the idle pass); `warm`: what builds it
+    when a call asks, in a cycle while its cache is warm (Runtime._warm_turn), so it is
+    built only for a compaction, under the memory lock."""
 
-    def __init__(self, runtime: Runtime, turn: InferenceRequest | None = None):
+    def __init__(self, runtime: Runtime, turn: InferenceRequest | None = None, *,
+                 warm: Callable[[], Awaitable[InferenceRequest | None]] | None = None):
         self._rt = runtime
         self._turn = turn
+        self._warm = warm
         self.started = False
-        self.compacting: bool | None = None  # whether the compacting call returned a summary
+        # None: no compacting call; False: one was made; True: Memory committed its summary
+        self.compacting: bool | None = None
+
+    @property
+    def continues(self) -> bool:
+        return self._turn is not None or self._warm is not None
 
     def max_input_tokens(self, *, light: bool = False) -> int:
         return self._rt._window(self._rt._maintenance_info() if light else self._rt._info())
@@ -415,26 +425,46 @@ class _Completion:
             self.compacting = False
             rt._emit(CompactionStarted(rt._conversation.id))
         if in_conversation:
-            if self._turn is None or not compacting:
-                raise ValueError("in_conversation is for compacting in the idle pass")
+            if not self.continues or not compacting:
+                raise ValueError("in_conversation is for compacting, where it continues")
+            if self._turn is None and self._warm is not None:
+                warm, self._warm = self._warm, None
+                try:
+                    self._turn = await warm()
+                except Exception:  # Memory asks the maintenance model instead
+                    logger.exception("the conversation's request could not be built")
             turn = self._turn
+            if turn is None:  # no longer continued: the answer is no summary
+                return ""
             text = "\n\n".join([system, *(b.text for m in messages for b in m.blocks
                                             if isinstance(b, Text))])
             ask = Message(_new_id(), Role.USER, (Text(text),), time.time())
             info = rt._models[turn.model]
+            count = rt._counter(info.id)
+            prompt = (count(turn.system) + count([*turn.messages, ask]) + count(json.dumps(
+                [[t.name, t.description, t.parameters] for t in turn.tools])))
+            room = rt._window(info) - prompt  # with the ask, past what the turn left
             reserve = max(max_tokens, turn.max_output_tokens)
             if info.max_output_tokens is not None:
                 reserve = min(reserve, info.max_output_tokens)
+            if min(reserve, room) < max_tokens:  # no room for the summary here
+                return ""
             request = InferenceRequest(turn.model, turn.system, [*turn.messages, ask],
-                                       turn.tools, reserve)
-            completed = await self._send(request, info)
+                                       turn.tools, min(reserve, room))
+            try:
+                completed = await self._send(request, info)
+            except CoreError:  # e.g. just past the window: Memory asks the maintenance model
+                logger.warning("the summary continuing the conversation failed",
+                               exc_info=True)
+                return ""
             # An answer that goes on with the work (a tool call) is no summary.
             output = "" if completed.stop == StopReason.TOOL_USE else _text(completed)
         else:
             output = _text(await self._request(system, messages, max_tokens, light))
-        if compacting and output:
-            self.compacting = True
         return output
+
+    def compacted(self) -> None:
+        self.compacting = True
 
     async def _request(self, system: str, messages: Sequence[Message], max_tokens: int,
                        light: bool) -> Completed:
@@ -918,6 +948,30 @@ class Runtime:
             except Exception as e:
                 raise ValueError(f"cannot attach {path}: {e}") from e
         return File(str(Path(path).expanduser().absolute()))
+
+    async def compact(self, focus: str = "") -> None:
+        state = self._state()
+        if state not in (AgentState.IDLE, AgentState.STOPPED, AgentState.FAILED):
+            raise RuntimeStateError(
+                f"cannot compact while {state}",
+                Refusal.NOT_STARTED if state == AgentState.NOT_STARTED else Refusal.BUSY)
+        if self._draft:
+            raise RuntimeStateError("There is nothing to compact yet.", Refusal.NOT_PENDING)
+        if reason := self._check_budget("maintenance"):
+            raise RuntimeStateError(f"budget exhausted: {reason}", Refusal.BUDGET)
+        await self._end_idle()  # the idle pass would compact what this one compacts
+        if self._idle_pass is not None and not self._idle_pass.done():
+            raise RuntimeStateError("The conversation is being compacted already.",
+                                    Refusal.BUSY)
+        self._log.decision("compact", focus=bool(focus))
+        # Kept as the idle pass is: Stop, a message, another conversation or shutting down
+        # end it, as they end that.
+        self._idle_pass = asyncio.create_task(self._compact_now(focus.strip()))
+        await asyncio.gather(self._idle_pass, return_exceptions=True)
+
+    async def _compact_now(self, focus: str) -> None:
+        specs = await self._offered_tools()
+        await self._maintain(self._shown(specs), compact=focus or True, warm=specs)
 
     async def activate(self) -> None:
         state = self._state()
@@ -1915,7 +1969,7 @@ class Runtime:
                 return
             self._set_phase(AgentState.THINKING)
             specs = await self._offered_tools()
-            await self._maintain(self._shown(specs))
+            await self._maintain(self._shown(specs), warm=specs)
             if self._stopping:
                 return
             if reason := self._check_budget("inference"):
@@ -1959,7 +2013,7 @@ class Runtime:
             # After the answer: Memory saves what the exchange taught it.
             self._set_phase(AgentState.FINISHING)
             before = await self._note_versions()
-            if await self._maintain(list(specs.values())):
+            if await self._maintain(list(specs.values()), warm=specs):
                 after = await self._note_versions()
                 saved = tuple(title for key, title in after.items() if key not in before)
                 self._emit(MemoriesChanged(saved))
@@ -2114,6 +2168,22 @@ class Runtime:
         if self._idle_pass is not None:
             await asyncio.gather(self._idle_pass, return_exceptions=True)
 
+    def _cache_warm(self) -> bool:
+        """Whether the provider still caches the conversation's last request."""
+        sent = self._sent
+        info = self._models.get(sent.request.model) if sent is not None else None
+        return (sent is not None and info is not None and bool(info.cache_ttl_s)
+                and time.time() < sent.at + info.cache_ttl_s - IDLE_LEAST_LEFT_S)
+
+    async def _warm_turn(self, specs: dict[str, ToolSpec]) -> InferenceRequest | None:
+        """The request the next turn would send, when it continues the cached last one: a
+        compaction then continues it, on the main model at cache prices."""
+        sent = self._sent
+        if sent is None or not self._cache_warm():
+            return None
+        turn = await self._turn_request(specs, 1.0)
+        return turn if sent.continued_by(turn) else None
+
     async def _compact_idle(self, sent: _Sent) -> None:
         """Memory's compaction alone, continuing the conversation's cached request: no
         turn, nothing said. Counted as the turn it follows was (a life's own time)."""
@@ -2142,7 +2212,7 @@ class Runtime:
                     return
                 self._log.decision("idle_compaction", tokens=sent.tokens, model=turn.model,
                                    idle_s=round(time.time() - sent.at))
-                compacted = await self._maintain(self._shown(specs), turn)
+                compacted = await self._maintain(self._shown(specs), turn, idle=True)
             outcome = "compacted" if compacted else "not compacted"
         except TimeoutError:
             outcome = "timed out"
@@ -2211,19 +2281,33 @@ class Runtime:
             return {}
 
     async def _maintain(self, tools: Sequence[ToolSpec],
-                        turn: InferenceRequest | None = None) -> bool:
-        """Whether Memory acted. `turn`: the idle pass, continuing this request."""
+                        turn: InferenceRequest | None = None, *, idle: bool = False,
+                        compact: str | bool = False,
+                        warm: dict[str, ToolSpec] | None = None) -> bool:
+        """Whether Memory acted. `turn`: the request it may continue (_Completion); `idle`:
+        the idle pass; `compact`: the user's /compact, with their focus when a str; `warm`:
+        the offered tools, to continue the conversation while its cache is warm."""
         assert self._conversation is not None
         context, _ = self._context_request(self._info(), tools)
-        if turn is not None:
+        if idle:
             context = replace(context, idle=True)
-        complete = _Completion(self, turn)
+        if compact:
+            context = replace(context, compact=True,
+                              focus=compact if isinstance(compact, str) else "")
+        built = warm
+        complete = _Completion(self, turn, warm=(
+            (lambda: self._warm_turn(built)) if built is not None and self._cache_warm()
+            else None))
         conversation_id = self._conversation.id
+        back = ""
         async with self._mem_lock:
             task = asyncio.ensure_future(
                 self._memory.maintain(conversation_id, complete, context))
             try:
                 stopped = await self._race_stop(task)
+                if (not stopped and not task.cancelled() and task.exception() is None
+                        and task.result() and complete.compacting):  # before what follows
+                    back = await self._put_back(conversation_id, context.max_tokens)
             except asyncio.CancelledError:  # the idle pass, ended: Memory's task too
                 try:
                     await self._end_task(task, "Memory maintenance")
@@ -2231,6 +2315,9 @@ class Runtime:
                     self._maintenance_ended(conversation_id, complete, task)
                 raise
         self._maintenance_ended(conversation_id, complete, task)
+        if back and self._conversation is not None and self._conversation.id == conversation_id:
+            self._log.decision("put_back")
+            await self._notice(back, hidden=True)
         if stopped:
             return False
         exc = None if task.cancelled() else task.exception()
@@ -2247,6 +2334,20 @@ class Runtime:
             kind = FailureKind.MODEL if isinstance(exc, CoreError) else FailureKind.INTERNAL
             self._failure(kind, f"Memory maintenance failed: {exc}")
         return False
+
+    async def _put_back(self, conversation_id: ConversationId, context_tokens: int) -> str:
+        """After a compaction, under the memory lock: what each Tools module would have the
+        agent see again (the files it was working on, as they are now), for a notice the
+        user's view does not show. A module's failure costs its part only."""
+        budget = int(context_tokens * AFTER_COMPACTION_SHARE)
+        parts = []
+        for module in self._tools:
+            try:
+                if text := await module.after_compaction(conversation_id, budget):
+                    parts.append(text)
+            except Exception:  # logged; the summary stands without it
+                logger.exception("%s failed after a compaction", type(module).__name__)
+        return "\n\n".join(parts)
 
     def _maintenance_ended(self, conversation_id: ConversationId, complete: _Completion,
                            task: asyncio.Future[bool]) -> None:

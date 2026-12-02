@@ -893,3 +893,73 @@ async def test_a_record_that_cannot_be_read_is_started_again(workspace, tmp_path
     assert "record of files read" in caplog.text
     await run(tools, tmp_path, "Read", file_path="hello.txt")
     assert json.loads(record.read_text())["version"] == 1  # written again, whole
+
+
+async def test_after_a_compaction_the_files_read_come_back_as_they_are_now(tmp_path: Path):
+    """As Claude Code: the files this conversation read or wrote, newest first, as they are
+    now, within the budget; another conversation's are not its."""
+    from kaden.tools.shell_files import ShellFilesTools
+
+    tools = ShellFilesTools(tmp_path)
+    (tmp_path / "old.py").write_text("print('old')\n")
+    (tmp_path / "new.py").write_text("print('new')\n")
+    (tmp_path / "theirs.py").write_text("print('theirs')\n")
+    for name in ("old.py", "new.py"):
+        out = await tools.execute(ToolCall("c", "Read", {"file_path": name}), ctx(tmp_path))
+        assert not out.is_error
+    await tools.execute(ToolCall("c", "Read", {"file_path": "theirs.py"}),
+                        RecordingContext("c", conversation_id="another"))
+    (tmp_path / "new.py").write_text("print('changed since')\n")
+    back = await tools.after_compaction(RecordingContext("c").conversation_id, 1_000)
+    assert "changed since" in back and "print('old')" in back
+    assert back.index("new.py") < back.index("old.py")  # the newest first
+    assert "theirs" not in back
+    assert len(await tools.after_compaction(RecordingContext("c").conversation_id, 8)) <= 8 * 4
+    assert await tools.after_compaction("nobody", 1_000) == ""
+    await tools.aclose()
+
+
+async def test_files_put_back_are_opened_as_read_opens_them(tmp_path: Path):
+    """Only regular files inside the work folder, reached without links: a file swapped for
+    a link to a secret stays out, a pipe is not waited on, a binary file is left out. What
+    comes back is not taken for a read: changing a file still needs a Read first."""
+    import os
+
+    from kaden.tools.shell_files import ShellFilesTools
+
+    secret = tmp_path / "secret"
+    secret.write_text("PRIVATE KEY\n")
+    work = tmp_path / "work"
+    work.mkdir()
+    tools = ShellFilesTools(work)
+    conv = RecordingContext("c").conversation_id
+    for name, content in (("swapped.txt", "fine\n"), ("pipe.txt", "fine\n"),
+                          ("blob.bin", "x"), ("app.py", "x = 1\n")):
+        (work / name).write_text(content)
+        out = await tools.execute(ToolCall("c", "Read", {"file_path": name}), ctx(work))
+        assert not out.is_error, out.content
+    (work / "blob.bin").write_bytes(b"\x00\x01\x02binary")
+    (work / "swapped.txt").unlink()
+    (work / "swapped.txt").symlink_to(secret)
+    (work / "pipe.txt").unlink()
+    os.mkfifo(work / "pipe.txt")
+    (work / "app.py").write_text("x = 2\n")  # changed by the user since
+    back = await asyncio.wait_for(tools.after_compaction(conv, 10_000), 5)
+    assert "PRIVATE KEY" not in back and "binary" not in back and "x = 2" in back
+    edit = await tools.execute(ToolCall("c", "Edit", {
+        "file_path": "app.py", "old_string": "x = 2", "new_string": "x = 3"}), ctx(work))
+    assert edit.is_error and "read it again" in edit.content
+    await tools.aclose()
+
+
+async def test_a_large_file_put_back_is_cut_to_its_share(tmp_path: Path):
+    from kaden.tools.shell_files import ShellFilesTools
+
+    tools = ShellFilesTools(tmp_path)
+    (tmp_path / "big.log").write_text("line\n" * 100_000)
+    out = await tools.execute(ToolCall("c", "Read", {"file_path": "big.log", "limit": 5}),
+                              ctx(tmp_path))
+    assert not out.is_error
+    back = await tools.after_compaction(RecordingContext("c").conversation_id, 1_000)
+    assert back.endswith("…\n```") and len(back) <= 1_000 * 4
+    await tools.aclose()
