@@ -153,6 +153,7 @@ class Restart:
     conversation_id: str | None  # the conversation to reopen; None = let the frontend ask
 
 
+AUTO_COMPACT_WINDOW = 400_000  # Claude Code's auto window on a model with a 1M window
 IDLE_COMPACTION = 200_000  # Claude Code's default (Continuous sets its own, under its window)
 
 
@@ -171,7 +172,8 @@ class RuntimeConfig:
     base_prompt: str = BASE_PROMPT
     system_prompt: str = ""  # the user's own instructions; "" = none
     # What is sent (system prompt, tools, context) is sized, and so compacted, to at most
-    # this many tokens (Claude Code's autoCompactWindow); None = the model's window.
+    # this many tokens (Claude Code's autoCompactWindow), never more than the model's
+    # window; None = AUTO_COMPACT_WINDOW.
     compact_window: int | None = None
     # A conversation idle since a turn whose prompt had at least this many tokens is
     # compacted shortly before the model's prompt cache expires, when it keeps an hour or

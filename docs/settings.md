@@ -232,7 +232,9 @@ yourself.
 `compact_window` works like Claude Code's auto-compact window: what is sent to the model
 (instructions, tools and the conversation) is sized to at most this many tokens, so a
 conversation is summarized sooner and each step costs less. It is at least 100000; left out,
-the model's whole context counts. It can also go in `settings.toml`, which wins over
+it is 400000, as Claude Code's on a model with a 1M context (a model with less uses its
+own, less what is kept for the reply). A conversation is summarized at about 90% of it. To
+use all of a 1M context, set it to 1000000. It can also go in `settings.toml`, which wins over
 `config.toml`; there is no field for it in the settings screen. The Ambient agent sets its own,
 150000.
 

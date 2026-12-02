@@ -171,10 +171,13 @@ the conversation goes on. Several can run at once.
 
 Kaden keeps every message of every conversation until you delete the conversation.
 
-- When a conversation fills about 90% of the model's context, its older half is
-  **summarized** so the recent part fits. Ambient counts its context as 150K tokens
-  at most, so its conversation, which never ends, is summarized before each step gets
-  expensive (`compact_window` in [Settings](settings.md#configtoml)). Long tool output (command output, web pages) is
+- When a conversation fills about 90% of the room it has, its older half is
+  **summarized** so the recent part fits. That room is the model's context, less what is
+  kept for its reply, and at most 400K tokens unless you choose otherwise (as Claude Code),
+  so a long chat on a model with a 1M context is summarized near 360K rather than growing
+  toward a million, each step costing more. Ambient counts its context as 150K tokens at most, so its
+  conversation, which never ends, is summarized sooner still (`compact_window` in
+  [Settings](settings.md#configtoml)). Long tool output (command output, web pages) is
   shortened for the summary, so summaries stay cheap. The originals stay saved, in full.
 - With the hour-long cache on, a large conversation left idle for nearly an hour is
   summarized just before the cache expires, so coming back to it costs less

@@ -1071,6 +1071,28 @@ async def test_the_compact_window_narrows_the_window_memory_compacts_in(make: An
     assert await budget(200_000) == await budget(None)  # never wider than the model's
 
 
+async def test_a_1m_window_is_capped_at_400k_unless_set(make: Any) -> None:
+    """Left unset, what is sent is at most 400K (Claude Code's auto window on a 1M model):
+    a long chat is summarized near 360K (90%), not 900K. Set, the user's window wins, up to the
+    model's."""
+    from kaden.api import ModelInfo
+
+    big = ModelInfo("big", "Big", context_window=1_000_000, max_output_tokens=1_000)
+
+    async def budget(compact_window: int | None) -> int:
+        h: Harness = await make(core=ScriptedCore(default=Step(text="ok"), models=[big]),
+                                compact_window=compact_window, model="big")
+        await h.start()
+        await h.turn("hi")
+        given = h.memory.assemble_budgets[-1]
+        await h.close()
+        return given
+
+    unset, full = await budget(None), await budget(1_000_000)
+    assert full - unset == 999_000 - 400_000
+    assert await budget(400_000) == unset
+
+
 async def test_a_tool_that_ends_the_turn_is_the_last_word(make: Any) -> None:
     """ToolSpec.ends_turn, as LangChain's return_direct: once such a call succeeds, with
     every other call of its message, no request follows; a failure lets the model react."""

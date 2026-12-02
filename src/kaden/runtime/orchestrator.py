@@ -141,6 +141,7 @@ from kaden.runtime.budget import (
 )
 from kaden.runtime.config import (
     ACTIVATION_NOTICE,
+    AUTO_COMPACT_WINDOW,
     HIDDEN_NOTICE_MARK,
     NOTICE_MARK,
     VOICE_LOOKBACK,
@@ -1506,9 +1507,10 @@ class Runtime:
         window = self._window(info)
         reserve = min(info.max_output_tokens or self._config.default_max_output_tokens,
                       window // 4)
-        room = window - reserve  # for what is sent: at most compact_window
-        if self._config.compact_window is not None:
-            room = min(room, self._config.compact_window)
+        # What is sent: at most compact_window, by default Claude Code's auto window.
+        cap = (AUTO_COMPACT_WINDOW if self._config.compact_window is None
+               else self._config.compact_window)
+        room = min(window - reserve, cap)
         count = self._counter(info.id)
         tool_json = json.dumps([[t.name, t.description, t.parameters] for t in tools])
         # The system prompt as sent, but for Memory's addendum, which comes of assembling:
