@@ -64,7 +64,8 @@ model, which the user makes.
   written to KWin's settings; the script, and where the mascot was, go with the session.
   Other Wayland desktops (GNOME) cannot keep it on top.
 - **Interaction:** a drag of more than a few pixels moves it (`startSystemMove`); a click
-  does nothing, so Kaden's window is not pulled over what the user works on; a right
+  opens the field to type in (`Mascot.talk`, as **Talk to <name>**), and puts an empty
+  one away again, so Kaden's window is not pulled over what the user works on; a right
   click gives **Talk to <name>**, **Open Kaden** (`bring_forward`) and **Hide mascot**
   (which turns it off).
 - **Clicks go through the empty parts:** the native window's mask (`QWindow.setMask`) is
@@ -119,7 +120,8 @@ model, which the user makes.
 
 - **A click opens Kaden.** One click to the window, but a click meant for the mascot
   (or a drag that barely moves) pulled Kaden over what the user was working on; the menu
-  has Open Kaden.
+  has Open Kaden, and a click opens the field to type to them where they are.
+- **A click does nothing.** No surprise, but the mascot's plainest gesture is wasted.
 - **Inside the main window**, as the old mascot was. Taken out as unprofessional in a
   work window, and it says nothing while the window is closed, which is when it matters.
 - **Animation frames per state** (6 to 8 drawn frames). Real motion, but image models

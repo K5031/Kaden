@@ -195,8 +195,8 @@ class Bubble(QLabel):
 
 class Mascot(QWidget):
     """The mascot's window: frameless, see-through, over other windows where the system
-    lets it. A drag moves it; a click leaves Kaden's window be; a right click offers to
-    talk, open Kaden (`opened`) or hide it (`hidden`)."""
+    lets it. A drag moves it; a click opens the field to type in (talk); a right click
+    offers to talk, open Kaden (`opened`) or hide it (`hidden`)."""
 
     opened = Signal()
     hidden = Signal()
@@ -507,6 +507,9 @@ class Mascot(QWidget):
         elif event.button() == Qt.MouseButton.RightButton:
             self._menu.popup(event.globalPosition().toPoint())
 
+    def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:
+        """One click: its second press is not another (it would put the field away)."""
+
     def mouseMoveEvent(self, event: QMouseEvent) -> None:
         self._moved(event.position().toPoint())
 
@@ -524,4 +527,12 @@ class Mascot(QWidget):
                 handle.startSystemMove()
 
     def _released(self) -> None:
-        self._press = None  # a click: Kaden's window stays where it is (Open Kaden opens it)
+        """A click (not a drag): the field to type in, as Talk to… opens it; again, an
+        empty one goes. Kaden's window stays where it is (Open Kaden opens it)."""
+        if self._press is None:
+            return
+        self._press = None
+        if self.reply.isVisibleTo(self) and not self.reply.text() and not self._words:
+            self._put_away()
+        else:
+            self.talk()

@@ -224,14 +224,14 @@ when Kaden's window is closed to the tray.
   too. Both apply at once.
 - **Show what they say** (with the mascot settings, off by default) puts their words in
   a bubble beside it while Kaden's window is not in front: Ambient's while it runs, else
-  your chats'. It stays until you click it or they say more, and goes when you switch to
+  your chats'. It stays until you click the bubble or they say more, and goes when you switch to
   Kaden's window, where you read it; a long message ends in "…", the rest is there.
 - **Typing to them:** a **Reply…** field sits under the bubble; type and press Enter, and
-  it goes to whom the mascot follows, as typed in their view. With no bubble, right-click
-  the mascot → **Talk to Ahri** (or **Talk to Kaden**) opens the field. Escape puts it
-  away.
-- **Drag** it to move it; a click on it leaves Kaden's window where it is. **Right
-  click** for **Talk to…**, **Open Kaden** and **Hide mascot**. Clicks on the empty space around it go to the window
+  it goes to whom the mascot follows, as typed in their view. With no bubble, click the
+  mascot (or right-click it → **Talk to Ahri**, or **Talk to Kaden**) to open the field;
+  click it again to put an empty one away. Escape puts it away, draft and all.
+- **Click** it to type to them, as above; **drag** it to move it. Neither brings Kaden's
+  window forward: **right click** for **Open Kaden**, **Talk to…** and **Hide mascot**. Clicks on the empty space around it go to the window
   below.
 - **Your own mascot:** a folder of transparent PNGs, all the same size, the character
   at the same scale with its feet on the same line. `idle.png` is required; `thinking`,

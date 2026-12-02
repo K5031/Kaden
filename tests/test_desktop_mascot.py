@@ -150,22 +150,55 @@ def test_its_size_is_the_users_and_clicks_pass_its_empty_parts(tmp_path, qapp):
     widget.close()
 
 
-def test_a_click_leaves_kadens_window_be_and_its_menu_opens_it(tmp_path, qapp):
-    """The mascot sits on the desktop while the user works elsewhere: a click on it, or a
-    drag (the system moves it), does not pull Kaden's window forward; Open Kaden does."""
+def test_a_click_opens_the_field_to_type_to_them_and_a_drag_does_not(tmp_path, qapp):
+    """A click on the mascot opens the field to type in, as Talk to… does, without pulling
+    Kaden's window forward; another click puts an empty field away, a draft stays. A drag
+    (the system moves it) opens nothing; Open Kaden, in its menu, opens the window."""
     widget = Mascot()
     widget.set_pack(load_pack(pack(tmp_path / "fox", "idle")))
     opened: list[bool] = []
     widget.opened.connect(lambda: opened.append(True))
     widget._pressed(QPoint(10, 10))
-    widget._released()
-    widget._pressed(QPoint(10, 10))
     widget._moved(QPoint(60, 60))
     widget._released()
+    assert not widget.reply.isVisibleTo(widget)
+    widget._pressed(QPoint(10, 10))
+    widget._released()
+    assert widget.reply.isVisibleTo(widget)
+    widget._pressed(QPoint(10, 10))
+    widget._released()
+    assert not widget.reply.isVisibleTo(widget)  # empty: put away
+    widget._pressed(QPoint(10, 10))
+    widget._released()
+    widget.reply.setText("still typing")
+    widget._pressed(QPoint(10, 10))
+    widget._released()
+    assert widget.reply.isVisibleTo(widget)  # a draft stays
+    widget.reply.clear()
+    widget.say("Look at this")  # their words: a click answers them, never puts them away
+    widget._pressed(QPoint(10, 10))
+    widget._released()
+    assert widget.bubble.isVisibleTo(widget) and widget.reply.isVisibleTo(widget)
     assert opened == []
     [open_kaden] = [a for a in widget._menu.actions() if a.text() == "Open Kaden"]
     open_kaden.trigger()
     assert opened == [True]
+    widget.close()
+
+
+def test_a_double_click_is_one_click(tmp_path, qapp):
+    """Out of a desktop icon's habit: the field opens and stays, not open and shut."""
+    from PySide6.QtTest import QTest
+
+    widget = Mascot()
+    widget.set_pack(load_pack(pack(tmp_path / "fox", "idle")))
+    widget.show()
+    at = QPoint(32, 32)  # a double-click as it comes: press, release, double, release
+    QTest.mouseClick(widget, Qt.MouseButton.LeftButton, pos=at)
+    QTest.mouseDClick(widget, Qt.MouseButton.LeftButton, pos=at)
+    QTest.mouseRelease(widget, Qt.MouseButton.LeftButton, pos=at)
+    assert widget.reply.isVisibleTo(widget)
+    widget.close()
 
 
 async def test_the_chosen_mascot_and_its_size_are_kept_with_the_look(tmp_path):
