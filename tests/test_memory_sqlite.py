@@ -173,6 +173,25 @@ async def test_remove_fraction_controls_how_much_is_compacted(open_store, fracti
     assert removed == round(len(messages) * fraction)
 
 
+async def test_a_compaction_summarizes_all_but_the_newest_tenth_by_default(open_store):
+    """Most of it, as Claude Code (which summarizes all of it), for about a quarter less
+    sent each step; the newest tenth stays word for word, the work under way with it."""
+    import inspect
+
+    from kaden.memory.files import FilesMemory
+    from kaden.memory.sqlite import COMPACTION
+
+    assert CompactionConfig().remove_fraction == COMPACTION.remove_fraction == 0.9
+
+    for module in (SqliteMemory, FilesMemory):
+        assert inspect.signature(module).parameters["config"].default == COMPACTION
+    memory = open_store(CompactionConfig())
+    conv = await memory.create_conversation(title="test")
+    await fill(memory, conv.id, tokens(0, 40))
+    assert await maintain(memory, conv.id, FakeCompletion(render=tagged))
+    assert len(await active(memory, conv.id)) == 4  # of 40
+
+
 async def test_trigger_is_a_fraction_of_the_window(open_store):
     conv_messages = [text_message(t) for t in tokens(0, 40)]
     window = 2 * count_tokens(conv_messages)
@@ -1006,3 +1025,48 @@ def test_a_schema_script_runs_statements_whole():
     assert conn.execute("SELECT x FROM t").fetchall() == [(1,)]
     with pytest.raises(sqlite3.IntegrityError):
         conn.execute("UPDATE t SET x = 2")
+
+
+async def test_a_summary_is_asked_for_in_sections_ending_with_the_work_under_way(open_store):
+    """As Claude Code's: what the user asked, their words, what is pending, the work just
+    before the summary and its next step, so the agent can go on from it mid-task. The
+    idle pass asks for the same; the topic list stays after it."""
+    memory = open_store()
+    conv = await memory.create_conversation(title="test")
+    await fill(memory, conv.id, tokens(0, 40))
+    completion = FakeCompletion(render=tagged)
+    assert await maintain(memory, conv.id, completion)
+    await fill(memory, conv.id, tokens(40, 80))
+    assert await memory.maintain(conv.id, completion, replace(context(conv.id), idle=True))
+    for call in completion.calls[-2:]:
+        system = call["system"]
+        for heading in ("What the user asked for", "The user's messages", "Pending tasks",
+                        "Current work", "Next step", "Files and code"):
+            assert heading in system, heading
+        assert "<topics>" in system
+        # First: an overlong summary is cut at its end, and these matter most.
+        assert system.index("Current work") < system.index("Next step") < system.index(
+            "What the user asked for")
+    assert "leave this section out" in completion.calls[-1]["system"]  # no invented step
+
+
+async def test_a_lifes_summary_has_the_sections_of_a_life(open_store):
+    """A life is not a project: what they are doing, what happened, who and what is in
+    their life, and what they meant to do next."""
+    from kaden.api import Duty, DutyKind
+
+    memory = open_store()
+    conv = await memory.create_conversation(title="Ahri")
+    await memory.save_duty(conv.id, Duty("You are Ahri.", DutyKind.LIFE, 60, 86_400), ())
+    await fill(memory, conv.id, tokens(0, 40))
+    completion = FakeCompletion(render=tagged)
+    assert await maintain(memory, conv.id, completion)
+    await fill(memory, conv.id, tokens(40, 80))
+    assert await memory.maintain(conv.id, completion, replace(context(conv.id), idle=True))
+    for call in completion.calls[-2:]:  # the light model's and the idle pass's
+        system = call["system"]
+        for heading in ("What they are doing now", "What they meant to do next",
+                        "What has happened", "People and things in their life"):
+            assert heading in system, heading
+        assert "Files and code" not in system
+        assert "the agent's own life" in system  # "they" is the agent, not the user

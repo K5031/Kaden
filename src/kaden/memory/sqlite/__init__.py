@@ -1,7 +1,7 @@
 """Memory module on stdlib sqlite3 with FTS5."""
 
 from .memory import (
-    CUT_HALF,
+    COMPACTION,
     SCHEMA_VERSION,
     CompactionConfig,
     LongTerm,
@@ -10,5 +10,5 @@ from .memory import (
     factory,
 )
 
-__all__ = ["CUT_HALF", "SCHEMA_VERSION", "CompactionConfig", "LongTerm", "SqliteArchive",
+__all__ = ["COMPACTION", "SCHEMA_VERSION", "CompactionConfig", "LongTerm", "SqliteArchive",
            "SqliteMemory", "factory"]

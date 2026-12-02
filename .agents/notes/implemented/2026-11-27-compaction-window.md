@@ -28,10 +28,12 @@ near 900K.
   window, small ones included.
 - The output reserve stays that of the real window: capping the window instead would cut
   the reply limit with it.
-- Continuous writes 150000 into its settings at each start (`life.COMPACT_WINDOW`). About
-  half a day of Ahri's life stays word for word (its context grows about 224K tokens a
-  day); the rest is in the rolling summary, and the
-  archive and `recall` keep every message. The user's chats get 400K, or the model's
+- Continuous writes 150000 into its settings at each start (`life.COMPACT_WINDOW`). Right
+  after a compaction about an hour and a quarter of Ahri's life stays word for word (the
+  newest tenth: [summaries that resume the
+  work](2026-12-02-summaries-that-resume-the-work.md); its context grows about 224K
+  tokens a day), and the next compaction comes about 10 to 11 hours later; the rest is in the rolling
+  summary, and the archive and `recall` keep every message. The user's chats get 400K, or the model's
   window when smaller.
 
 ## Alternatives considered
@@ -72,7 +74,7 @@ near 900K.
 ## Consequences
 
 - Ahri's wakes after an expired cache cost less, and stop growing with the life's age.
-- Ahri remembers the days before the last two only through the summary, its memory notes
+- Ahri remembers all but the last hours of its life only through the summary, its memory notes
   and `recall`; summaries are rewritten more often, so their details fade sooner.
 - A long chat on a 1M model costs at most about 400K tokens a step, and keeps less word
   for word than before.

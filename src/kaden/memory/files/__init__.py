@@ -31,7 +31,7 @@ from kaden.memory.files.folder import (
     split_frontmatter,
 )
 from kaden.memory.files.tool import MEMORY, run_command
-from kaden.memory.sqlite import CUT_HALF, CompactionConfig, LongTerm, SqliteArchive
+from kaden.memory.sqlite import COMPACTION, CompactionConfig, LongTerm, SqliteArchive
 from kaden.memory.tools import memory_tools
 
 __all__ = ["FilesMemory", "factory"]
@@ -57,7 +57,7 @@ class FilesMemory(SqliteArchive):
     file is a note: its path is the title, its frontmatter description the description, its
     body the text."""
 
-    def __init__(self, path: str | PathLike[str], config: CompactionConfig = CUT_HALF, *,
+    def __init__(self, path: str | PathLike[str], config: CompactionConfig = COMPACTION, *,
                  projects: str | PathLike[str]) -> None:
         super().__init__(path, config)
         self._projects = Path(projects)

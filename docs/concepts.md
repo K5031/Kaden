@@ -171,8 +171,12 @@ the conversation goes on. Several can run at once.
 
 Kaden keeps every message of every conversation until you delete the conversation.
 
-- When a conversation fills about 90% of the room it has, its older half is
-  **summarized** so the recent part fits. That room is the model's context, less what is
+- When a conversation fills about 90% of the room it has, all but its newest tenth is
+  **summarized**: the newest part, with the work under way, stays word for word. The
+  summary is written in sections, starting with what was being done and the next step
+  you asked for, so the agent goes on from it. The model for memory upkeep reads what it
+  summarizes: one whose context is much smaller than the main model's summarizes only
+  what it can read, so less is saved. That room is the model's context, less what is
   kept for its reply, and at most 400K tokens unless you choose otherwise (as Claude Code),
   so a long chat on a model with a 1M context is summarized near 360K rather than growing
   toward a million, each step costing more. Ambient counts its context as 150K tokens at most, so its

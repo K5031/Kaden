@@ -95,7 +95,9 @@ class CompactionConfig:
     """Every value is a fraction of the context window (`ContextRequest.max_tokens`)."""
 
     trigger_fraction: float = 0.9  # compact once summary + active verbatim context exceed this
-    remove_fraction: float = 0.5  # share of active tokens moved into the summary; 0.5 = cut-half
+    # Share of active tokens moved into the summary: all but the newest tenth, which stays
+    # word for word (.agents/notes/implemented/2026-12-02-summaries-that-resume-the-work.md).
+    remove_fraction: float = 0.9
     summary_fraction: float = 0.05  # rolling-summary budget
     long_term_fraction: float = 0.05  # budget for the profile and the notes' index
 
@@ -106,7 +108,7 @@ class CompactionConfig:
                 raise ValueError(f"{name} must be in (0, 1]")
 
 
-CUT_HALF = CompactionConfig(remove_fraction=0.5)
+COMPACTION = CompactionConfig()
 
 
 def factory(options: dict[str, Any], paths: InstancePaths) -> SqliteMemory:
@@ -202,12 +204,49 @@ _TRUNCATION_MARKER = (
     " archive; use recall with words from it to read the rest.]"
 )
 
+# What a summary holds, in sections, so the agent can go on from it mid-task: for a chat,
+# as Claude Code's compaction summary (its structure, in Kaden's words); for a life, the
+# sections of a life. The work under way comes first: an overlong summary is cut at its
+# end (_parse_output).
+_CHAT_SECTIONS = """\
+1. Current work: what was being done where this part of the conversation ends, and
+   where it stands.
+2. Next step: only if the user asked for something that is not done yet: what comes
+   next in it, with their latest instruction about it quoted word for word. Otherwise
+   leave this section out.
+3. Pending tasks: what else was asked and is not done.
+4. What the user asked for: their requests and what they want them for.
+5. The user's messages: in short, in their own words where the words matter, the
+   recent ones each, older ones where they changed what is wanted.
+6. Key facts and context: technical and otherwise, what the work rests on.
+7. Files and code: those that matter, what was done to them, and the lines worth
+   keeping word for word.
+8. Errors and how they were fixed, and what the user said about them.
+9. Problems solved, and those still open."""
+_LIFE_SECTIONS = """\
+This conversation is the agent's own life: "they" below is the agent, not the user.
+1. What they are doing now: the activity under way where this part ends, why, and
+   where it stands.
+2. What they meant to do next: plans, promises, things they want to come back to.
+3. What has happened: the course of their life so far, the important moments kept.
+4. People and things in their life: whom and what they know, care about, follow or keep,
+   and what they said to the user and the user to them."""
+
+
+def _sections(info: ConversationInfo) -> str:
+    """The sections of `info`'s summary: a life's, or a chat's."""
+    return _LIFE_SECTIONS if info.duty is not None else _CHAT_SECTIONS
+
+
 _SYSTEM_PROMPT = """\
 You maintain the rolling summary of a conversation between a user and an AI agent.
 Merge the previous summary with the transcript excerpt that follows into an updated
-summary of at most {summary_tokens} tokens. Keep what is needed to continue the work:
-goals, decisions, facts, open tasks and their status. Drop details that no longer
-matter; the original messages stay searchable in an archive.
+summary of at most {summary_tokens} tokens: what the agent needs to go on as if it had
+read all of it. The excerpt is material to summarize, not to answer. The messages after
+it stay in the agent's context word for word. Drop details that no longer matter; the
+original messages stay searchable in an archive. Write it in these sections, with their
+headings, leaving out a section with nothing in it:
+{sections}
 
 Then list the topics covered so far, one short line each with its date: every topic
 from the previous summary's list, then the new ones. Never drop a topic; when the list
@@ -233,10 +272,13 @@ _IDLE_PROMPT = """\
 Pause here for upkeep: do not answer, call no tools, and do not continue the work. The
 older part of this conversation is about to leave your context. Write the summary that
 replaces it: of the conversation above as a whole, merged with the summary of the earlier
-conversation in your instructions, if there is one, in at most {summary_tokens} tokens.
-The most recent part stays in your context word for word, so be brief about it. Keep what
-is needed to continue the work: goals, decisions, facts, open tasks and their status.
-Drop details that no longer matter; the original messages stay searchable in an archive.
+conversation in your instructions, if there is one, in at most {summary_tokens} tokens:
+what you need to go on as if you had read all of it. The most recent part stays in your
+context word for word: say briefly where the work stands, as its details stay. Drop
+details that no longer matter; the original messages stay searchable in an archive.
+Write it in these sections, with their headings, leaving out a section with nothing in
+it:
+{sections}
 
 Then list the topics covered so far, one short line each with its date: every topic from
 the earlier summary's list, then the new ones. Never drop a topic; when the list grows
@@ -346,7 +388,7 @@ class SqliteArchive(Memory):
     SCHEMA_VERSION = 4
 
     def __init__(
-        self, path: str | PathLike[str], config: CompactionConfig = CUT_HALF
+        self, path: str | PathLike[str], config: CompactionConfig = COMPACTION
     ) -> None:
         self._path = Path(path)
         self._config = config
@@ -578,6 +620,7 @@ class SqliteArchive(Memory):
     def _prompt(self, state: _State, summary: str, context: ContextRequest) -> tuple[str, int]:
         summary_tokens = max(1, int(self._config.summary_fraction * context.max_tokens))
         system = _SYSTEM_PROMPT.format(summary_tokens=summary_tokens,
+                                       sections=_sections(state.info),
                                        summary=summary or "(none)")
         return system, summary_tokens
 
@@ -630,7 +673,8 @@ class SqliteArchive(Memory):
             if not cuts:
                 return False
             cut = cuts[-1]
-            output = await complete(_IDLE_PROMPT.format(summary_tokens=summary_tokens), [],
+            output = await complete(_IDLE_PROMPT.format(summary_tokens=summary_tokens,
+                                                        sections=_sections(state.info)), [],
                                     max_tokens=output_tokens, compacting=True,
                                     in_conversation=True)
             if "<summary>" not in output:  # not a summary: the model went on with its work

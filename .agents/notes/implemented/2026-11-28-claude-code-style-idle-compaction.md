@@ -82,8 +82,8 @@ The pass is logged as `idle_compaction_scheduled`, `idle_compaction` and
 
 ## Consequences
 
-- Replayed on Ahri's log (5.3 days, keeping half the conversation and a 3,000-token
-  summary), the pass from 100K fires 4 times and saves about $5.40 beyond the one-hour
+- Replayed on Ahri's log (5.3 days, keeping half the conversation, as compaction then
+  did, and a 3,000-token summary; not measured since it keeps a tenth), the pass from 100K fires 4 times and saves about $5.40 beyond the one-hour
   cache on Opus 5.5 ($30 against $36), about $2.90 on Sonnet 5.5. Without the one-hour
   cache it never runs.
 - Two contract additions (`ContextRequest.idle`, `Completion(in_conversation=True)`), one
