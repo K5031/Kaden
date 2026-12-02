@@ -166,3 +166,27 @@ def test_a_theme_change_redraws_the_board(qapp):
     QApplication.sendEvent(window, QEvent(QEvent.Type.PaletteChange))
     assert "math inline" in made[0].html
     window.close_board()
+
+
+def test_code_is_coloured_as_in_the_chat():
+    """A block that names its language gets the chat's syntax colours; one that does not,
+    or names one unknown, stays plain; its text is escaped either way."""
+    page = board.html('```python\ndef f(x):\n    return "a<b"  # hi\n```')
+    assert '<span class="tok-keyword">def</span>' in page
+    assert '<span class="tok-string">&quot;a&lt;b&quot;</span>' in page
+    assert '<span class="tok-comment"># hi</span>' in page
+    plain = board.html("```\nif x < 1: pass\n```")
+    assert "tok-" not in plain and "if x &lt; 1: pass" in plain
+    assert "tok-" not in board.html("```nosuchlanguage\nif x\n```")
+    css = board.page("x", dark=False)
+    assert ".tok-keyword" in css
+
+
+def test_code_is_never_repeated_whatever_its_lexer_says():
+    """Pygments' nodejsrepl lexer starts its offsets again on each line: a piece before
+    what was written already is left plain, never written twice."""
+    page = board.html("```nodejsrepl\n> x = 1\n1\n```")
+    import re
+
+    text = re.sub(r"<[^>]+>", "", page)
+    assert text.count("x = 1") == 1

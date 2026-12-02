@@ -14,7 +14,8 @@ SPEC = ToolSpec(
     title="Board",
     description=(
         "Write on a board, a window on the user's desktop, to explain something better "
-        "seen than heard: a derivation, formulas, steps, a small table. `text` is "
+        "seen than heard: a derivation, formulas, steps, a small table, code (in a fenced "
+        "block naming its language, for colours). `text` is "
         "Markdown, math as LaTeX between dollar signs that touch it: $a + b$ in a line, "
         "$$...$$ on lines of its own (not \\( \\) or \\[ \\]). Links show as text. Each call "
         "replaces what the board shows, so to add to it, write it all again with the "

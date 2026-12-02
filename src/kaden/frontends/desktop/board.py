@@ -19,7 +19,7 @@ from PySide6.QtCore import QCoreApplication, QEvent, Qt, QUrl
 from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 
-from kaden.frontends.desktop import theme
+from kaden.frontends.desktop import syntax, theme
 
 logger = logging.getLogger(__name__)
 
@@ -54,8 +54,31 @@ def load_engine() -> None:
     loaded = True
 
 
+def _highlight(code: str, language: str, _attrs: Any) -> str:
+    """A code block in the chat's syntax colours (syntax.spans), escaped; "" (plain, as
+    markdown-it escapes it) for a language not named or not known."""
+    found: list[tuple[int, int, str]] = []
+    for start, length, kind in syntax.spans(code, language):
+        if found and start < sum(found[-1][:2]):
+            continue  # before what is placed already (a lexer's offsets starting again)
+        if found and found[-1][2] == kind and sum(found[-1][:2]) == start:  # one piece
+            start, length = found[-1][0], found.pop()[1] + length
+        found.append((start, length, kind))
+    if not found:
+        return ""
+    out, at = [], 0
+    for start, length, kind in found:
+        out.append(html_text.escape(code[at:start]))
+        out.append(f'<span class="tok-{kind}">'
+                   f'{html_text.escape(code[start:start + length])}</span>')
+        at = start + length
+    out.append(html_text.escape(code[at:]))
+    return "".join(out)
+
+
 def _markdown() -> MarkdownIt:
-    md = MarkdownIt("commonmark", {"html": False}).enable("table").enable("strikethrough")
+    md = MarkdownIt("commonmark", {"html": False, "highlight": _highlight})
+    md.enable("table").enable("strikethrough")
     # A formula's dollar signs hug it ($a + b$): "costs $5 and $10" stays text.
     md.use(dollarmath_plugin, allow_labels=False, allow_space=False, double_inline=True)
 
@@ -106,9 +129,11 @@ for (const el of document.querySelectorAll(".math")) {
 def page(text: str, *, dark: bool) -> str:
     """The whole page: the board's HTML in the theme's colours, with KaTeX, read from the
     page's base folder (KATEX)."""
-    colors = theme.DARK if dark else theme.LIGHT
+    colors, code = (theme.DARK if dark else theme.LIGHT), syntax.colors(dark)
     if theme.current().dark == dark:
-        colors = theme.current()  # a custom theme's own
+        colors, code = theme.current(), theme.code_colours()  # a custom theme's own
+    tokens = "\n".join(f"  .tok-{kind} {{ color: {color}; }}"
+                       for kind, color in code.items())
     return f"""<!DOCTYPE html>
 <html><head><meta charset="utf-8">
 <link rel="stylesheet" href="katex.min.css">
@@ -123,6 +148,7 @@ def page(text: str, *, dark: bool) -> str:
   th, td {{ border: 1px solid {colors.line}; padding: 4px 10px; }}
   code, pre {{ background: {colors.card}; border-radius: 4px; }}
   pre {{ padding: 8px 12px; overflow-x: auto; }}
+{tokens}
 </style></head>
 <body>{html(text)}<script>{_SCRIPT}</script></body></html>"""
 
