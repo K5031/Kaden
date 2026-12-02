@@ -260,4 +260,8 @@ that.
 - One Kaden uses a data folder (`~/.kaden`) at a time. Opening the app again brings the
   open window forward; when another Kaden has the folder, such as one
   [driven by a program](headless.md), the app says so once and closes.
+- If the app does not start, `kaden` in a terminal says why: it waits until the window
+  is up (at most 30 seconds), and shows the app's last lines of error output when it
+  ended first. All of its output since the last start by `kaden` is in
+  `~/.kaden/desktop.log`.
 - Closing the window stops running tasks; your conversations are saved.

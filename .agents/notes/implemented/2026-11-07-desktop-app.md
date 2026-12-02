@@ -55,7 +55,7 @@ reads it with `frontend_loop`). The desktop factory's is `run_on_qt`.
   ([a desktop chat is given its folder](2026-11-14-a-desktop-chat-is-given-its-folder.md)).
 - `setQuitOnLastWindowClosed(False)`: the runtime shuts down before the loop stops.
   Closing the window keeps Kaden in the tray ([close to tray](2026-11-23-close-to-tray.md)).
-- A second launch shows the window already open (`single.py`).
+- A second launch shows the window already open (`frontends/single.py`).
 - A failure to start shows in a dialog, since a double-clicked app has no visible stderr.
 
 ### Talking to Kaden
@@ -71,8 +71,9 @@ The app is an ordinary `Frontend` with `interactive_permissions=True`. It has tw
 - **Qt widgets** render that state: `window.py` (the main window, load and save), with
   `widgets.py`, `sidebar.py`, `messages.py`, `prompts.py`, `frame.py`, `composer.py`,
   `conversation.py`, `dialogs.py` and `settings.py` beside it, and `theme.py` for the look;
-  among the rest, `loop.py`, `tray.py`, `app_menu.py`, `single.py`, `syntax.py` and
-  `voice/`.
+  among the rest, `loop.py`, `tray.py`, `app_menu.py`, `syntax.py` and `voice/`.
+  `single.py` sits in `frontends/`, free of Qt, as the terminal's `kaden` asks it whether
+  the app is up.
 
 A pump task copies `runtime.events()` into an inbox, and one consumer applies envelopes in
 `seq` order. Runtime commands run as separate tasks, so a slow `stop()` or

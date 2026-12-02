@@ -11,6 +11,7 @@ import asyncio
 import contextlib
 import hashlib
 import os
+import socket
 import tempfile
 from collections.abc import Callable
 from pathlib import Path
@@ -37,6 +38,18 @@ async def listen(data_dir: Path, on_show: Callable[[], object]) -> asyncio.Abstr
     path = socket_path(data_dir)
     path.unlink(missing_ok=True)
     return await asyncio.start_unix_server(answer, path=path)
+
+
+def listening(data_dir: Path) -> bool:
+    """Whether a desktop app on `data_dir` is up and listening; asks it nothing. Blocks
+    briefly."""
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as probe:
+        probe.settimeout(CONNECT_TIMEOUT)
+        try:
+            probe.connect(str(socket_path(data_dir)))
+        except OSError:
+            return False
+    return True
 
 
 async def show_other(data_dir: Path) -> bool:

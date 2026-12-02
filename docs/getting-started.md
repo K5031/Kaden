@@ -52,7 +52,8 @@ For the [natural voice](desktop-app.md#a-natural-voice), which Kaden then instal
 from its settings, use Python 3.14 instead (`--python 3.14`).
 
 **Updating.** `git pull` in the `Kaden` folder updates the code. When an update adds a
-library, install again with `--reinstall` added, then restart Kaden:
+library, install again with `--reinstall` added, then restart Kaden. If you skip it, the
+app may not start; started with `kaden` in a terminal, it says which library is missing:
 
 ```bash
 uv tool install --python 3.13 --editable "Kaden[desktop]" --reinstall

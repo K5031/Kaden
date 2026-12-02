@@ -13,8 +13,7 @@ from typing import Any
 import pytest
 from PySide6.QtWidgets import QApplication, QMessageBox
 
-from kaden.frontends import desktop
-from kaden.frontends.desktop import single
+from kaden.frontends import desktop, single
 from kaden.runtime.config import RuntimeConfig
 from kaden.runtime.setup import SetupRuntime
 from tests.conftest import eventually, skip_windows_on_mac_ci
@@ -75,3 +74,17 @@ async def test_with_no_window_to_bring_forward_one_message_says_why(tmp_path, qa
     assert "without a window" in box.text()
     box.buttons()[0].click()
     await asyncio.wait_for(run, 5)
+
+
+async def test_whether_an_app_listens_can_be_asked_without_bringing_it_forward(tmp_path):
+    """The terminal's launch waits on this to know the app is up."""
+    shown: list[bool] = []
+    assert not await asyncio.to_thread(single.listening, tmp_path)
+    server = await single.listen(tmp_path, lambda: shown.append(True))
+    try:
+        assert await asyncio.to_thread(single.listening, tmp_path)
+        await asyncio.sleep(0.1)
+        assert shown == []
+    finally:
+        server.close()
+        await server.wait_closed()

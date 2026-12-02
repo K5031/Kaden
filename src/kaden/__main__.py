@@ -22,6 +22,7 @@ import os
 import pkgutil
 import subprocess
 import sys
+import time
 import tomllib
 from collections.abc import Callable, Coroutine, Sequence
 from dataclasses import asdict, dataclass
@@ -67,6 +68,10 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_DATA_DIR = Path("~/.kaden")
 CONFIG_FILE = "config.toml"
+APP_LOG = "desktop.log"  # the desktop app's error output, from its last start by `kaden`
+START_WAIT_S = 30.0  # how long `kaden` waits for the app to be up before leaving it be
+START_POLL_S = 0.1
+START_LINES = 15  # of the app's last words shown when it did not start
 DEFAULT_FACTORIES = {
     "core": "kaden.core.anthropic:factory",
     "memory": "kaden.memory.sqlite:factory",
@@ -528,11 +533,49 @@ def window_command(args: Launch, restart: Restart) -> list[str]:
 
 def hand_over(args: Launch, restart: Restart, *,
               message: str = "Kaden continues in the desktop app.") -> None:
-    """Start the desktop app detached from this terminal."""
-    subprocess.Popen(window_command(args, restart), start_new_session=True,
-                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                     stderr=subprocess.DEVNULL)
+    """Start the desktop app detached from this terminal, its error output in APP_LOG,
+    and wait until it is up: one that ends with an error first has its last words shown
+    here, as nothing else would show them."""
+    from kaden.frontends import single
+
+    data_dir = args.data_dir.expanduser()
+    data_dir.mkdir(parents=True, exist_ok=True)
+    # Kaden's own app says when it is up; with one open already, the new launch only
+    # brings it forward, so what counts is whether that launch ended well.
+    watched = restart.frontend == "desktop"
+    open_already = watched and single.listening(data_dir)
+    log = data_dir / APP_LOG
+    with log.open("ab") as errors:  # appended to: an open app may still write to it
+        if not open_already:
+            errors.truncate(0)
+        process = subprocess.Popen(window_command(args, restart), start_new_session=True,
+                                   stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                   stderr=errors)
     print(message)
+    if not watched:
+        return
+    code = _start_ended(process, None if open_already else data_dir)
+    if code:
+        words = log.read_text(errors="replace").strip().splitlines()[-START_LINES:]
+        print(f"kaden: the desktop app did not start (exit status {code}):\n"
+              + "\n".join(words) + f"\n(all of it in {log})", file=sys.stderr)
+        raise SystemExit(1)
+
+
+def _start_ended(process: subprocess.Popen[bytes], data_dir: Path | None) -> int | None:
+    """The app's exit status if it ended before it was up (listening for a second launch
+    on `data_dir`; None: only its end counts); None once it is up, or still going after
+    START_WAIT_S."""
+    from kaden.frontends import single
+
+    deadline = time.monotonic() + START_WAIT_S
+    while time.monotonic() < deadline:
+        if (code := process.poll()) is not None:
+            return code
+        if data_dir is not None and single.listening(data_dir):
+            return None
+        time.sleep(START_POLL_S)
+    return None
 
 
 def runs_in_terminal(config: InstanceConfig) -> bool:

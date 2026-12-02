@@ -46,6 +46,13 @@ def settings_file(data_dir: Path, text: str) -> None:
     (data_dir / "settings.toml").write_text(text)
 
 
+class Ended:
+    """A spawned desktop app that ended well at once (as when one is open already)."""
+
+    def poll(self) -> int:
+        return 0
+
+
 def with_display(monkeypatch: pytest.MonkeyPatch, display: bool) -> None:
     monkeypatch.setattr(sys, "platform", "linux")
     monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
@@ -356,9 +363,10 @@ def test_the_desktop_app_starts_after_the_terminal_let_go_of_the_data(tmp_path, 
 
     free = []
 
-    def spawn(command: Any, **kw: Any) -> None:
+    def spawn(command: Any, **kw: Any) -> Ended:
         InstanceLock.acquire(tmp_path).release()
         free.append(True)
+        return Ended()
 
     monkeypatch.setattr(subprocess, "Popen", spawn)
     scripted(monkeypatch, script)
@@ -408,7 +416,7 @@ def test_the_terminal_hands_over_to_the_desktop_app(tmp_path, monkeypatch, capsy
         await runtime.restart()
 
     spawned = []
-    monkeypatch.setattr(subprocess, "Popen", lambda command, **kw: spawned.append((command, kw)))
+    monkeypatch.setattr(subprocess, "Popen", lambda command, **kw: spawned.append((command, kw)) or Ended())
     scripted(monkeypatch, script)
     launcher.main(["--data-dir", str(tmp_path)])
     [(command, kw)] = spawned
@@ -422,6 +430,106 @@ def test_the_terminal_hands_over_to_the_desktop_app(tmp_path, monkeypatch, capsy
     assert config.frontend == ModuleSpec("kaden.frontends.desktop:factory",
                                          {"start": True, "conversation_id": seen["conversation"]})
     assert config.runtime.data_dir == tmp_path
+
+
+def test_an_app_that_fails_to_start_says_why_in_the_terminal(tmp_path, monkeypatch, capsys):
+    """The desktop app runs apart from the terminal: one that ends with an error before it
+    is up (a library missing after an update) has its last words shown, and kaden fails."""
+    from kaden.frontends import single
+
+    monkeypatch.setattr(single, "listening", lambda data_dir: False)
+    script = ("import sys; sys.stderr.write('Traceback ...\\nModuleNotFoundError: "
+              "No module named mdit_py_plugins\\n'); sys.exit(1)")
+    monkeypatch.setattr(launcher, "window_command",
+                        lambda args, restart: [sys.executable, "-c", script])
+    with pytest.raises(SystemExit) as ended:
+        launcher.hand_over(args(tmp_path), Restart("desktop", WINDOW, None))
+    assert ended.value.code == 1
+    err = capsys.readouterr().err
+    assert "did not start" in err and "No module named mdit_py_plugins" in err
+    assert (tmp_path / launcher.APP_LOG).is_file()  # kept, in full
+
+
+def test_kaden_returns_once_the_app_is_up(tmp_path, monkeypatch, capsys):
+    """Up: listening for a second launch (single), so kaden goes back to the terminal
+    while the app runs on."""
+    from kaden.frontends import single
+
+    monkeypatch.setattr(launcher, "window_command", lambda args, restart: [
+        sys.executable, "-c", "import time; time.sleep(30)"])
+    up = []  # quiet before it starts, then answering
+    monkeypatch.setattr(single, "listening", lambda data_dir: bool(up.append(data_dir)) or len(up) > 1)
+    spawned = []
+    real = subprocess.Popen
+    monkeypatch.setattr(subprocess, "Popen",
+                        lambda *a, **kw: spawned.append(real(*a, **kw)) or spawned[-1])
+    launcher.hand_over(args(tmp_path), Restart("desktop", WINDOW, None))
+    assert up == [tmp_path, tmp_path] and spawned[0].poll() is None  # still running
+    assert "desktop app" in capsys.readouterr().out
+    spawned[0].kill()
+    spawned[0].wait()
+
+
+def run_as_app(monkeypatch: pytest.MonkeyPatch, code: str) -> None:
+    monkeypatch.setattr(launcher, "window_command",
+                        lambda args, restart: [sys.executable, "-c", code])
+
+
+CRASH = ("import sys; sys.stderr.write('ModuleNotFoundError: No module named x\\n'); "
+         "sys.exit(1)")
+
+
+def test_a_crash_is_said_while_another_app_is_open(tmp_path, monkeypatch, capsys):
+    """After `git pull` with the app open, the new launch dies before it reaches the open
+    one: the open app's socket answering does not count as this one being up, and the
+    open app's output in the log is kept."""
+    from kaden.frontends import single
+
+    monkeypatch.setattr(single, "listening", lambda data_dir: True)
+    (tmp_path / launcher.APP_LOG).write_text("the open app's words\n")
+    run_as_app(monkeypatch, CRASH)
+    with pytest.raises(SystemExit):
+        launcher.hand_over(args(tmp_path), Restart("desktop", WINDOW, None))
+    assert "No module named x" in capsys.readouterr().err
+    assert "the open app's words" in (tmp_path / launcher.APP_LOG).read_text()
+
+
+def test_a_launch_that_hands_over_to_the_open_app_is_quiet(tmp_path, monkeypatch, capsys):
+    """It brings the open window forward and ends well: nothing to report."""
+    from kaden.frontends import single
+
+    monkeypatch.setattr(single, "listening", lambda data_dir: True)
+    run_as_app(monkeypatch, "pass")
+    launcher.hand_over(args(tmp_path), Restart("desktop", WINDOW, None))
+    assert capsys.readouterr().err == ""
+
+
+def test_an_app_slow_to_be_up_is_left_be(tmp_path, monkeypatch, capsys):
+    """Still starting when the wait ends: no report, the app goes on."""
+    from kaden.frontends import single
+
+    monkeypatch.setattr(single, "listening", lambda data_dir: False)
+    monkeypatch.setattr(launcher, "START_WAIT_S", 0.3)
+    spawned = []
+    real = subprocess.Popen
+    monkeypatch.setattr(subprocess, "Popen",
+                        lambda *a, **kw: spawned.append(real(*a, **kw)) or spawned[-1])
+    run_as_app(monkeypatch, "import time; time.sleep(30)")
+    launcher.hand_over(args(tmp_path), Restart("desktop", WINDOW, None))
+    assert capsys.readouterr().err == "" and spawned[0].poll() is None
+    spawned[0].kill()
+    spawned[0].wait()
+
+
+def test_only_kadens_own_app_is_waited_for(tmp_path, monkeypatch, capsys):
+    """Another window frontend never says it is up: kaden does not wait on it."""
+    from kaden.frontends import single
+
+    asked = []
+    monkeypatch.setattr(single, "listening", lambda data_dir: asked.append(1) or False)
+    monkeypatch.setattr(subprocess, "Popen", lambda *a, **kw: object())  # no poll: not watched
+    launcher.hand_over(args(tmp_path), Restart("someone-elses", WINDOW, None))
+    assert asked == []
 
 
 def test_the_handed_over_command_runs(tmp_path):
@@ -465,7 +573,7 @@ def test_kaden_opens_the_saved_window_frontend(tmp_path, monkeypatch, capsys):
     with_display(monkeypatch, True)
     settings_file(tmp_path, FAKE_MODULES + 'frontend = "desktop"\n')
     spawned = []
-    monkeypatch.setattr(subprocess, "Popen", lambda command, **kw: spawned.append(command))
+    monkeypatch.setattr(subprocess, "Popen", lambda command, **kw: spawned.append(command) or Ended())
     monkeypatch.setenv("FIRST_API_KEY", "k")
     monkeypatch.setattr(launcher, "LAUNCHER_FRONTENDS", {**launcher.LAUNCHER_FRONTENDS,
                                                          TERMINAL: "scripted"})
@@ -492,7 +600,7 @@ def test_kaden_without_a_display_says_so_and_opens_nothing(tmp_path, monkeypatch
     monkeypatch.setenv("FIRST_API_KEY", "k")
     settings_file(tmp_path, FAKE_MODULES + 'frontend = "desktop"\n')
     spawned = []
-    monkeypatch.setattr(subprocess, "Popen", lambda command, **kw: spawned.append(command))
+    monkeypatch.setattr(subprocess, "Popen", lambda command, **kw: spawned.append(command) or Ended())
     with pytest.raises(SystemExit):
         launcher.main(["--data-dir", str(tmp_path)])
     assert not spawned and "no display" in capsys.readouterr().err
@@ -504,7 +612,7 @@ def test_a_saved_interface_that_is_not_installed_opens_the_desktop_app(tmp_path,
     monkeypatch.setenv("FIRST_API_KEY", "k")
     settings_file(tmp_path, FAKE_MODULES + 'frontend = "gone"\n')
     spawned = []
-    monkeypatch.setattr(subprocess, "Popen", lambda command, **kw: spawned.append(command))
+    monkeypatch.setattr(subprocess, "Popen", lambda command, **kw: spawned.append(command) or Ended())
     launcher.main(["--data-dir", str(tmp_path)])
     assert spawned == [[sys.executable, "-m", "kaden.window", "--data-dir", str(tmp_path)]]
 

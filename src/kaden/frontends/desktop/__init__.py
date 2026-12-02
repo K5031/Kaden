@@ -23,7 +23,7 @@ _ = concurrent.futures.ThreadPoolExecutor
 import qasync  # noqa: F401
 from PySide6 import QtWidgets  # noqa: F401
 
-from kaden.frontends.desktop import single
+from kaden.frontends import single
 from kaden.frontends.desktop.loop import run_on_qt
 from kaden.frontends.life import Life
 from kaden.frontends.sessions import SubSessions, user_words
