@@ -9,6 +9,19 @@ from PySide6.QtWidgets import QApplication
 from kaden.frontends.desktop import board
 
 
+@pytest.fixture(autouse=True)
+def engine_state(monkeypatch):
+    """Loading the engine changes the process: what loaded, Chromium's flags, Qt Quick's
+    renderer. Each test's stays its own."""
+    from PySide6.QtQuick import QQuickWindow
+
+    monkeypatch.setattr(board, "loaded", board.loaded)
+    monkeypatch.setenv("QTWEBENGINE_CHROMIUM_FLAGS", "")
+    backend = QQuickWindow.sceneGraphBackend()
+    yield
+    QQuickWindow.setSceneGraphBackend(backend)
+
+
 @pytest.fixture
 def qapp():
     return QApplication.instance() or QApplication([])
@@ -190,3 +203,23 @@ def test_code_is_never_repeated_whatever_its_lexer_says():
 
     text = re.sub(r"<[^>]+>", "", page)
     assert text.count("x = 1") == 1
+
+
+def test_the_board_is_drawn_without_the_gpu(monkeypatch):
+    """A board is a page of text and formulas: drawn on the CPU, Qt Quick's software
+    renderer and Chromium without its GPU, as the GPU driver crashed drawing it (Mesa's,
+    in Qt Quick's renderer). The user's own Chromium flags are kept."""
+    import importlib
+
+    from PySide6.QtQuick import QQuickWindow
+
+    monkeypatch.setattr(importlib, "import_module", lambda name: None)
+    monkeypatch.setattr(board, "available", lambda: True)
+    monkeypatch.setenv("QTWEBENGINE_CHROMIUM_FLAGS", "--lang=fr")
+    board.load_engine()
+    assert QQuickWindow.sceneGraphBackend() == "software"
+    flags = __import__("os").environ["QTWEBENGINE_CHROMIUM_FLAGS"].split()
+    assert "--lang=fr" in flags and "--disable-gpu" in flags
+    board.load_engine()  # once only
+    assert __import__("os").environ["QTWEBENGINE_CHROMIUM_FLAGS"].split().count(
+        "--disable-gpu") == 1

@@ -8,6 +8,7 @@ from __future__ import annotations
 import html as html_text
 import importlib
 import logging
+import os
 from collections.abc import Callable
 from importlib.util import find_spec
 from pathlib import Path
@@ -17,6 +18,7 @@ from markdown_it import MarkdownIt
 from mdit_py_plugins.dollarmath import dollarmath_plugin
 from PySide6.QtCore import QCoreApplication, QEvent, Qt, QUrl
 from PySide6.QtGui import QCloseEvent
+from PySide6.QtQuick import QQuickWindow, QSGRendererInterface
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 
 from kaden.frontends.desktop import syntax, theme
@@ -25,6 +27,7 @@ logger = logging.getLogger(__name__)
 
 KATEX = Path(__file__).parent / "katex"
 ENGINE = "PySide6.QtWebEngineWidgets"  # the add-on's: the board shows only with it
+NO_GPU = "--disable-gpu"  # Chromium's flag: the board's pages drawn on the CPU
 
 
 def available() -> bool:
@@ -46,6 +49,12 @@ def load_engine() -> None:
     if not available():
         return
     QCoreApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts)
+    # Drawn on the CPU: a board is a page of text and formulas, and a GPU driver (Mesa's)
+    # crashed drawing it in Qt Quick's renderer. Only the board uses Qt Quick.
+    QQuickWindow.setGraphicsApi(QSGRendererInterface.GraphicsApi.Software)
+    flags = os.environ.get("QTWEBENGINE_CHROMIUM_FLAGS", "").split()
+    if NO_GPU not in flags:
+        os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = " ".join([*flags, NO_GPU])
     try:
         importlib.import_module(ENGINE)
     except ImportError as e:
