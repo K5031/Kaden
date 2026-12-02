@@ -63,9 +63,10 @@ model, which the user makes.
   mascot back where it was last dropped when it opens again, on top or not. Nothing is
   written to KWin's settings; the script, and where the mascot was, go with the session.
   Other Wayland desktops (GNOME) cannot keep it on top.
-- **Interaction:** a click opens Kaden's window (`bring_forward`); a drag of more than a
-  few pixels moves it (`startSystemMove`); a right click gives **Talk to <name>**, **Open Kaden** and **Hide
-  mascot** (which turns it off).
+- **Interaction:** a drag of more than a few pixels moves it (`startSystemMove`); a click
+  does nothing, so Kaden's window is not pulled over what the user works on; a right
+  click gives **Talk to <name>**, **Open Kaden** (`bring_forward`) and **Hide mascot**
+  (which turns it off).
 - **Clicks go through the empty parts:** the native window's mask (`QWindow.setMask`) is
   the picture's opaque pixels: the input region on Wayland; on X11 a shape that also
   clips what shows, with hard edges.
@@ -116,6 +117,9 @@ model, which the user makes.
 
 ## Alternatives considered
 
+- **A click opens Kaden.** One click to the window, but a click meant for the mascot
+  (or a drag that barely moves) pulled Kaden over what the user was working on; the menu
+  has Open Kaden.
 - **Inside the main window**, as the old mascot was. Taken out as unprofessional in a
   work window, and it says nothing while the window is closed, which is when it matters.
 - **Animation frames per state** (6 to 8 drawn frames). Real motion, but image models

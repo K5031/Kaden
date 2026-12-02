@@ -195,8 +195,8 @@ class Bubble(QLabel):
 
 class Mascot(QWidget):
     """The mascot's window: frameless, see-through, over other windows where the system
-    lets it. A click opens Kaden (`opened`); a drag moves it; a right click offers to
-    open Kaden or hide it (`hidden`)."""
+    lets it. A drag moves it; a click leaves Kaden's window be; a right click offers to
+    talk, open Kaden (`opened`) or hide it (`hidden`)."""
 
     opened = Signal()
     hidden = Signal()
@@ -512,7 +512,7 @@ class Mascot(QWidget):
 
     def mouseReleaseEvent(self, event: QMouseEvent) -> None:
         if event.button() == Qt.MouseButton.LeftButton:
-            self._released(event.position().toPoint())
+            self._released()
 
     def _pressed(self, at: QPoint) -> None:
         self._press = at
@@ -523,7 +523,5 @@ class Mascot(QWidget):
             if (handle := self.windowHandle()) is not None:
                 handle.startSystemMove()
 
-    def _released(self, at: QPoint) -> None:
-        if self._press is not None:
-            self._press = None
-            self.opened.emit()
+    def _released(self) -> None:
+        self._press = None  # a click: Kaden's window stays where it is (Open Kaden opens it)

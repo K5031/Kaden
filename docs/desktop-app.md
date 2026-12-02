@@ -230,8 +230,8 @@ when Kaden's window is closed to the tray.
   it goes to whom the mascot follows, as typed in their view. With no bubble, right-click
   the mascot → **Talk to Ahri** (or **Talk to Kaden**) opens the field. Escape puts it
   away.
-- **A click** on it opens Kaden; **drag** it to move it; **right click** for **Talk
-  to…**, **Open Kaden** and **Hide mascot**. Clicks on the empty space around it go to the window
+- **Drag** it to move it; a click on it leaves Kaden's window where it is. **Right
+  click** for **Talk to…**, **Open Kaden** and **Hide mascot**. Clicks on the empty space around it go to the window
   below.
 - **Your own mascot:** a folder of transparent PNGs, all the same size, the character
   at the same scale with its feet on the same line. `idle.png` is required; `thinking`,

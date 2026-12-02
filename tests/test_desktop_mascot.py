@@ -150,17 +150,21 @@ def test_its_size_is_the_users_and_clicks_pass_its_empty_parts(tmp_path, qapp):
     widget.close()
 
 
-def test_a_click_opens_kaden_and_a_drag_does_not(tmp_path, qapp):
+def test_a_click_leaves_kadens_window_be_and_its_menu_opens_it(tmp_path, qapp):
+    """The mascot sits on the desktop while the user works elsewhere: a click on it, or a
+    drag (the system moves it), does not pull Kaden's window forward; Open Kaden does."""
     widget = Mascot()
     widget.set_pack(load_pack(pack(tmp_path / "fox", "idle")))
     opened: list[bool] = []
     widget.opened.connect(lambda: opened.append(True))
     widget._pressed(QPoint(10, 10))
-    widget._released(QPoint(11, 10))
-    assert opened == [True]
+    widget._released()
     widget._pressed(QPoint(10, 10))
-    widget._moved(QPoint(60, 60))  # a drag: the system moves it
-    widget._released(QPoint(60, 60))
+    widget._moved(QPoint(60, 60))
+    widget._released()
+    assert opened == []
+    [open_kaden] = [a for a in widget._menu.actions() if a.text() == "Open Kaden"]
+    open_kaden.trigger()
     assert opened == [True]
 
 

@@ -3366,7 +3366,7 @@ async def test_the_mascot_shows_on_the_desktop_and_follows_kaden(make, qapp, tmp
     window._mascot_heard(ToolStarted(ToolCall("x", "Expression", {"expression": "happy"})))
     assert shown._expression == "happy"
     window.hide()
-    shown.opened.emit()  # a click on it
+    shown.opened.emit()  # Open Kaden, from its menu
     assert window.isVisible()
     shown.hidden.emit()  # Hide mascot, from its menu
     await eventually(lambda: window.mascot is None and window.mascot_name is None)
