@@ -249,3 +249,87 @@ def test_find_picks_the_systems_own(monkeypatch, platform, which, portal, kind):
     monkeypatch.setattr(screen.shutil, "which", lambda name: which)
     monkeypatch.setattr(screen.Portal, "available", staticmethod(lambda bus="SESSION": portal))
     assert isinstance(screen.find(), kind)
+
+
+class Desktop:
+    """Two screens side by side, 400 x 300 each: the left one red, the right one blue."""
+
+    async def capture(self) -> bytes:
+        import io
+
+        from PIL import Image as Picture
+
+        picture = Picture.new("RGB", (800, 300), (255, 0, 0))
+        picture.paste((0, 0, 255), (400, 0, 800, 300))
+        out = io.BytesIO()
+        picture.save(out, "PNG")
+        return out.getvalue()
+
+
+def picture_of(out) -> tuple[tuple[int, int], tuple[int, int, int]]:
+    """The size of a result's picture and its colour in the middle."""
+    import io
+
+    from PIL import Image as Picture
+
+    [image] = out.attachments
+    with Picture.open(io.BytesIO(base64.b64decode(image.data))) as opened:
+        shown = opened.convert("RGB")
+        return shown.size, shown.getpixel((shown.width // 2, shown.height // 2))
+
+
+RIGHT = "400 0 400 300 800 300"  # the screen Kaden's window is on, as the desktop tells it
+
+
+async def test_a_screenshot_shows_kadens_screen_only_by_default(tmp_path: Path):
+    """The other screens never leave the computer unless the user chose every screen."""
+    from kaden.tools.shell_files import factory
+
+    [setting] = [s for s in factory.user_config if s.name == screen.SCREENS]
+    assert setting.type == "choice" and setting.default == screen.KADENS
+    module = ShellFilesTools(tmp_path / "ws", screen_tools=screen.Screen(Desktop()),
+                             screen_area=RIGHT)
+    out = await shoot(module)
+    assert not out.is_error and picture_of(out) == ((400, 300), (0, 0, 255))
+    assert "screen Kaden's window is on" in out.content
+
+
+async def test_every_screen_when_chosen_or_when_no_window_says_which(tmp_path: Path):
+    chosen = ShellFilesTools(tmp_path / "a", screen_tools=screen.Screen(Desktop()),
+                             screen_area=RIGHT, screenshot_screens=screen.EVERY)
+    unknown = ShellFilesTools(tmp_path / "b", screen_tools=screen.Screen(Desktop()))
+    for module in (chosen, unknown):
+        assert picture_of(await shoot(module))[0] == (800, 300)
+
+
+async def test_the_window_moved_to_another_screen_is_followed_at_once(tmp_path: Path):
+    from kaden.tools.shell_files import spectator
+
+    module = ShellFilesTools(tmp_path / "ws", screen_tools=screen.Screen(Desktop()),
+                             screen_area=RIGHT)
+    await module.apply_setting(spectator.SCREEN, "0 0 400 300 800 300")
+    assert picture_of(await shoot(module)) == ((400, 300), (255, 0, 0))
+
+
+async def test_a_cut_too_large_as_a_png_goes_as_a_jpeg(tmp_path: Path):
+    """A screen of noise, say, under LONG_EDGE but over what a picture may be as a PNG."""
+    import io
+    import os
+
+    from PIL import Image as Picture
+
+    from kaden.tools.shell_files.attachments import MAX_IMAGE_BYTES
+
+    class Noise:
+        async def capture(self) -> bytes:
+            picture = Picture.frombytes("RGB", (3120, 1500), os.urandom(3120 * 1500 * 3))
+            out = io.BytesIO()
+            picture.save(out, "PNG")
+            return out.getvalue()
+
+    module = ShellFilesTools(tmp_path / "ws", screen_tools=screen.Screen(Noise()),
+                             screen_area="0 0 1560 1500 3120 1500")
+    out = await shoot(module)
+    [image] = out.attachments
+    assert not out.is_error and image.media_type == "image/jpeg"
+    assert len(base64.b64decode(image.data)) <= MAX_IMAGE_BYTES

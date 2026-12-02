@@ -29,13 +29,20 @@ from jeepney.io import blocking
 from jeepney.io.asyncio import DBusRouter, Proxy, open_dbus_router
 from PIL import Image as Picture
 
-from kaden.api import Image, ToolOutput, ToolSpec
+from kaden.api import Image, ToolOutput, ToolSetting, ToolSpec
 from kaden.tools.shell_files.attachments import MAX_IMAGE_BYTES
 
 NAME = "screenshot"
 CAPTURE_TIMEOUT = 20.0  # seconds for a capture
 PROBE_TIMEOUT = 2.0  # seconds to ask the session bus whether the portal is there
 _PNG_HEADER = 24  # the signature and the start of IHDR, which holds the size
+SAME_SHAPE = 0.02  # how far a picture's proportions may be from the desktop's to be cropped
+SCREENS, KADENS, EVERY = "screenshot_screens", "kaden", "every"
+SCREENS_SETTING = ToolSetting(
+    SCREENS, "Screenshots show", "choice", KADENS,
+    "With more than one screen: the one Kaden's window is on, or every screen. The others "
+    "are never sent unless you choose every screen.",
+    {KADENS: "Kaden's screen", EVERY: "Every screen"})
 LONG_EDGE = 1568  # a picture's long edge, at most, as sent: providers scale to about this
 
 PORTAL_BUS = "org.freedesktop.portal.Desktop"
@@ -80,11 +87,31 @@ def find() -> Capture | None:
     return None
 
 
+def within(picture: Picture.Image, area: str) -> Picture.Image | None:
+    """The part of `picture`, the whole desktop, that is the screen `area` ("x y w h W H",
+    its share of the desktop: ToolSetting "screen"); None when there is no area, or the
+    picture's proportions are not the desktop's (a capture of one display only)."""
+    try:
+        x, y, w, h, width, height = (float(n) for n in area.split())
+    except ValueError:  # "", or not six numbers
+        return None
+    across, down = picture.size
+    if min(w, h, width, height) <= 0 or (
+            abs(across / down - width / height) > SAME_SHAPE * width / height):
+        return None
+    return picture.crop((round(x / width * across), round(y / height * down),
+                         round((x + w) / width * across), round((y + h) / height * down)))
+
+
 class Screen:
-    """The screenshot tool, offered when there is a `capture`."""
+    """The screenshot tool, offered when there is a `capture`. `area`: the screen Kaden's
+    window is on (ToolSetting "screen"), kept by the frontend; `every`: the user chose
+    every screen (SCREENS), so it is not cut to that one."""
 
     def __init__(self, capture: Capture | None) -> None:
         self.capture = capture
+        self.area = ""
+        self.every = False
 
     @property
     def specs(self) -> tuple[ToolSpec, ...]:
@@ -94,6 +121,14 @@ class Screen:
         if self.capture is None:
             raise ScreenError("There is no way to take a screenshot on this computer.")
         raw = await self.capture.capture()
+        if not self.every and self.area:
+            cut = await asyncio.to_thread(_cut, raw, self.area)
+            if cut is not None:
+                data, kind, shown = cut
+                image = Image(kind, base64.b64encode(data).decode(),
+                              "screenshot.png" if kind == "image/png" else "screenshot.jpg")
+                return ToolOutput(f"[Screenshot of the screen Kaden's window is on, "
+                                  f"{shown[0]} x {shown[1]} pixels]", attachments=(image,))
         size = ""
         if len(raw) >= _PNG_HEADER and raw.startswith(b"\x89PNG"):
             width, height = struct.unpack(">II", raw[16:_PNG_HEADER])
@@ -109,6 +144,25 @@ class Screen:
                               f"{MAX_IMAGE_BYTES // 2 ** 20} MB can be.")
         image = Image("image/png", base64.b64encode(raw).decode(), "screenshot.png")
         return ToolOutput(f"[Screenshot of the user's desktop{size}]", attachments=(image,))
+
+
+def _cut(raw: bytes, area: str) -> tuple[bytes, str, tuple[int, int]] | None:
+    """The screenshot cut to `area` (within), as a PNG, or a JPEG shrunk to LONG_EDGE when
+    larger or too large a PNG to look at (MAX_IMAGE_BYTES), with its type and size; None
+    when it cannot be cut. Blocks."""
+    with Picture.open(io.BytesIO(raw)) as opened:
+        picture = within(opened.convert("RGB"), area)
+    if picture is None:
+        return None
+    out = io.BytesIO()
+    if max(picture.size) <= LONG_EDGE:
+        picture.save(out, "PNG")
+        if out.tell() <= MAX_IMAGE_BYTES:
+            return out.getvalue(), "image/png", picture.size
+        out = io.BytesIO()
+    picture.thumbnail((LONG_EDGE, LONG_EDGE), Picture.Resampling.LANCZOS)
+    picture.save(out, "JPEG", quality=85)
+    return out.getvalue(), "image/jpeg", picture.size
 
 
 def shrunk(raw: bytes) -> tuple[bytes, tuple[int, int]]:

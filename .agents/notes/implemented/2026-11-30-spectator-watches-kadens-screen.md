@@ -1,6 +1,6 @@
 # Agent Note: Spectator watches Kaden's screen
 
-Status: implemented — with more than one screen, Spectator watches only the one Kaden's window is on, which the desktop app keeps the Tools told of
+Status: implemented — with more than one screen, Spectator watches only the one Kaden's window is on, which the desktop app keeps the Tools told of, and Screenshot shows only it unless the user chose every screen
 
 Related: [Spectator](2026-11-23-spectator.md),
 [tool settings](2026-11-25-tool-settings.md).
@@ -31,14 +31,21 @@ watch runs in the life's Tools, in another process, and modules never call each 
   up, and whenever the window moves to another screen (`QWindow.screenChanged`). It knows
   the type, not the setting, sends only a changed value, one send at a time so a quick
   move back is not lost, and only logs a failure (a runtime closing meanwhile).
-- **The built-in Tools** declare `spectator_screen`. `ScreenWatch.screen` crops each
-  capture before comparing or sending (`spectator._screen_of`): the screen's share of the
-  desktop, applied to the picture. When the picture's proportions are more than 2 % from
-  the desktop's (`SAME_SHAPE`: a capture of one display only, as macOS's), it keeps the
-  whole picture.
+- **The built-in Tools** declare `spectator_screen` ("Kaden's screen"). `ScreenWatch.screen`
+  crops each capture before comparing or sending (`screen.within`): the screen's share of
+  the desktop, applied to the picture. When the picture's proportions are more than 2 %
+  from the desktop's (`SAME_SHAPE`: a capture of one display only, as macOS's), it keeps
+  the whole picture.
 - **After a move** the first look compares the new screen with the last one given, so it
   counts as a change, and the life sees the screen Kaden moved to once it settles.
-- The `screenshot` tool is unchanged: asked for, it shows every screen.
+- **Screenshot too**, by the user's setting **Screenshots show** (`screenshot_screens`,
+  on the Tools page): **Kaden's screen** by default, cut the same way (`Screen.area`,
+  kept current with `spectator_screen`), so another screen never leaves the computer
+  unless the user chose **Every screen**. The value saved last counts while no window
+  is open (a chat before the window shows, a program driving the same data folder);
+  where none was ever saved, it shows every screen. On macOS `screencapture -x` takes
+  the main display only, which `within` leaves whole: there the setting changes nothing.
+  A cut too large as a PNG goes as a JPEG.
 
 ## Alternatives considered
 
@@ -49,6 +56,9 @@ watch runs in the life's Tools, in another process, and modules never call each 
 - **The frontend writing `spectator_screen` by name.** The frontend would know a tool.
 - **The Tools asking the window manager where Kaden's window is.** Wayland has no common
   way to ask.
+- **Screenshot always every screen**, as asked for: the agent sees what the user may
+  mean on any screen, but a screen with something private on it goes to the provider
+  with every look.
 - **A `RuntimeAPI` command for the window's screen.** Every program driving Kaden would
   carry it; `update_settings` already carries tool settings.
 

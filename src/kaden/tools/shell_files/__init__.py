@@ -310,8 +310,8 @@ def _page_range(pages: str | None, total: int) -> tuple[int, int]:
 
 def factory(options: dict[str, Any], paths: InstancePaths) -> ShellFilesTools:
     """Options: root (default: the current directory), shell_timeout, shell_stall_timeout,
-    bilibili_wake, spectator, spectator_every and spectator_gap (settings of the user's:
-    user_config), and spectator_screen (the frontend's)."""
+    bilibili_wake, spectator, spectator_every, spectator_gap and screenshot_screens
+    (settings of the user's: user_config), and spectator_screen (the frontend's)."""
     options = dict(options)
     account = bili_account.Account(paths.data_dir,
                                    wake=options.pop("bilibili_wake", "follows"))
@@ -321,6 +321,7 @@ def factory(options: dict[str, Any], paths: InstancePaths) -> ShellFilesTools:
                            screen_every=float(options.pop(spectator.EVERY, spectator.LOOK_S)),
                            screen_gap=float(options.pop(spectator.GAP, 0.0)),
                            screen_area=str(options.pop(spectator.SCREEN, "")),
+                           screenshot_screens=str(options.pop(screen.SCREENS, screen.KADENS)),
                            **options)
 
 
@@ -333,6 +334,7 @@ factory.user_config = (  # type: ignore[attr-defined]
     spectator.USER_SETTING,
     spectator.EVERY_SETTING,
     spectator.GAP_SETTING,
+    screen.SCREENS_SETTING,
     spectator.SCREEN_SETTING,
 )
 
@@ -361,12 +363,14 @@ class ShellFilesTools(Tools):
         screen_every: float = spectator.LOOK_S,
         screen_gap: float = 0.0,
         screen_area: str = "",
+        screenshot_screens: str = screen.KADENS,
     ) -> None:
         """`account`: the instance's own Bilibili account (its data folder's); none without.
         `read_record`: where what each conversation read is kept; None keeps it in memory.
         `watch_screen`: the user's Spectator switch, which keeps ScreenWatch on a life;
         `screen_every`: seconds between its captures; `screen_gap`: its wait after each
-        screen given; `screen_area`: the screen it watches (ScreenWatch.screen)."""
+        screen given; `screen_area`: the screen Kaden's window is on, which it watches
+        (ScreenWatch.screen) and Screenshot shows unless `screenshot_screens` is every."""
         self._default = Path(root).expanduser().resolve()
         self._found = sandbox.find()  # this system's, if it works here
         # Files the user attached: the sandbox shows each, read-only, where it is.
@@ -376,6 +380,8 @@ class ShellFilesTools(Tools):
         self._web = web_tools or web.Web()
         self._bili = bilibili_tools or bilibili.Bilibili()
         self._screen = screen_tools or screen.Screen(screen.find())
+        self._screen.area = screen_area
+        self._screen.every = screenshot_screens == screen.EVERY
         capture = self._screen.capture
         self._screen_watch = screen_watch or (
             spectator.ScreenWatch(capture, look_s=screen_every, gap_s=screen_gap,
@@ -432,8 +438,10 @@ class ShellFilesTools(Tools):
     async def apply_setting(self, name: str, value: ToolValue) -> None:
         if name == spectator.SETTING:
             self._watch_screen = bool(value)
-        elif name == spectator.SCREEN and self._screen_watch is not None:
-            self._screen_watch.screen = str(value)
+        elif name == spectator.SCREEN:
+            self._screen.area = str(value)
+            if self._screen_watch is not None:
+                self._screen_watch.screen = str(value)
 
     def panels(self) -> AsyncIterator[Sequence[Panel]]:
         """Its account's panel, when it has one (bili_account.Account.panels)."""

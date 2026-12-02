@@ -17,7 +17,7 @@ from PIL import Image as Picture
 from PIL import ImageChops, ImageStat
 
 from kaden.api import Image, ToolOutput, ToolSetting, ToolSpec
-from kaden.tools.shell_files.screen import LONG_EDGE, Capture, ScreenError
+from kaden.tools.shell_files.screen import LONG_EDGE, Capture, ScreenError, within
 
 logger = logging.getLogger(__name__)
 
@@ -28,7 +28,6 @@ LOOK_S = 5.0  # between captures, unless the user chose another
 MIN_LOOK_S = 2.0  # what the user may choose, at least: a capture is a full-screen PNG
 GAP = "spectator_gap"  # the user's wait after each screen given, in seconds; none by default
 SCREEN = "spectator_screen"  # the screen Kaden's window is on, which the frontend keeps
-SAME_SHAPE = 0.02  # how far a picture's proportions may be from the desktop's to be cropped
 CHANGE = 0.08  # mean difference of thumbnail pixels, 0-1, that counts as changed
 THUMB = (64, 36)  # greyscale, for comparing
 # What the life is told with each screen, and in the watch's description: the user sees it.
@@ -67,8 +66,9 @@ GAP_SETTING = ToolSetting(
 
 
 SCREEN_SETTING = ToolSetting(
-    SCREEN, "Spectator's screen", "screen", "",
-    "The screen Kaden's window is on: Spectator watches that one only.")
+    SCREEN, "Kaden's screen", "screen", "",
+    "The screen Kaden's window is on: Spectator watches that one only, and Screenshot "
+    "shows only it unless every screen is chosen.")
 
 
 class ScreenWatch:
@@ -134,16 +134,7 @@ def _screen_of(raw: bytes, screen: str) -> tuple[Picture.Image, Picture.Image]:
     capture of one display only)."""
     with Picture.open(io.BytesIO(raw)) as opened:
         picture = opened.convert("RGB")
-    try:
-        x, y, w, h, width, height = (float(n) for n in screen.split())
-    except ValueError:  # "", or not six numbers
-        x = y = w = h = width = height = 0.0
-    across, down = picture.size
-    if min(w, h, width, height) > 0 and (
-            abs(across / down - width / height) <= SAME_SHAPE * width / height):
-        picture = picture.crop((round(x / width * across), round(y / height * down),
-                                round((x + w) / width * across),
-                                round((y + h) / height * down)))
+    picture = within(picture, screen) or picture
     return picture, picture.convert("L").resize(THUMB, Picture.Resampling.BILINEAR)
 
 

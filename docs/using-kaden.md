@@ -302,11 +302,17 @@ see whom an account follows, and Bilibili may restrict an account that looks aut
 ## Looking at your screen
 
 Ask the agent to look at your screen ("what does this error on my screen mean?") and it
-takes a screenshot of your whole desktop and sees it, also when you talk to it.
+takes a screenshot of your screen and sees it, also when you talk to it.
 
 - **It asks first**, like any action outside the work folder. At the permission level
   Auto it looks when your message asks for it, and otherwise does not.
-- **Everything on screen is sent to the model**: close what you do not want it to see.
+- **With more than one screen, it sees the one Kaden's window is on** (or was last on,
+  while the window is closed). To let it see every screen, set **Screenshots show** to
+  **Every screen** in Settings → Tools, or in Ambient the gear in their view (it applies
+  after a restart). A Kaden that never had its window open sees every screen. On macOS
+  it sees the main display only, whichever setting.
+- **Everything on that screen is sent to the model**: close what you do not want it to
+  see.
 - **It only looks.** It cannot click or type on your desktop.
 - **On Linux** it asks your desktop for the picture (GNOME, KDE and others, through the
   desktop portal); your desktop may ask you to allow it. Without a portal the agent does
