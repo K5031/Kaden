@@ -5,8 +5,10 @@ board add-on. See .agents/notes/proposed/2026-12-01-the-board.md."""
 
 from __future__ import annotations
 
+import contextlib
 import html as html_text
 import importlib
+import json
 import logging
 import os
 from collections.abc import Callable
@@ -16,12 +18,13 @@ from typing import Any
 
 from markdown_it import MarkdownIt
 from mdit_py_plugins.dollarmath import dollarmath_plugin
-from PySide6.QtCore import QCoreApplication, QEvent, Qt, QUrl
+from PySide6.QtCore import QCoreApplication, QEvent, Qt, QTimer, QUrl
 from PySide6.QtGui import QCloseEvent
 from PySide6.QtQuick import QQuickWindow, QSGRendererInterface
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 
 from kaden.frontends.desktop import syntax, theme
+from kaden.frontends.desktop.messages import RENDER_INTERVAL_MS
 
 logger = logging.getLogger(__name__)
 
@@ -127,11 +130,22 @@ def html(text: str) -> str:
 
 
 # KaTeX typesets each formula in place; one it cannot read shows as its source, in red.
+# kadenShow replaces the board's text in place as it is written (no reload), following
+# the end of it.
 _SCRIPT = """
-for (const el of document.querySelectorAll(".math")) {
-  katex.render(el.textContent, el, {displayMode: el.classList.contains("display"),
-                                    throwOnError: false});
+function typeset(root) {
+  for (const el of root.querySelectorAll(".math")) {
+    katex.render(el.textContent, el, {displayMode: el.classList.contains("display"),
+                                      throwOnError: false});
+  }
 }
+function kadenShow(body, follow) {
+  const board = document.getElementById("board");
+  board.innerHTML = body;
+  typeset(board);
+  if (follow) window.scrollTo(0, document.body.scrollHeight);
+}
+typeset(document.getElementById("board"));
 """
 
 
@@ -159,7 +173,7 @@ def page(text: str, *, dark: bool) -> str:
   pre {{ padding: 8px 12px; overflow-x: auto; }}
 {tokens}
 </style></head>
-<body>{html(text)}<script>{_SCRIPT}</script></body></html>"""
+<body><div id="board">{html(text)}</div><script>{_SCRIPT}</script></body></html>"""
 
 
 def web_view() -> QWidget:
@@ -181,30 +195,101 @@ class BoardWindow(QWidget):
         self._make_view = view
         self._view: QWidget | None = None
         self._text = ""  # what it shows
+        self._ready = False  # its page loaded: the text can be replaced in place
+        self._drawn = ""  # the text it last drew
+        self._failed = False  # its page did not load: drawn whole from then on
+        self._finished: str | None = None  # what the last finished call wrote
+        self._closed_by_user = False  # closed while she wrote: not reopened by the writing
+        self._closing = False  # closed by close_board, not by the user
+        self._pacing = QTimer(self, singleShot=True, interval=RENDER_INTERVAL_MS)
+        self._pacing.timeout.connect(self._update)
         self._layout = QVBoxLayout(self)
         self._layout.setContentsMargins(0, 0, 0, 0)
 
-    def write(self, text: str) -> None:
+    def write(self, text: str, *, streaming: bool = False) -> None:
+        """Show `text`: as she writes it (`streaming`), at most every RENDER_INTERVAL_MS,
+        the latest, following its end; finished, at once, where the reader is. Once its
+        page has loaded, the text is replaced in place, KaTeX kept; before, or after a
+        page that did not load, it is drawn whole. Brought forward when it opens or a
+        call finishes, not at each piece; closed by the user while she writes, it stays
+        closed until a call finishes."""
+        if streaming and self._closed_by_user:
+            return
         self._text = text
+        if not streaming:
+            self._finished, self._closed_by_user = text, False
         if self._view is None:
             self._view = self._make_view()
             self._layout.addWidget(self._view)
-        self._draw()
+            loaded = getattr(self._view, "loadFinished", None)
+            if loaded is not None:
+                loaded.connect(self._loaded)
+            self._draw()
+            self._bring_forward()
+        elif streaming:
+            if not self._pacing.isActive():
+                self._pacing.start()
+        else:
+            self._pacing.stop()
+            self._update(follow=False)
+            self._bring_forward()
+
+    def withdraw(self) -> None:
+        """The call being written will not run: what was there before it, or no board when
+        nothing was."""
+        self._pacing.stop()
+        if self._finished is None:
+            self.close_board()
+        elif self._view is not None and self._text != self._finished:
+            self._text = self._finished
+            self._update(follow=False)
+
+    def _bring_forward(self) -> None:
         self.show()
         self.raise_()
 
+    def _loaded(self, ok: bool) -> None:
+        self._ready, self._failed = ok, not ok
+        if ok and self._text != self._drawn:
+            self._update(follow=False)  # what was written while it loaded
+
+    def _update(self, *, follow: bool = True) -> None:
+        page_of = getattr(self._view, "page", None)
+        if page_of is None or self._failed:  # no page to run a script on: drawn whole
+            self._draw()
+            return
+        if not self._ready:  # loading: the text follows once it has (_loaded)
+            return
+        self._drawn = self._text
+        page_of().runJavaScript(f"kadenShow({json.dumps(html(self._text))}, "
+                                f"{'true' if follow else 'false'})")
+
     def _draw(self) -> None:
+        self._ready = self._failed = False
+        self._drawn = self._text
         shown: Any = self._view
         shown.setHtml(page(self._text, dark=theme.current().dark),
                       QUrl.fromLocalFile(str(KATEX) + "/"))
 
     def close_board(self) -> None:
-        self.close()
+        self._closing = True
+        try:
+            self.close()
+        finally:
+            self._closing = False
 
     def closeEvent(self, event: QCloseEvent) -> None:
+        if not self._closing:
+            self._closed_by_user = True
         if self._view is not None:
+            self._pacing.stop()
+            loaded = getattr(self._view, "loadFinished", None)
+            if loaded is not None:  # its page's end is not the next one's
+                with contextlib.suppress(RuntimeError, TypeError):
+                    loaded.disconnect(self._loaded)
             self._view.deleteLater()
             self._view = None
+            self._ready = self._failed = False
         super().closeEvent(event)
 
     def changeEvent(self, event: QEvent) -> None:

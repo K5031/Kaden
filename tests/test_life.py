@@ -418,3 +418,50 @@ def test_who_it_is_is_facts_and_the_users_words_never_a_role(tmp_path):
     life.about = "Loves old maps."
     assert life.who.endswith("Loves old maps.")
 
+
+
+def test_a_board_call_reaches_the_app_as_it_is_written(tmp_path):
+    """The text so far of a call the app shows on its board, from its streamed arguments,
+    each newer one in place of the last; the finished call follows whole."""
+    from kaden.api import EventEnvelope, ToolCall, ToolCallDelta, ToolStarted, ToolTitles
+
+    life = Life(tmp_path)
+    life._event(EventEnvelope(1, ToolTitles({}, {}, {"Board": "board"})))
+    for seq, (name, chunk) in enumerate([("Board", '{"te'), (None, 'xt": "# Euler\\n\\nSo $e'),
+                                         (None, '^{i\\\\pi}$"}')], start=2):
+        life._event(EventEnvelope(seq, ToolCallDelta("c1", name, chunk)))
+    assert life.take_shown() == [("board", {"text": "# Euler\n\nSo $e^{i\\pi}$",
+                                            "streaming": True})]
+    life._event(EventEnvelope(9, ToolCallDelta("c2", "Read", '{"file_path": "x"}')))
+    assert life.take_shown() == []  # not shown on the board
+    final = ToolCall("c1", "Board", {"text": "# Euler\n\nSo $e^{i\\pi}$"})
+    life._event(EventEnvelope(10, ToolStarted(final)))
+    assert life.take_shown() == [("board", {"text": "# Euler\n\nSo $e^{i\\pi}$"})]
+
+
+def test_a_board_call_that_never_runs_takes_its_writing_back(tmp_path):
+    """Refused, invalid or stopped while written: the board goes back to what it showed;
+    only board calls' writing is kept (a long Write streamed is not)."""
+    from kaden.api import (
+        AgentState,
+        EventEnvelope,
+        StateChanged,
+        ToolCallDelta,
+        ToolFinished,
+        ToolResult,
+        ToolStatus,
+        ToolTitles,
+    )
+
+    life = Life(tmp_path)
+    life._event(EventEnvelope(1, ToolTitles({}, {}, {"Board": "board"})))
+    life._event(EventEnvelope(2, ToolCallDelta("w", "Write", '{"content": "' + "x" * 50)))
+    assert life._streams["w"] == ("Write", None)  # its writing not kept
+    life._event(EventEnvelope(3, ToolCallDelta("b1", "Board", '{"text": "half')))
+    life._event(EventEnvelope(4, ToolFinished(ToolResult("b1", ToolStatus.REFUSED, "no"), 0.0)))
+    assert life.take_shown() == [("board", {"text": "half", "streaming": True}),
+                                 ("board", {"withdrawn": True})]
+    life._event(EventEnvelope(5, ToolCallDelta("b2", "Board", '{"text": "cut')))
+    life._event(EventEnvelope(6, StateChanged(AgentState.STOPPED, 0)))
+    assert life.take_shown()[-1] == ("board", {"withdrawn": True})
+    assert life._streams == {}

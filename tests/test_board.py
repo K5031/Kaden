@@ -223,3 +223,95 @@ def test_the_board_is_drawn_without_the_gpu(monkeypatch):
     board.load_engine()  # once only
     assert __import__("os").environ["QTWEBENGINE_CHROMIUM_FLAGS"].split().count(
         "--disable-gpu") == 1
+
+
+def live_view_class():
+    """A stand-in for the web view that has a page to run scripts on, as Qt's has."""
+    from PySide6.QtCore import Signal
+    from PySide6.QtWidgets import QLabel
+
+    class Page:
+        def __init__(self) -> None:
+            self.scripts: list[str] = []
+
+        def runJavaScript(self, script: str) -> None:
+            self.scripts.append(script)
+
+    class LiveView(QLabel):
+        loadFinished = Signal(bool)
+
+        def __init__(self) -> None:
+            super().__init__()
+            self.html, self.loads, self._page = "", 0, Page()
+
+        def setHtml(self, html: str, base: object = None) -> None:
+            self.html, self.loads = html, self.loads + 1
+
+        def page(self) -> Page:
+            return self._page
+    return LiveView
+
+
+def test_the_board_follows_the_writing_in_place_and_paced(qapp):
+    """As she writes: the page loaded once, then its text replaced in place by a script
+    (no reload, KaTeX kept), at most every RENDER_INTERVAL_MS with the latest text; the
+    finished call drawn at once."""
+    import time
+
+    from kaden.frontends.desktop.messages import RENDER_INTERVAL_MS
+
+    made: list = []
+    live = live_view_class()
+
+    def view():
+        made.append(live())
+        return made[-1]
+    window = board.BoardWindow("Ahri", view)
+    window.write("# Eu", streaming=True)
+    shown = made[0]
+    assert shown.loads == 1 and "Eu" in shown.html  # the first: the page itself
+    shown.loadFinished.emit(True)
+    for text in ("# Eul", "# Eule", "# Euler"):
+        window.write(text, streaming=True)
+    assert shown.page().scripts == []  # paced: none yet
+    until = time.monotonic() + RENDER_INTERVAL_MS / 1000 * 3
+    while time.monotonic() < until:  # Qt's loop, for its timer
+        qapp.processEvents()
+        time.sleep(0.01)
+    [script] = shown.page().scripts
+    assert "Euler" in script and shown.loads == 1  # the latest, in place
+    window.write("# Euler\n\n$x$")  # finished: at once
+    assert len(shown.page().scripts) == 2 and "math inline" in shown.page().scripts[-1]
+    window.close_board()
+
+
+def test_a_withdrawn_or_closed_board_and_a_page_that_failed(qapp):
+    """A call withdrawn while written: what was there before, or no board when nothing
+    was. Closed by the user while she writes: it stays closed until a call finishes. A page
+    that did not load is drawn whole again, not left frozen."""
+    made: list = []
+    live = live_view_class()
+
+    def view():
+        made.append(live())
+        return made[-1]
+    window = board.BoardWindow("Ahri", view)
+    window.write("first", streaming=True)
+    window.withdraw()  # nothing finished before it
+    assert not window.isVisible()
+    window.write("done")
+    window.write("next, ha", streaming=True)
+    made[-1].loadFinished.emit(True)
+    window.withdraw()
+    assert window.isVisible() and window._text == "done"
+    window.close()  # by the user
+    window.write("more", streaming=True)
+    assert not window.isVisible()
+    window.write("finished")
+    assert window.isVisible()
+    shown = made[-1]
+    shown.loadFinished.emit(False)  # the page did not load
+    loads = shown.loads
+    window.write("again")
+    assert shown.loads == loads + 1  # drawn whole
+    window.close_board()

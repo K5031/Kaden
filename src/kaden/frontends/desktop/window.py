@@ -1440,17 +1440,22 @@ class MainWindow(QMainWindow):
             if self.board is not None:
                 self.board.close_board()
             return
+        if arguments.get("withdrawn"):  # stopped or refused while written
+            if self.board is not None:
+                self.board.withdraw()
+            return
         if not isinstance(text := arguments.get("text"), str) or not text or self.life is None:
             return
         if self.board is None:
             self.board = board_module.BoardWindow(self.life.name, self.board_view)
         self.board.setWindowTitle(f"{self.life.name}'s board")
-        self.board.write(text)
+        self.board.write(text, streaming=bool(arguments.get("streaming")))
 
     def _mascot_said(self, text: str) -> None:
         """What the user typed beside the mascot, to whom it follows: the life while it
         runs, else the chats, as typed in their view."""
         life, shown = self.life, self.mascot
+        self.voice.interrupt()  # what they say now comes first: not read on
         if shown is None:
             return
 
@@ -1990,6 +1995,7 @@ class MainWindow(QMainWindow):
         if text or files:
             self.input.clear()
             self.attachments.clear()
+            self.voice.interrupt()  # what they say now comes first: as Esc, not read on
             self.controller.send(text, files, spoken=self.voice.spoken,
                                  refused=lambda: setattr(self, "_suggesting", None))
             conversation = self.model.conversation

@@ -20,8 +20,11 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
+import jiter
+
 from kaden.api import (
     PERMISSION_CEILING_ENV,
+    AgentState,
     Duty,
     DutyKind,
     EventEnvelope,
@@ -34,7 +37,10 @@ from kaden.api import (
     RuntimeStateError,
     SettingsUpdate,
     StartOptions,
+    StateChanged,
     Text,
+    ToolCallDelta,
+    ToolFinished,
     ToolStarted,
     ToolTitles,
 )
@@ -98,6 +104,9 @@ class Life:
         # Its calls of tools the app shows (display, arguments), not yet taken.
         self._shown: list[tuple[str, Mapping[str, Any]]] = []
         self._displays: dict[str, str] = {}  # its tools the app shows, by name (ToolTitles)
+        # Calls being written: their name, and for a board call its JSON so far (None for
+        # any other: a long Write's is not kept).
+        self._streams: dict[str, tuple[str | None, str | None]] = {}
         self._asked = False  # the turn under way was started by the user
         self._live: RemoteRuntime | None = None
         self._starting: asyncio.Task[None] | None = None
@@ -265,9 +274,19 @@ class Life:
             self._questions.append(envelope.event.prompt)
         if envelope is not None and isinstance(envelope.event, ToolTitles):
             self._displays = dict(envelope.event.shown)
-        if (envelope is not None and isinstance(envelope.event, ToolStarted)
-                and (display := self._display_of(envelope.event.call.name)) is not None):
-            self._shown.append((display, envelope.event.call.arguments))
+        if envelope is not None and isinstance(envelope.event, ToolCallDelta):
+            self._streamed(envelope.event)
+        if envelope is not None and isinstance(envelope.event, ToolFinished):
+            self._withdraw(envelope.event.result.call_id)  # refused before it ran
+        if envelope is not None and isinstance(envelope.event, StateChanged) and (
+                envelope.event.state in (AgentState.IDLE, AgentState.STOPPED,
+                                         AgentState.FAILED)):
+            for call_id in list(self._streams):  # stopped while written
+                self._withdraw(call_id)
+        if envelope is not None and isinstance(envelope.event, ToolStarted):
+            self._streams.pop(envelope.event.call.id, None)
+            if (display := self._display_of(envelope.event.call.name)) is not None:
+                self._shown.append((display, envelope.event.call.arguments))
         if envelope is not None and isinstance(envelope.event, MessageCommitted):
             message = envelope.event.message
             text = "".join(b.text for b in message.blocks if isinstance(b, Text)).strip()
@@ -278,9 +297,41 @@ class Life:
                 self.said.append(text)
         self._changed()
 
+    def _streamed(self, delta: ToolCallDelta) -> None:
+        """A board call as it is written: its text so far, from the JSON so far, in place
+        of the one before (the board follows the writing, not each piece of it)."""
+        name, written = self._streams.get(delta.call_id, (None, ""))
+        name = name or delta.name
+        if name is not None and self._display_of(name) != "board":
+            self._streams[delta.call_id] = (name, None)  # not followed: not kept
+            return
+        written = (written or "") + delta.arguments_chunk
+        self._streams[delta.call_id] = (name, written)
+        if name is None:
+            return
+        try:
+            so_far = jiter.from_json(written.encode(), partial_mode="trailing-strings")
+        except ValueError:  # not JSON (yet): nothing to show
+            return
+        if not isinstance(so_far, dict) or not isinstance(text := so_far.get("text"), str):
+            return
+        shown: tuple[str, Mapping[str, Any]] = ("board", {"text": text, "streaming": True})
+        if self._shown and self._shown[-1][1].get("streaming"):
+            self._shown[-1] = shown
+        else:
+            self._shown.append(shown)
+
+    def _withdraw(self, call_id: str) -> None:
+        """A call that will not run: a board call's writing goes, the board shows what it
+        showed before."""
+        name, written = self._streams.pop(call_id, (None, None))
+        if written is not None and name is not None and self._display_of(name) == "board":
+            self._shown.append(("board", {"withdrawn": True}))
+
     def _ended(self) -> None:
         live, self._live = self._live, None
         self._displays = {}  # a process of its to come says its own
+        self._streams = {}
         if live is None:
             return
         live.detach()

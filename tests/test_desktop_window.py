@@ -5191,3 +5191,54 @@ async def test_its_memory_is_a_page_of_its_settings(make, qapp, tmp_path):
     await eventually(lambda: "Favourite colour" in titles())
     dialog.close()
     window.close()
+
+
+async def test_the_board_shows_what_the_life_is_writing(make, qapp, tmp_path):
+    """A Board call as it is written reaches the board as such, so it follows along."""
+    from PySide6.QtWidgets import QLabel
+
+    writes: list[tuple[str, bool]] = []
+
+    class FakeView(QLabel):
+        def setHtml(self, html: str, base: object = None) -> None:
+            pass
+
+    h: Harness = await make()
+    await h.start()
+    them: Harness = await make()
+    await them.start()
+    life = FakeLife(them.runtime)
+    controller = Controller(h.runtime, ConversationModel())
+    window = MainWindow(h.runtime, controller, tmp_path / "desktop.json", life=life)
+    asyncio.create_task(controller.run())
+    window.board_view = FakeView
+    life.shown = [("board", {"text": "# Eu", "streaming": True})]
+    window._life_shown()
+    assert window.board is not None
+    window.board.write = lambda text, *, streaming=False: writes.append((text, streaming))
+    life.shown = [("board", {"text": "# Euler", "streaming": True}),
+                  ("board", {"text": "# Euler"})]
+    window._life_shown()
+    assert writes == [("# Euler", True), ("# Euler", False)]
+    window.close()
+
+
+async def test_typing_a_message_stops_the_reading_of_the_last_reply(make, qapp, tmp_path):
+    """She does not go on reading what came before what the user now says, typed in the
+    message box or beside the mascot: as Esc stops it."""
+    h: Harness = await make()
+    await h.start()
+    window, _controller, _ = await open_window(h)
+    interrupted: list[bool] = []
+    window.voice.interrupt = lambda: bool(interrupted.append(True)) or True
+    sent: list[str] = []
+
+    async def send(text: str, files=(), *, spoken: bool = False, **kw) -> None:
+        sent.append(text)
+    h.runtime.send = send  # type: ignore[method-assign]
+    window.input.setPlainText("wait, something else")
+    window._send()
+    assert interrupted == [True]
+    window._mascot_said("and this")
+    assert interrupted == [True, True]
+    window.close()

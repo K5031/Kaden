@@ -132,7 +132,8 @@ Without it, or on Python 3.13, Kaden speaks with its usual voices. See
 Ambient can open a board, a window of its own, and write on it to explain something:
 text, tables, code (coloured as in your chats) and math, with formulas typeset as in a
 textbook. It replaces what the board
-shows each time it writes, and closes it when done; you can move, resize or close it
+shows each time it writes (it fills in as Ambient writes, formulas typeset as each is
+finished), and closes it when done; you can move, resize or close it
 yourself too. The board needs Qt's web engine, about 120 MB more: in Ambient's settings,
 **Tools** → **Board**, **Install** adds it and **Remove** takes it away again, as for
 the natural voice, then **Restart Kaden**. Without it, Ambient has no board. By hand:
