@@ -18,6 +18,7 @@ import tempfile
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 from PySide6.QtCore import (
@@ -72,6 +73,7 @@ from PySide6.QtWidgets import (
 from kaden import addons
 from kaden.api import (
     AgentState,
+    Budget,
     ConversationInfo,
     MessageCommitted,
     ModelInfo,
@@ -86,6 +88,7 @@ from kaden.api import (
     Text,
     ToolStarted,
     ToolValue,
+    loosened,
 )
 from kaden.frontends.common import (
     PERMISSION_LABELS,
@@ -853,8 +856,9 @@ class MainWindow(QMainWindow):
         def apply() -> None:
             self.home.command(self.runtime.update_settings(SettingsUpdate(permissions=policy)))
 
-        order = list(PermissionPolicy)
-        if current is not None and order.index(policy) > order.index(current):
+        if current is not None and loosened(  # the one rule, as Settings asks by
+                SimpleNamespace(budget=Budget(), permissions=current, permission_rules=()),
+                SettingsUpdate(permissions=policy)):
             confirm(self, "Let the agent do more without asking?", apply, yes="Allow",
                     details=PERMISSION_LABELS[policy] + ".")
         elif policy != current:

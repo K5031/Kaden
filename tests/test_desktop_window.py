@@ -4114,8 +4114,16 @@ async def test_a_quick_switch_sits_in_the_lifes_header_and_flips_at_once(make, q
     window.close()
 
 
-async def test_the_lifes_daily_amount_is_set_in_its_settings(make, qapp):
-    """At once, without a restart; empty for no limit."""
+async def test_the_lifes_daily_amount_is_set_in_its_settings(make, qapp, monkeypatch):
+    """At once, without a restart; empty for no limit. Raising it is confirmed first."""
+    from kaden.frontends.desktop import settings as settings_module
+
+    asked: list[str] = []
+
+    def confirm(parent, title, apply, **kw):  # the user says yes
+        asked.append(kw["details"])
+        apply()
+    monkeypatch.setattr(settings_module, "confirm", confirm)
     h: Harness = await make()
     await h.start()
     them: Harness = await make()
@@ -4135,6 +4143,7 @@ async def test_the_lifes_daily_amount_is_set_in_its_settings(make, qapp):
     dialog._save()
     await eventually(lambda: not dialog.isVisible())
     assert life.daily_usd == 2.5 and life.restarted == 0
+    assert asked == ["This change raises the daily amount from $1 to $2.50."]
     window.open_settings()
     await eventually(lambda: window._dialog is not dialog and window._dialog.isVisible())
     window._dialog.daily.setText("lots")
@@ -5241,4 +5250,32 @@ async def test_typing_a_message_stops_the_reading_of_the_last_reply(make, qapp, 
     assert interrupted == [True]
     window._mascot_said("and this")
     assert interrupted == [True, True]
+    window.close()
+
+
+async def test_raising_the_lifes_daily_amount_is_confirmed_first(make, qapp, monkeypatch):
+    """A budget limit, as the spending limit in Settings: by the one rule (api.loosened);
+    lowering it is not asked about."""
+    from kaden.frontends.desktop import settings as settings_module
+
+    asked: list[str] = []
+    monkeypatch.setattr(settings_module, "confirm",
+                        lambda parent, title, apply, **kw: asked.append(kw["details"]))
+    h: Harness = await make()
+    await h.start()
+    window, controller, _ = await open_window(h)
+    saved: list[Any] = []
+
+    async def save(identity, daily, changes, rules, model, restart):
+        saved.append(daily)
+    dialog = LifeSettingsDialog(window, controller, "Ahri", "", await h.runtime.settings(),
+                                1.0, memory=controller)
+    dialog.saved = save
+    dialog.daily.setText("3")
+    dialog._save()
+    assert asked == ["This change raises the daily amount from $1 to $3."] and saved == []
+    dialog.daily.setText("0.5")
+    dialog._save()
+    await eventually(lambda: saved == [0.5])
+    assert len(asked) == 1
     window.close()

@@ -86,7 +86,7 @@ import os
 import re
 import shlex
 from collections.abc import AsyncIterator, Callable, Collection, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from enum import StrEnum
 from pathlib import Path
 from typing import Any, Protocol
@@ -1894,6 +1894,53 @@ class SettingsUpdate:
     tool_settings: Mapping[str, Any] | None = None
 
 
+class Loosenable(Protocol):
+    """What a change is weighed against: Settings, or the runtime's own configuration."""
+
+    @property
+    def budget(self) -> Budget: ...
+
+    @property
+    def permissions(self) -> PermissionPolicy: ...
+
+    @property
+    def permission_rules(self) -> Sequence[PermissionRule]: ...
+
+
+@dataclass(frozen=True, slots=True)
+class Loosening:
+    """One way a change gives the agent more room: `setting` is a Budget field raised or
+    removed (None: no limit), "permissions" made looser, or "permission_rules" with a
+    "never" taken back (`before`: the rules taken back, `after`: None)."""
+
+    setting: str
+    before: Any
+    after: Any
+
+
+def loosened(current: Loosenable, update: SettingsUpdate) -> list[Loosening]:
+    """What in `update` loosens `current`: the one rule for what a frontend must confirm
+    with the user first (RuntimeAPI.update_settings) and the runtime logs. Each Budget
+    limit raised or removed, in Budget's field order; a looser permission level; a "never"
+    rule taken back."""
+    found = []
+    if update.budget is not None:
+        for f in fields(Budget):
+            old, new = getattr(current.budget, f.name), getattr(update.budget, f.name)
+            if old is not None and (new is None or new > old):
+                found.append(Loosening(f.name, old, new))
+    if update.permissions is not None:
+        order = list(PermissionPolicy)
+        if order.index(update.permissions) > order.index(current.permissions):
+            found.append(Loosening("permissions", current.permissions, update.permissions))
+    if update.permission_rules is not None:
+        kept = set(update.permission_rules)
+        if taken := tuple(r for r in current.permission_rules
+                          if not r.allow and r not in kept):
+            found.append(Loosening("permission_rules", taken, None))
+    return found
+
+
 @dataclass(frozen=True, slots=True)
 class RuntimeSnapshot:
     """Everything a late-attaching frontend needs. Recovery order: subscribe to
@@ -2320,7 +2367,7 @@ class RuntimeAPI(Protocol):
         keychain under key_name, never to a file.
 
         Frontends must ask the user to confirm before loosening permissions or raising a
-        budget limit. A Memory change makes another archive current, so the conversations
+        budget limit: what `loosened` names. A Memory change makes another archive current, so the conversations
         of the old one are not shown after the restart; frontends meant for non-technical
         users do not offer it. Every change is written to the event log,
         without key values."""

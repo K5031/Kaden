@@ -282,3 +282,25 @@ def test_a_tools_title_stands_in_for_its_name_in_prompts():
     proposed = Prompt("q", PromptKind.PROPOSAL, add.name, add, {"title": "Add numbers"})
     assert proposal_parts(proposed)[0] == "Kaden proposes: Add numbers"
     assert proposal_parts(replace(proposed, details={}))[0] == "Kaden proposes: Notes: add"
+
+
+def test_every_limit_raised_or_removed_is_loosening_named_in_words():
+    """One rule (api.loosened) for the runtime and every frontend: each budget limit, not
+    only the spending limit."""
+    from kaden.api import loosened
+
+    current = settings(budget=Budget(max_tokens=1_000_000, max_cost_usd=10.0,
+                                     max_duration_s=3600.0, max_tool_calls=200,
+                                     max_cost_usd_per_day=1.0))
+    raised = Budget(max_tokens=2_000_000, max_cost_usd=10.0, max_duration_s=None,
+                    max_tool_calls=500, max_cost_usd_per_day=3.0)
+    assert [item.setting for item in loosened(current, SettingsUpdate(budget=raised))] == [
+        "max_tokens", "max_duration_s", "max_tool_calls", "max_cost_usd_per_day"]
+    assert loosening(current, SettingsUpdate(budget=raised)) == [
+        "raises the token limit from 1,000,000 to 2,000,000",
+        "removes the 1 h time limit",
+        "raises the tool call limit from 200 to 500",
+        "raises the daily amount from $1 to $3"]
+    lowered = Budget(max_tokens=10, max_cost_usd=1.0, max_duration_s=60.0,
+                     max_tool_calls=1, max_cost_usd_per_day=0.5)
+    assert loosened(current, SettingsUpdate(budget=lowered)) == []

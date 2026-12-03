@@ -47,7 +47,7 @@ drives its sub-sessions this way:
 | `history` | `conversation_id`, optional `before`, `limit` |
 | `list_conversations` | optional `include_archived` |
 | `list_models`, `list_tools`, `settings`, `notes`, `skills` | none |
-| `update_settings` | `update`: a `SettingsUpdate` object |
+| `update_settings` | `update`: a `SettingsUpdate` object. A change that gives the agent more room (any limit raised or removed, a looser permission level, a "never" taken back) should be confirmed with your user first; `kaden.api.loosened(current, update)` says which: the rule the desktop app asks by |
 | `rename_conversation`, `archive_conversation`, `delete_conversation` | `conversation_id`, and `title` or `archived` |
 | `search_archive` | `query`, optional `conversation_id`, `limit` |
 | `inspect_memory` | `conversation_id` |

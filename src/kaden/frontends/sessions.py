@@ -42,7 +42,6 @@ from typing import Any
 from kaden.api import (
     DESCRIPTION_ARG,
     AgentState,
-    Budget,
     EventEnvelope,
     Failure,
     Message,
@@ -457,8 +456,10 @@ class SubSessions(Tools):
         child stopped by its limit can then be resumed."""
         if usd is not None and not usd > 0:
             raise ValueError("the limit must be more than $0")
-        if session.live is not None:
-            await session.live.update_settings(SettingsUpdate(budget=Budget(max_cost_usd=usd)))
+        if session.live is not None:  # its other limits kept: a budget is set whole
+            budget = (await session.live.settings()).budget
+            await session.live.update_settings(SettingsUpdate(
+                budget=replace(budget, max_cost_usd=usd)))
         else:
             await asyncio.to_thread(self._write_limit, session.data_dir, usd)
         self._set(session, budget_usd=usd)

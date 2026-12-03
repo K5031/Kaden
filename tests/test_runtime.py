@@ -1146,3 +1146,21 @@ async def test_a_branch_switch_mid_conversation_leaves_the_environment_alone(
     await h.start(folder=str(folder))  # another conversation takes it afresh
     await h.turn("hello")
     assert "on branch feature" in h.core.requests[-1].system
+
+
+async def test_the_runtime_logs_every_loosening_by_the_one_rule(make: Any) -> None:
+    """The event log names what a change loosened, by api.loosened: a "never" taken back
+    too."""
+    import json
+
+    from kaden.api import Budget, PermissionRule, SettingsUpdate
+
+    h: Harness = await make()
+    await h.start()
+    never = PermissionRule("Bash", "rm", allow=False)
+    await h.runtime.update_settings(SettingsUpdate(permission_rules=[never]))
+    await h.runtime.update_settings(SettingsUpdate(budget=Budget(max_tool_calls=None),
+                                                   permission_rules=[]))
+    log = [json.loads(line) for line in (h.data_dir / "events.jsonl").read_text().splitlines()]
+    last = [d for d in log if d.get("decision") == "settings"][-1]
+    assert last["loosened"] == ["permission_rules"]  # no limit was there to remove

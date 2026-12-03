@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 from collections.abc import Awaitable, Callable, Sequence
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -771,6 +772,24 @@ class LifeSettingsDialog(QDialog):
                 and model is UNCHANGED and not restart or self.saved is None):
             self.accept()
             return
+        # More room for them (a higher daily amount, a "never" taken back): asked first,
+        # by the one rule (api.loosened), as Settings asks.
+        before = replace(self.settings, budget=replace(self.settings.budget,
+                                                      max_cost_usd_per_day=self.daily_usd))
+        reasons = loosening(before, SettingsUpdate(
+            budget=(None if daily is UNCHANGED
+                    else replace(before.budget, max_cost_usd_per_day=daily)),
+            permission_rules=rules))
+        if reasons:
+            confirm(self, "Save these changes?",
+                    lambda: self._store(identity, daily, changes, rules, model, restart),
+                    yes="Save", details="This change " + " and ".join(reasons) + ".")
+        else:
+            self._store(identity, daily, changes, rules, model, restart)
+
+    def _store(self, identity: tuple[str, str] | None, daily: Any,
+               changes: dict[str, ToolValue], rules: tuple[PermissionRule, ...] | None,
+               model: Any, restart: bool) -> None:
         self.save_button.setEnabled(False)
         self.error.hide()
 

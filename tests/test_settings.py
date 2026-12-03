@@ -306,7 +306,7 @@ async def test_raising_a_limit_and_loosening_permissions_are_flagged(make):
     await h.runtime.update_settings(SettingsUpdate(
         permissions=PermissionPolicy.ASK, budget=Budget(max_tool_calls=50)))
     [record] = logged_settings(h)
-    assert record["loosened"] == ["budget", "permissions"]
+    assert record["loosened"] == ["max_tool_calls", "permissions"]  # api.loosened
     await eventually(lambda: h.rec.of(SettingsChanged))
 
 

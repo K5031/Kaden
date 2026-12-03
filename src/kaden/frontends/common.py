@@ -41,6 +41,7 @@ from kaden.api import (
     ToolCall,
     ToolResult,
     ToolStatus,
+    loosened,
 )
 
 PERMISSION_LABELS = {
@@ -347,26 +348,40 @@ def model_label(model: ModelInfo) -> str:
             f"{money(model.output_usd_per_mtok)} out per million tokens)")
 
 
+# A Budget field's name, as it reads, and how its value does.
+_LIMITS: dict[str, tuple[str, Callable[[Any], str]]] = {
+    "max_tokens": ("token limit", lambda v: f"{v:,}"),
+    "max_cost_usd": ("spending limit", lambda v: money(v)),
+    "max_duration_s": ("time limit", lambda v: _duration(v)),
+    "max_tool_calls": ("tool call limit", lambda v: f"{v:,}"),
+    "max_cost_usd_per_day": ("daily amount", lambda v: money(v)),
+}
+
+
+def _duration(seconds: float) -> str:
+    if seconds >= 3600 and seconds % 3600 == 0:
+        return f"{seconds / 3600:g} h"
+    if seconds >= 60 and seconds % 60 == 0:
+        return f"{seconds / 60:g} min"
+    return f"{seconds:g} s"
+
+
 def loosening(current: Settings, update: SettingsUpdate) -> list[str]:
-    """What in `update` loosens `current`, each as a phrase completing "This change …";
-    empty when nothing needs confirming."""
+    """What in `update` loosens `current` (api.loosened, the one rule), each as a phrase
+    completing "This change …"; empty when nothing needs confirming."""
     reasons = []
-    if update.budget is not None:
-        old, new = current.budget.max_cost_usd, update.budget.max_cost_usd
-        if raises_limit(old, new):
-            reasons.append(f"raises the spending limit from {dollars(old)} to {dollars(new)}"
-                           if new is not None else
-                           f"removes the {dollars(old)} spending limit")
-    if update.permissions is not None:
-        order = list(PermissionPolicy)
-        if order.index(update.permissions) > order.index(current.permissions):
+    for item in loosened(current, update):
+        if item.setting in _LIMITS:
+            label, shown = _LIMITS[item.setting]
+            reasons.append(f"raises the {label} from {shown(item.before)} to "
+                           f"{shown(item.after)}" if item.after is not None else
+                           f"removes the {shown(item.before)} {label}")
+        elif item.setting == "permissions":
             reasons.append("lets the agent do more without asking: "
-                           + PERMISSION_LABELS[update.permissions].lower())
-    if update.permission_rules is not None:
-        kept = set(update.permission_rules)
-        if taken := [str(rule) for rule in current.permission_rules
-                     if not rule.allow and rule not in kept]:
-            reasons.append("asks again about what you said never to: " + ", ".join(taken))
+                           + PERMISSION_LABELS[item.after].lower())
+        elif item.setting == "permission_rules":
+            reasons.append("asks again about what you said never to: "
+                           + ", ".join(str(rule) for rule in item.before))
     return reasons
 
 

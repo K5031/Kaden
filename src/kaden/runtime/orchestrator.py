@@ -127,6 +127,7 @@ from kaden.api import (
     attachment_text,
     foreground_timeout,
 )
+from kaden.api import loosened as api_loosened
 from kaden.runtime import duty as duties
 from kaden.runtime import hooks, instructions
 from kaden.runtime import skills as skill_files
@@ -1442,7 +1443,7 @@ class Runtime:
         await self._modules.commit(u, saved)
 
         # Apply: nothing below can fail.
-        loosened = self._loosened(u)
+        loosened = [item.setting for item in api_loosened(cfg, u)]
         self._models = models
         permissions = self._permissions
         if u.permissions is not None:
@@ -1499,22 +1500,6 @@ class Runtime:
                     _Firing(f"[The user turned {said} {declared[name].title}]", None))
         if any(declared[name].quick for name in values):
             self._keep_standing_soon()
-
-    def _loosened(self, u: SettingsUpdate) -> list[str]:
-        """Changes a frontend must have confirmed with the user."""
-        loosened = []
-        old = self._config.budget
-        if u.budget is not None and any(
-                getattr(old, f.name) is not None and (
-                    getattr(u.budget, f.name) is None
-                    or getattr(u.budget, f.name) > getattr(old, f.name))
-                for f in fields(Budget)):
-            loosened.append("budget")
-        if u.permissions is not None:
-            order = list(PermissionPolicy)
-            if order.index(u.permissions) > order.index(self._config.permissions):
-                loosened.append("permissions")
-        return loosened
 
     # ── Models and context sizing ────────────────────────────────────────
 
