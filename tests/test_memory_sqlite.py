@@ -904,6 +904,21 @@ async def test_a_tool_result_with_an_opaque_attachment_is_stored(open_store):
     assert await memory.history(other.id) == [message]
 
 
+async def test_arguments_with_type_and_data_properties_are_stored(open_store):
+    """A tool's arguments may look like an encoded block, e.g. a schema of two properties
+    named type and data."""
+    memory = open_store()
+    conv = await memory.create_conversation(title="test")
+    arguments = {"properties": {"type": {"type": "string"}, "data": {"enum": ["zebra"]}},
+                 "other": {"type": ["a"], "data": "b"}}
+    message = Message("m", Role.ASSISTANT, (ToolCall("c", "t", arguments),), 1.0)
+    await memory.append(conv.id, [message])
+    assert await memory.history(conv.id) == [message]
+    assert [h.message for h in await memory.search("zebra")] == [message]
+    await memory.delete_conversation(conv.id)
+    assert await memory.search("zebra") == []
+
+
 async def test_an_opaque_block_with_a_tag_this_version_knows_is_refused(open_store):
     """OpaqueBlock is for tags this version does not know: under a known tag, its data
     would be stored as a block it cannot read back."""

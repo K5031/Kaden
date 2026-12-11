@@ -39,7 +39,9 @@ from kaden.api import (
     Budget,
     ConversationInfo,
     PermissionPolicy,
+    Refusal,
     Role,
+    RuntimeStateError,
     SettingsUpdate,
     ToolCall,
     ToolStarted,
@@ -5278,4 +5280,28 @@ async def test_raising_the_lifes_daily_amount_is_confirmed_first(make, qapp, mon
     dialog._save()
     await eventually(lambda: saved == [0.5])
     assert len(asked) == 1
+    window.close()
+
+
+async def test_a_message_that_was_not_taken_comes_back_to_the_box(make, qapp, monkeypatch,
+                                                                  tmp_path):
+    """Refused (the spending limit is reached, say), it is not lost: its words and files
+    are in the box again, ahead of anything typed meanwhile."""
+    h: Harness = await make()
+    await h.start()
+    window, _, _ = await open_window(h)
+
+    async def refuse(*args: Any, **kwargs: Any) -> None:
+        raise RuntimeStateError("budget exhausted", Refusal.BUDGET)
+    monkeypatch.setattr(h.runtime, "send", refuse)
+    note = tmp_path / "note.txt"
+    note.write_text("x")
+    window.attachments.add([str(note)])
+    window.input.setPlainText("a long thought")
+    QTest.keyClick(window.input, Qt.Key.Key_Return)
+    await eventually(lambda: window.input.toPlainText() == "a long thought")
+    assert window.attachments.paths() == [str(note)]
+    QTest.keyClick(window.input, Qt.Key.Key_Return)
+    window.input.setPlainText("and more")  # typed before the answer came
+    await eventually(lambda: window.input.toPlainText() == "a long thought\nand more")
     window.close()

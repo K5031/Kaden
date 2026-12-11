@@ -15,6 +15,7 @@ permissions or budget; a startup file or a git hook runs commands later.
 from __future__ import annotations
 
 import json
+import os
 import re
 import time
 import uuid
@@ -123,10 +124,12 @@ def protected(call: ToolCall, read_only: bool, data_dirs: Sequence[Path],
     since a command may reach it from anywhere (`cd ~ && cat .kaden/settings.toml`,
     `../../.kaden`), by its path below the home folder as segments of their own. A
     `work_folder` inside the data folder (Continuous's home) is not Kaden's data: paths
-    named in it, by any of its forms, are left out, unless they climb out with `..`."""
+    named in it, by any of its forms, are left out, unless they climb out with `..`. A path
+    that leads elsewhere through a link counts where it leads too (`leads_to`). Blocking."""
     if read_only:
         return None
     places = _places(call.arguments)
+    places += [("path", target) for _, target in leads_to(call, work_folder)]
     if any(_names_data(text, kind, data_dir, work_folder)
            for data_dir in data_dirs for kind, text in places):
         return DATA_REASON
@@ -134,6 +137,28 @@ def protected(call: ToolCall, read_only: bool, data_dirs: Sequence[Path],
            for kind, text in places):
         return FILES_REASON
     return None
+
+
+def leads_to(call: ToolCall, work_folder: str | None) -> list[tuple[str, str]]:
+    """Each path the call names (a relative one from `work_folder`) that a link leads
+    elsewhere, as named and where it leads: a file tool follows links, so a harmless name
+    in the work folder can stand for a shell startup file. Commands are not read. Blocking."""
+    found = []
+    for kind, text in _places(call.arguments):
+        if kind != "path" or "://" in text:
+            continue
+        named = Path(text).expanduser()
+        if not named.is_absolute():
+            if work_folder is None:
+                continue
+            named = Path(work_folder).expanduser() / named
+        try:
+            target = named.resolve()
+        except (OSError, RuntimeError):
+            continue
+        if target != Path(os.path.normpath(named)):
+            found.append((text, str(target)))
+    return found
 
 
 def _names_data(text: str, kind: str, data_dir: Path, work_folder: str | None) -> bool:
@@ -192,12 +217,17 @@ def user_requests(history: Sequence[Message], earlier: Sequence[str] = ()) -> li
 
 
 def review_messages(requests: Sequence[str], call: ToolCall, spec: ToolSpec,
-                    folder: str | None) -> list[Message]:
+                    folder: str | None, links: Sequence[tuple[str, str]] = ()
+                    ) -> list[Message]:
     """`call` as the tool gets it: without the description the runtime asks the model for,
-    so the reviewer judges what runs, not how the model describes it."""
+    so the reviewer judges what runs, not how the model describes it; and where its paths
+    lead through links (`leads_to`)."""
     arguments = json.dumps(call.arguments, ensure_ascii=False, indent=1)
     if len(arguments) > MAX_ARGUMENT_CHARS:
         arguments = arguments[:MAX_ARGUMENT_CHARS] + " [cut]"
+    if links:
+        arguments += "\nThrough links:\n" + "\n".join(
+            f"{named} leads to {target}" for named, target in links)
     asked = "\n\n".join(f"<message>\n{text}\n</message>" for text in requests) or "(none)"
     body = (
         f"The user's messages, oldest first:\n{asked}\n\n"

@@ -382,6 +382,39 @@ async def test_built_in_prices_merge_with_configured_ones() -> None:
     await driver.core.aclose()
 
 
+# Anthropic's price list: input, output and cache read, USD per million tokens. Haiku 5.5
+# at its rate for prompts over 100K tokens, so a cost budget errs high.
+@pytest.mark.parametrize("model, prices", [
+    ("claude-fable-5-2", (8.0, 40.0, 0.20)),
+    ("claude-mythos-5-2", (8.0, 40.0, 0.20)),
+    ("claude-fable-5-1", (10.0, 50.0, 0.25)),
+    ("claude-mythos-5-1", (10.0, 50.0, 0.25)),
+    ("claude-fable-5", (10.0, 50.0, 1.0)),
+    ("claude-mythos-5", (10.0, 50.0, 1.0)),
+    ("claude-opus-5-5", (4.0, 20.0, 0.20)),
+    ("claude-opus-5", (5.0, 25.0, 0.50)),
+    ("claude-opus-4-8", (5.0, 25.0, 0.50)),
+    ("claude-opus-4-7", (5.0, 25.0, 0.50)),
+    ("claude-opus-4-6", (5.0, 25.0, 0.50)),
+    ("claude-sonnet-5-5", (2.0, 10.0, 0.10)),
+    ("claude-sonnet-5", (2.0, 10.0, 0.20)),
+    ("claude-sonnet-4-6", (3.0, 15.0, 0.30)),
+    ("claude-haiku-5-5", (0.50, 2.50, 0.05)),
+    ("claude-haiku-4-5-20251001", (1.0, 5.0, 0.10)),
+])
+async def test_models_have_the_price_list_prices(model: str, prices: tuple) -> None:
+    driver = AnthropicDriver()
+    driver.stub.routes["/v1/models"] = lambda r: httpx2.Response(200, json={
+        "data": [{"type": "model", "id": model, "display_name": model, "lifecycle": "active",
+                  "created_at": "2026-01-01T00:00:00Z", "max_input_tokens": 1_000_000,
+                  "max_tokens": 128_000}],
+        "has_more": False, "first_id": model, "last_id": model})
+    [info] = await driver.core.list_models()
+    assert (info.input_usd_per_mtok, info.output_usd_per_mtok,
+            info.cached_input_usd_per_mtok) == prices
+    await driver.core.aclose()
+
+
 async def test_factory(tmp_path) -> None:
     from kaden.api import InstancePaths
 

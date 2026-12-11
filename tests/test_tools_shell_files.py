@@ -963,3 +963,30 @@ async def test_a_large_file_put_back_is_cut_to_its_share(tmp_path: Path):
     back = await tools.after_compaction(RecordingContext("c").conversation_id, 1_000)
     assert back.endswith("…\n```") and len(back) <= 1_000 * 4
     await tools.aclose()
+
+
+@pytest.mark.parametrize("name, args", [
+    ("Write", {"file_path": "hello.txt", "content": "half \ud800"}),
+    ("Edit", {"file_path": "hello.txt", "old_string": "hello", "new_string": "\ud800"}),
+])
+async def test_text_utf8_cannot_store_leaves_the_file_as_it_was(workspace, tmp_path, name,
+                                                                args):
+    """Half a surrogate pair, which JSON can carry, fails at the write: after the file was
+    emptied, unless refused before."""
+    tools = ShellFilesTools(workspace)
+    await run(tools, tmp_path, "Read", file_path="hello.txt")
+    out = await run(tools, tmp_path, name, **args)
+    assert out.is_error and "UTF-8" in out.content
+    assert (workspace / "hello.txt").read_text() == "hello\nworld\n"
+
+
+async def test_a_notebook_utf8_cannot_store_is_left_as_it_was(workspace, tmp_path):
+    book = workspace / "n.ipynb"
+    book.write_text(r'{"cells": [{"cell_type": "markdown", "id": "a", "metadata": '
+                    r'{"x": "\ud800"}, "source": "s"}]}')
+    before = book.read_bytes()
+    tools = ShellFilesTools(workspace)
+    await run(tools, tmp_path, "Read", file_path="n.ipynb")
+    out = await run(tools, tmp_path, "NotebookEdit", notebook_path="n.ipynb", cell_id="a",
+                    new_source="new")
+    assert out.is_error and book.read_bytes() == before

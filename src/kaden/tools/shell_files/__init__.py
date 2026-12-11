@@ -969,7 +969,7 @@ class ShellFilesTools(Tools):
                     if cell.get("cell_type") == "code":
                         cell["outputs"], cell["execution_count"] = [], None
                     done = f"Replaced cell {cell_id}"
-                text = json.dumps(book, indent=1, ensure_ascii=False) + "\n"
+                text = _storable(json.dumps(book, indent=1, ensure_ascii=False) + "\n")
                 f.seek(0)
                 f.truncate()
                 f.write(text.replace("\n", "\r\n") if _crlf(raw) else text)
@@ -1092,6 +1092,7 @@ class ShellFilesTools(Tools):
         content: str = args["content"]
 
         def write() -> None:
+            _storable(content)
             existed = os.path.lexists(path)
             self._within(path.parent, ctx).mkdir(parents=True, exist_ok=True)
             with open(self._open(path, os.O_WRONLY | os.O_CREAT, ctx), "w", encoding="utf-8",
@@ -1122,7 +1123,7 @@ class ShellFilesTools(Tools):
                     else (old, new)
                 count = text.count(find)
                 if count == 1 or (count > 1 and replace_all):
-                    text = text.replace(find, put)
+                    text = _storable(text.replace(find, put))
                     f.seek(0)
                     f.truncate()
                     f.write(text.replace("\n", "\r\n") if crlf else text)
@@ -1433,6 +1434,16 @@ def _output_text(output: dict[str, Any]) -> str:
 def _crlf(text: str) -> bool:
     """Whether every line ends with CR LF; a file that mixes endings is edited as it is."""
     return "\r\n" in text and text.count("\n") == text.count("\r\n")
+
+
+def _storable(text: str) -> str:
+    """`text`, which a file is about to be emptied for: refused when UTF-8 cannot store it."""
+    try:
+        text.encode()
+    except UnicodeEncodeError:
+        raise ToolError("The text holds half of a surrogate pair, which UTF-8 cannot store; "
+                        "nothing was changed.") from None
+    return text
 
 
 def _version(path: Path) -> tuple[int, int, int]:

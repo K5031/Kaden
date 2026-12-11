@@ -46,6 +46,7 @@ from PySide6.QtGui import (
     QKeySequence,
     QShortcut,
     QShowEvent,
+    QTextCursor,
 )
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -2001,12 +2002,20 @@ class MainWindow(QMainWindow):
             self.attachments.clear()
             self.voice.interrupt()  # what they say now comes first: as Esc, not read on
             self.controller.send(text, files, spoken=self.voice.spoken,
-                                 refused=lambda: setattr(self, "_suggesting", None))
+                                 refused=lambda: self._not_sent(text, files))
             conversation = self.model.conversation
             # Once the turn this starts has run and ended, its next message is guessed.
             self._suggesting = ((conversation.id, False) if self.suggest_next
                                 and conversation is not None and not self.showing_life
                                 else None)
+
+    def _not_sent(self, text: str, files: list[str]) -> None:
+        """The message was refused: back in the box, ahead of what was typed since."""
+        self._suggesting = None
+        newer = self.input.toPlainText()
+        self.input.setPlainText("\n".join(part for part in (text, newer) if part))
+        self.input.moveCursor(QTextCursor.MoveOperation.End)
+        self.attachments.add(files)
 
     def _offer_suggestion(self) -> None:
         """With the setting on, after the user's turn in a chat has run and ended: the

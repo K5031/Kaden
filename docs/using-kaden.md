@@ -21,8 +21,9 @@ thing is in the window.
 ## Talking to the agent
 
 Type a message and press Enter. While the agent works you can keep typing; your messages
-are queued and delivered when it is ready. Its reasoning, replies and tool calls appear in
-the conversation as they happen. Each step reads as a short sentence: the agent's own
+are queued and delivered when it is ready. A message Kaden cannot take (the spending limit
+is reached, say) goes back into the message box with its files. Its reasoning, replies and
+tool calls appear in the conversation as they happen. Each step reads as a short sentence: the agent's own
 where the tool asks for one, such as a command ("List the files"), else what the tool
 does ("Read notes.md", or the name a tool server gives its tool), with the exact input
 below it. The steps between two replies, and the agent's thinking between them, fold

@@ -161,6 +161,7 @@ from kaden.runtime.review import MAX_OUTPUT_TOKENS as REVIEW_OUTPUT_TOKENS
 from kaden.runtime.review import (
     REVIEW_PROMPT,
     Verdict,
+    leads_to,
     parse,
     protected,
     refusal,
@@ -2621,6 +2622,8 @@ class Runtime:
                         ) -> tuple[ToolResult, float]:
         if after:
             await asyncio.wait(after)
+        if self._stopping:  # nothing new: no prompt, proposal or operation (_finish_stop)
+            return self._not_started(call), 0.0
         if self._plan_mode and not (spec.read_only or call.name in PLAN_MODE_TOOLS):
             self._log.decision("plan_mode_refused", call_id=call.id, name=call.name)
             return ToolResult(call.id, ToolStatus.REFUSED, (
@@ -2641,6 +2644,26 @@ class Runtime:
             logger.exception("tool call handling failed")
             return ToolResult(call.id, ToolStatus.ERROR, f"Runtime error: {e}"), 0.0
 
+    @staticmethod
+    def _not_started(call: ToolCall) -> ToolResult:
+        return ToolResult(call.id, ToolStatus.CANCELLED, "Not started: the agent was stopped.")
+
+    async def _run_hook(self, hook: hooks.Hook, payload: dict[str, Any],
+                        folder: Path | None) -> hooks.Outcome:
+        """The hook's outcome; one still running a grace period after Stop is ended."""
+        task = asyncio.ensure_future(hooks.run(hook, payload, folder))
+        stopper = asyncio.ensure_future(self._stop_event.wait())
+        try:
+            await asyncio.wait({task, stopper}, return_when=asyncio.FIRST_COMPLETED)
+            if not task.done():
+                await asyncio.wait({task}, timeout=self._config.cancel_grace_s)
+        finally:
+            stopper.cancel()
+            if not task.done():
+                task.cancel()
+                await asyncio.wait({task})
+        return hooks.Outcome(None, "ended by Stop") if task.cancelled() else task.result()
+
     async def _hooked(self, when: str, call: ToolCall,
                       result: ToolResult | None = None) -> str | None:
         """Run the user's hooks for `call`; what one that says something (exit code 2)
@@ -2656,7 +2679,7 @@ class Runtime:
                 "folder": folder}
             if result is not None:
                 payload["result"] = {"status": result.status.value, "content": result.content}
-            outcome = await hooks.run(hook, payload, Path(folder) if folder else None)
+            outcome = await self._run_hook(hook, payload, Path(folder) if folder else None)
             if outcome.code == hooks.SAYS:
                 self._log.decision("hook", call_id=call.id, when=when, command=hook.command)
                 said.append(outcome.said or "a hook said no, and gave no reason")
@@ -2670,10 +2693,6 @@ class Runtime:
         """What comes before a module's call runs: Stop, the hooks, the permission policy
         and the budget, which counts it. A refusal, or None and whether its module judged
         it confined."""
-        not_started = ToolResult(call.id, ToolStatus.CANCELLED,
-                                 "Not started: the agent was stopped.")
-        if self._stopping:
-            return not_started, False
         if said := await self._hooked("before", call):
             return ToolResult(call.id, ToolStatus.REFUSED, f"Refused by a hook: {said}"), False
         try:
@@ -2682,10 +2701,12 @@ class Runtime:
         except Exception:  # module calls are wrapped; not knowing means asking
             logger.exception("Tools.confined failed for %s", call.name)
             confined = False
+        if self._stopping:  # Stop came during the checks: the gate must not ask after it
+            return self._not_started(call), False
         if refusal := await self._gate(call, spec, confined):
             return ToolResult(call.id, ToolStatus.REFUSED, refusal), False
         if self._stopping:
-            return not_started, False
+            return self._not_started(call), False
         reason = self._budget.reserve_tool_call()
         self._log.decision("budget_check", before="tool", call_id=call.id, ok=reason is None,
                            reason=reason)
@@ -3044,7 +3065,8 @@ class Runtime:
         # A protected path (Kaden's own data, shell startup files, git's own files) takes
         # no shortcut: not a saved yes, a grant or the work folder's. The review still
         # decides it, as Claude Code's classifier decides its protected paths.
-        reason = protected(call, spec.read_only, self._protected_folders, self._project())
+        reason = await asyncio.to_thread(protected, call, spec.read_only,
+                                         self._protected_folders, self._project())
         # The user's saved yes, unless a parent Kaden set a ceiling it must not pass.
         if (reason is None and self._ceiling is None
                 and PermissionRule.allows(self._config.permission_rules, bare)):
@@ -3113,9 +3135,10 @@ class Runtime:
         assert self._conversation is not None
         history = await self._memory.history(self._conversation.id, limit=REVIEW_HISTORY)
         info = self._maintenance_info()
+        links = await asyncio.to_thread(leads_to, call, self._conversation.folder)
         messages = review_messages(user_requests(history, self._launcher_words),
                                    self._bare(call), spec,
-                                   self._conversation.folder)
+                                   self._conversation.folder, links)
         request = InferenceRequest(info.id, REVIEW_PROMPT, messages, (),
                                    min(REVIEW_OUTPUT_TOKENS,
                                        info.max_output_tokens or REVIEW_OUTPUT_TOKENS),

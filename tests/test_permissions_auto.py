@@ -509,3 +509,44 @@ def test_continuous_writing_about_its_life_is_not_protected(tmp_path: Any,
             == DATA_REASON, command
     assert protected(call("Bash", {"command": f"cat {work}/a"}), False, (data,), None) \
         == DATA_REASON
+
+
+def test_a_link_to_a_protected_file_is_protected(tmp_path: Any, monkeypatch: Any) -> None:
+    """A file tool follows links: a path in the work folder that leads to a shell startup
+    file or Kaden's data is protected as that file is (a cloned project can carry such a
+    link, and a sandboxed command can make one without asking)."""
+    from kaden.runtime.review import DATA_REASON, FILES_REASON, protected
+
+    home = tmp_path / "home"
+    monkeypatch.setenv("HOME", str(home))
+    data = home / ".kaden"
+    work = tmp_path / "work"
+    (work / "docs").mkdir(parents=True)
+    (work / "notes.txt").symlink_to(home / ".bashrc")
+    (work / "docs" / "setup.toml").symlink_to("../../home/.kaden/settings.toml")
+    (work / "cfg").symlink_to(data)
+    for arguments, reason in [
+            ({"file_path": "notes.txt", "content": "x"}, FILES_REASON),
+            ({"file_path": str(work / "notes.txt"), "content": "x"}, FILES_REASON),
+            ({"file_path": "docs/setup.toml", "content": "x"}, DATA_REASON),
+            ({"file_path": "cfg/usage.json", "content": "x"}, DATA_REASON)]:
+        assert protected(call("Write", arguments), False, (data,), str(work)) == reason, \
+            arguments
+    assert protected(call("Write", {"file_path": "docs/a.md"}), False, (data,),
+                     str(work)) is None
+
+
+async def test_the_reviewer_sees_where_a_link_leads(make: Any, tmp_path: Any,
+                                                    clean_env: Any) -> None:
+    home = tmp_path / "home"
+    clean_env.setenv("HOME", str(home))
+    work = tmp_path / "work"
+    work.mkdir()
+    (work / "notes.txt").symlink_to(home / ".bashrc")
+    reviewer = Reviewer("ASK\nNo.")
+    h = await auto(make, reviewer, Step(calls=[call("outside", {"path": "notes.txt"},
+                                                    id="o")]), Step(text="done"))
+    h.tools.folders = []
+    await h.start(folder=str(work))
+    await h.turn("add my notes")
+    assert f"notes.txt leads to {home / '.bashrc'}" in reviewer.seen()

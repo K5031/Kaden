@@ -116,26 +116,30 @@ _SERVER_BLOCK_ERROR = ("srvtoolu_", "server_tool_use", "web_search_tool_result",
 _SHOWN = ("web_search", "web_fetch")  # server tools shown as steps; the filtering code is not
 
 
-# USD per million tokens, from Anthropic's price list of 2026-10-06; the API does not
-# report prices. Configured `models` entries override them field by field. Haiku 5.5 uses
-# its rate for prompts over 100K tokens, so the cost budget errs high. A missing cached
-# price falls back to the input price.
+# USD per million tokens: input, output, cache read; from Anthropic's price list of
+# 2026-12-10, as the API does not report prices. Configured `models` entries override them
+# field by field. Haiku 5.5 uses its rates for prompts over 100K tokens, so the cost budget
+# errs high.
 _PRICES = {
     model_id: ModelConfig(input_usd_per_mtok=i, output_usd_per_mtok=o,
                           cached_input_usd_per_mtok=c)
     for model_id, i, o, c in (
+        ("claude-fable-5-2", 8.0, 40.0, 0.20),
+        ("claude-mythos-5-2", 8.0, 40.0, 0.20),
         ("claude-fable-5-1", 10.0, 50.0, 0.25),
-        ("claude-fable-5", 10.0, 50.0, None),
+        ("claude-mythos-5-1", 10.0, 50.0, 0.25),
+        ("claude-fable-5", 10.0, 50.0, 1.0),
+        ("claude-mythos-5", 10.0, 50.0, 1.0),
         ("claude-opus-5-5", 4.0, 20.0, 0.20),
-        ("claude-opus-5", 5.0, 25.0, None),
-        ("claude-opus-4-8", 5.0, 25.0, None),
-        ("claude-opus-4-7", 5.0, 25.0, None),
-        ("claude-opus-4-6", 5.0, 25.0, None),
-        ("claude-sonnet-5-5", 2.0, 10.0, 0.20),
-        ("claude-sonnet-5", 2.0, 10.0, None),
-        ("claude-sonnet-4-6", 3.0, 15.0, None),
-        ("claude-haiku-5-5", 0.50, 2.50, None),
-        ("claude-haiku-4-5-20251001", 1.0, 5.0, None),
+        ("claude-opus-5", 5.0, 25.0, 0.50),
+        ("claude-opus-4-8", 5.0, 25.0, 0.50),
+        ("claude-opus-4-7", 5.0, 25.0, 0.50),
+        ("claude-opus-4-6", 5.0, 25.0, 0.50),
+        ("claude-sonnet-5-5", 2.0, 10.0, 0.10),
+        ("claude-sonnet-5", 2.0, 10.0, 0.20),
+        ("claude-sonnet-4-6", 3.0, 15.0, 0.30),
+        ("claude-haiku-5-5", 0.50, 2.50, 0.05),
+        ("claude-haiku-4-5-20251001", 1.0, 5.0, 0.10),
     )
 }
 

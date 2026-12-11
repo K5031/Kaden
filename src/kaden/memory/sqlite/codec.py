@@ -91,11 +91,13 @@ def _strings(value: Any) -> Iterator[str]:
         for v in value:
             yield from _strings(v)
     elif isinstance(value, dict):
-        if value.keys() == {"type", "data"} and isinstance(value["data"], dict) \
+        # A tool's arguments may have these two keys too, with any values.
+        tagged = value.keys() == {"type", "data"} and isinstance(value["type"], str)
+        if tagged and isinstance(value["data"], dict) \
                 and value["type"] in _SKIP_IN_SEARCH:  # a block: without what it skips
             skip = _SKIP_IN_SEARCH[value["type"]]
             value = {k: v for k, v in value["data"].items() if k not in skip}
-        elif value.keys() == {"type", "data"} and value["type"] in BLOCK_TYPES:
+        elif tagged and value["type"] in BLOCK_TYPES:
             value = value["data"]
         for v in value.values() if isinstance(value, dict) else ():
             yield from _strings(v)

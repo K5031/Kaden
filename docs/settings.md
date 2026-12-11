@@ -119,8 +119,10 @@ the spending limit is reached, the answer is no too.
   settings that limit the agent; a startup file or git hook runs commands later.
   Ambient and sub-sessions also never change the main app's data folder. A work
   folder inside the data folder, such as the Ambient agent's home, is not counted. Claude Code
-  protects the same kinds of files. Kaden goes by the files an action names: a command
-  that changes one without naming it, such as `git config --global`, is not caught.
+  protects the same kinds of files. Kaden goes by the files an action names, and where a
+  file tool's path leads through a link: a `notes.txt` that links to `~/.bashrc` counts as
+  `~/.bashrc`. A command that changes one without naming it, such as
+  `git config --global`, or through a link, is not caught.
 - Reading keys and passwords (`.env` files, SSH keys, cloud credentials) has no rule of
   its own, as in Claude Code: in the work folder the agent reads them freely, elsewhere
   the check decides, and it asks for keys. Anything the agent reads goes to your AI
@@ -275,7 +277,8 @@ A hook gets the call as JSON on its input (`tool`, `arguments`, `folder`, and af
 call its `result`) and runs in the conversation's folder, as you, outside the sandbox.
 When it exits with code **2**, what it wrote to standard error goes to the agent: before a
 call, the call is refused with that reason; after one, it is added to the result. Any
-other exit code, or a hook still running after a minute, changes nothing. Hooks also run
+other exit code, or a hook still running after a minute, changes nothing; **Stop** ends a
+hook that is still running a few seconds later. Hooks also run
 for a call you approve from a proposal or a wrap-up card. Kaden's own tools (the plan,
 background work) run no hooks.
 

@@ -44,11 +44,17 @@ classifier decides them.
     in a `.git` folder; in a command, what runs commands later (`.git/config`,
     `.git/hooks`), since `ls .git` or `--exclude-dir=.git` only read; and `.gitconfig`,
     `.gitmodules` and `~/.config/git`.
+  - Links are followed: a path the call names (a relative one from the work folder) that
+    leads elsewhere through a symbolic link is also checked where it leads
+    (`review.leads_to`), since a file tool follows links and a harmless name in the work
+    folder (`notes.txt`) can stand for `~/.bashrc` or Kaden's data. Commands are not
+    resolved. The check reads the file system, so the runtime runs it off the event loop.
 - In `Runtime._gate`, a protected call takes none of the shortcuts: not a saved "always",
   a conversation grant, or the work folder's. Under the automatic level it goes to the
   review, as Claude Code's classifier decides such writes; under the others it asks, with
   the reason on the prompt. A saved "never" still refuses it. The review has no rule of its
-  own that asks without reviewing.
+  own that asks without reviewing. The review is shown, after the call's arguments, where
+  each of its paths leads through a link.
 - Reading credentials is decided as any other call: a read of `.env`, `~/.ssh` or the
   keychain goes through the work folder's shortcut, the read-only level, or the review,
   whose prompt tells it to ask for keys. The user keeps them out with a "never allow".
@@ -70,6 +76,9 @@ classifier decides them.
   under the automatic level, the review refuses reading keys outside the work folder.
 - A write to `.git`, a startup file or Kaden's data folder inside the work folder is
   reviewed or asked about.
+- A link to a protected file, carried by a cloned project or made by a sandboxed command,
+  does not take the shortcuts its harmless name would. A link inside a command
+  (`echo x >> notes.txt`) is not followed.
 - A command that changes a protected file without naming it (`git commit` writing
   `.git`, `git config --global`) is not caught, as with Claude Code's own rule.
 - SPEC.md 16.4 and `docs/settings.md` say the same.
