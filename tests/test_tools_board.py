@@ -1,5 +1,5 @@
 """The board: a tool whose calls the desktop shows in a window of the life's
-(.agents/notes/proposed/2026-12-01-the-board.md)."""
+(.agents/notes/implemented/2026-12-01-the-board.md)."""
 
 from __future__ import annotations
 

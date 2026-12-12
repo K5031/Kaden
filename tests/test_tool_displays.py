@@ -1,6 +1,6 @@
 """Tools a frontend shows (ToolSpec.shown_in) are offered only where the frontend can show
 them (FrontendInfo.shows); life-only tools only to a conversation with a life
-(.agents/notes/proposed/2026-11-30-add-ons.md)."""
+(.agents/notes/implemented/2026-11-30-add-ons.md)."""
 
 from __future__ import annotations
 

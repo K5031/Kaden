@@ -1,5 +1,5 @@
 """Add-ons: optional parts of Kaden, each an extra of its dependencies, installed and
-removed by running uv again (.agents/notes/proposed/2026-11-30-add-ons.md)."""
+removed by running uv again (.agents/notes/implemented/2026-11-30-add-ons.md)."""
 
 from __future__ import annotations
 

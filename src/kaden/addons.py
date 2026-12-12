@@ -2,7 +2,7 @@
 engine), each a Python extra of Kaden's. They are installed and removed by running uv
 again with the extras changed: uv makes Kaden's environment match, so what an add-on
 brought goes with it. Shown under the name of what they give (a tool's, a voice
-provider's), never their packages'. See .agents/notes/proposed/2026-11-30-add-ons.md."""
+provider's), never their packages'. See .agents/notes/implemented/2026-11-30-add-ons.md."""
 
 from __future__ import annotations
 

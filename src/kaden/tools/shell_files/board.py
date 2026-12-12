@@ -1,7 +1,7 @@
 """The board, for the built-in Tools: a call's Markdown, math included, shows in a window on
 the user's desktop, replacing what it showed; or the window closes. The tool only answers;
 the desktop follows its calls (ToolSpec.shown_in). Only a life's. See
-.agents/notes/proposed/2026-12-01-the-board.md."""
+.agents/notes/implemented/2026-12-01-the-board.md."""
 
 from __future__ import annotations
 

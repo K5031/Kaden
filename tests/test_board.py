@@ -1,5 +1,5 @@
 """The board's window: Markdown made HTML in Python, its math left as TeX for KaTeX in
-the page (.agents/notes/proposed/2026-12-01-the-board.md)."""
+the page (.agents/notes/implemented/2026-12-01-the-board.md)."""
 
 from __future__ import annotations
 

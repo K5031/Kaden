@@ -26,7 +26,7 @@ app's; the life runs in another process, and modules never call each other.
   expressions (`FrontendInfo.shows`: the desktop app, and the life's process, told by
   the app with `--shows`), and the runtime names such tools to frontends as it names
   titles and icons (`RuntimeSnapshot.shown_tools`, `ToolTitles.shown`; see
-  [add-ons](../proposed/2026-11-30-add-ons.md)). On a `ToolStarted` of
+  [add-ons](2026-11-30-add-ons.md)). On a `ToolStarted` of
   one, the window shows the call's `expression` on the mascot for a few seconds
   (`Mascot.express`, `EXPRESS_S` 4 s): the chats' through the window's controller
   (`MainWindow._mascot_heard`), the life's through `Life.take_shown` (each call with its display).

@@ -1,7 +1,7 @@
 """The board: a window of the life's where it writes Markdown with math, as its Board tool's
 calls say. The Markdown is made HTML here, each formula left as its TeX in an element;
 the page typesets those with KaTeX, bundled with Kaden. Shown in Qt's web engine, the
-board add-on. See .agents/notes/proposed/2026-12-01-the-board.md."""
+board add-on. See .agents/notes/implemented/2026-12-01-the-board.md."""
 
 from __future__ import annotations
 

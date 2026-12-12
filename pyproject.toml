@@ -69,7 +69,7 @@ desktop = [
     "sherpa-onnx-core>=1.13,<2",  # the libraries; uv does not see sherpa-onnx requires it
 ]
 # The board, where Ambient writes out math: Qt's web engine, for KaTeX
-# (.agents/notes/proposed/2026-12-01-the-board.md).
+# (.agents/notes/implemented/2026-12-01-the-board.md).
 board = [
     "kaden[desktop]",
     "pyside6-webengine>=6.12.0",
