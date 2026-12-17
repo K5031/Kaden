@@ -12,6 +12,7 @@ Change what you need and choose **Save**; only what you changed is saved.
 | Model | The list shows each model's price per million tokens. | At the next step |
 | Model for memory upkeep | A cheaper model for summarizing long conversations. | At the next step |
 | Suggest my next message | Off by default. After a reply in a chat, a guess at what you will send next shows grey in the message box; **Tab** takes it, typing drops it. One small call to the memory upkeep model each time; never in the Ambient view. Kept in `desktop.json`. | At the next reply |
+| Theme, Zoom | On the **Appearance** page, which the Ambient view's settings have too: the colours (your own themes included, see [Your own themes](desktop-app.md#your-own-themes)) and the size of everything. **Open themes folder** opens `~/.kaden/themes/`. Kept in `desktop.json`. | At once |
 | Spending limit | In US dollars; empty means no limit. | At once |
 | What the agent may do | See [Permissions](#permissions). | At the next step |
 | Instructions | Your own instructions: who the agent is to you, how it should talk. They are added after Kaden's built-in guidance on how to work, never in its place. | At the next step |
@@ -27,9 +28,9 @@ another user put in a shared folder above yours is not read. Kaden reads them ag
 an edit applies at once.
 
 Raising or removing the spending limit, or letting the agent do more, asks you to confirm
-first. **Load voice at start**, **Suggest my next message**, **Desktop mascot**, **Mascot
-size**, **Show what they say** and **Keep mascot on top** are the app's own and apply as
-soon as you switch them, without **Save**.
+first. **Load voice at start**, **Suggest my next message**, **Theme**, **Zoom**, **Desktop
+mascot**, **Mascot size**, **Show what they say** and **Keep mascot on top** are the app's
+own and apply as soon as you switch them, without **Save**.
 
 ## Changes that apply at restart
 

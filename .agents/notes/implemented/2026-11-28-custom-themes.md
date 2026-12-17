@@ -23,8 +23,13 @@ As Claude Code does it (`~/.claude/themes/<slug>.json`):
 - **Colours** are `#rrggbb` or `#rgb`, kept as `#rrggbb`. `theme.read_themes` skips an
   unknown name, a colour that does not parse, a `base` it does not know or a file that is
   not a JSON object, and lists each in `CustomTheme.problems`, which the theme's menu item
-  shows as its tooltip: one typo does not cost the rest.
-- **Choosing one**: View → Theme lists System, Light, Dark, then the custom themes by name.
+  shows as its tooltip and the Appearance page under the theme: one typo does not cost
+  the rest.
+- **Choosing one**: View → Theme lists System, Light, Dark, then the custom themes by name;
+  so does Settings' **Appearance** page (the chats' and the life's: the look is the
+  app's), with the zoom and **Open themes folder**, all applied at once without Save
+  (`settings.AppearanceRows`, given `theme.Appearance` by the window). The page was added
+  because users look for the look in Settings; the menu stays as the quick way.
   The choice is saved in `desktop.json` as `custom:<slug>` (`theme.CUSTOM`); a saved slug
   whose file is gone is System. `theme.code_colours()` is the theme in use's code colours
   over the base's; zooming restyles with the theme in use (`theme._style`).

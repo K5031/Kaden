@@ -16,7 +16,7 @@ from __future__ import annotations
 import json
 import math
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, fields, replace
 from pathlib import Path
 
@@ -94,6 +94,17 @@ class LifeBackground:
 
     image: QImage
     dim: float  # how much of the theme's background lies over it, 0 to 1
+
+
+@dataclass(frozen=True)
+class Appearance:
+    """What Settings changes of the look, at once (the theme in use and the zoom are
+    choice() and zoom()): what chooses a theme, what sets the zoom, and the custom themes'
+    folder (None: there is no data folder)."""
+
+    choose: Callable[[str], None]
+    set_zoom: Callable[[float], None]
+    folder: Path | None
 
 
 @dataclass(frozen=True)

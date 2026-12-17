@@ -13,7 +13,8 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import QEvent, QObject, QSignalBlocker, QSize, Qt, Signal
+from PySide6.QtCore import QEvent, QObject, QSignalBlocker, QSize, Qt, QUrl, Signal
+from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QAbstractSpinBox,
     QCheckBox,
@@ -541,6 +542,67 @@ class MascotRows:
 NUMBER_MAX = 1e9  # a spin box needs a top; a number setting has none
 
 
+class AppearanceRows:
+    """The look's rows, in the chats' Settings and the life's alike (the app's): the
+    theme, the custom ones after the built-in, with what of the chosen one's file was
+    skipped; the zoom; and the custom themes' folder. All apply at once."""
+
+    def __init__(self, appearance: theme.Appearance | None) -> None:
+        self._appearance = appearance
+        self.theme = QComboBox()
+        self.problems = text_label("", selectable=False, role="small", tone="warning")
+        self.zoom = QComboBox()
+        for level in theme.ZOOM_LEVELS:
+            self.zoom.addItem(f"{level:.0%}", level)
+        if self.zoom.findData(theme.zoom()) < 0:  # between the levels: desktop.json by hand
+            self.zoom.addItem(f"{theme.zoom():.0%}", theme.zoom())
+        self.zoom.setCurrentIndex(self.zoom.findData(theme.zoom()))
+        self.show_themes()
+        self.open_folder = QPushButton("Open themes folder")
+        self.open_folder.setEnabled(appearance is not None and appearance.folder is not None)
+        for control in (self.theme, self.zoom):
+            control.setEnabled(appearance is not None)
+        if appearance is not None:
+            self.theme.currentIndexChanged.connect(self._choose)
+            self.zoom.currentIndexChanged.connect(
+                lambda _: appearance.set_zoom(self.zoom.currentData()))
+            self.open_folder.clicked.connect(lambda: QDesktopServices.openUrl(
+                QUrl.fromLocalFile(str(appearance.folder))))
+        self.rows = (
+            _setting("Theme", "Kaden's colours. Your own themes are JSON files in the "
+                     "themes folder; saving one restyles Kaden at once.", self.theme),
+            self.problems,
+            _setting("Zoom", "The size of everything; also Ctrl + and Ctrl −.", self.zoom),
+            _setting("Themes folder", "Where your own themes and their pictures go.",
+                     self.open_folder))
+
+    def show_themes(self) -> None:
+        """The themes there are and the one in use, as theme.custom() and choice() say
+        now: again when the theme files change."""
+        with QSignalBlocker(self.theme):
+            self.theme.clear()
+            for key, name in (("system", "System"), ("light", "Light"), ("dark", "Dark")):
+                self.theme.addItem(name, key)
+            for slug, found in sorted(theme.custom().items(),
+                                      key=lambda item: item[1].name.lower()):
+                self.theme.addItem(found.name, theme.CUSTOM + slug)
+            self.theme.setCurrentIndex(max(0, self.theme.findData(theme.choice())))
+        self._show_problems()
+
+    def _choose(self, _index: int) -> None:
+        assert self._appearance is not None
+        self._appearance.choose(self.theme.currentData())
+        self._show_problems()
+
+    def _show_problems(self) -> None:
+        key = str(self.theme.currentData())
+        found = (theme.custom().get(key.removeprefix(theme.CUSTOM))
+                 if key.startswith(theme.CUSTOM) else None)
+        skipped = found.problems if found is not None else ()
+        self.problems.setText("Skipped in its file: " + "; ".join(skipped))
+        self.problems.setVisible(bool(skipped))
+
+
 class ToolSettingRows:
     """The rows of the settings a Tools module declares: a switch, a field, options or a
     number held to its minimum."""
@@ -614,12 +676,14 @@ class LifeSettingsDialog(QDialog):
                  voice: tuple[VoiceMode, str | None, Callable[[str | None], None]]
                  | None = None, restart_due: bool = False,
                  mascot: MascotChoice | None = None,
+                 appearance: theme.Appearance | None = None,
                  install: AddOnWork | None = None) -> None:
         """`memory`: the controller of the life's own view, whose memory its Memory page
         shows (the chats' controller, `controller`, runs the save). `voice`: voice mode,
         the life's own voice (None: the chats') and what sets it, at once. `restart_due`:
         a change saved before waits for them to restart. `mascot`: the desktop mascot's
-        packs and choice (the app's, as in Settings), which apply at once."""
+        packs and choice (the app's, as in Settings), which apply at once. `appearance`: the
+        app's look, as in Settings, applied at once."""
         super().__init__(parent)
         self._controller = controller  # runs the save
         self.settings, self.daily_usd, self.chosen_model = settings, daily_usd, model
@@ -664,6 +728,8 @@ class LifeSettingsDialog(QDialog):
             _setting("Daily amount (US$)", "What their own time may cost a day. Your "
                      "messages always reach them.", self.daily),
             *self.mascot_rows.rows)}
+        self.appearance_rows = AppearanceRows(appearance)
+        pages["Appearance"] = _page("Appearance", *self.appearance_rows.rows)
         if self.tool_rows.rows or self.board_row is not None:
             footer = (text_label(f"A change applies after {name} restarts, except a "
                                  "quick switch, which applies at once.", selectable=False,
@@ -971,9 +1037,11 @@ class SettingsDialog(QDialog):
                  sessions: SubSessions | None = None, *, voice: VoiceMode | None = None,
                  suggest: tuple[bool, Callable[[bool], None]] | None = None,
                  mascot: MascotChoice | None = None,
+                 appearance: theme.Appearance | None = None,
                  install: AddOnWork | None = None) -> None:
         """`suggest`: whether a chat suggests the user's next message, and what sets it.
-        `mascot`: the desktop mascot's packs and choice, which apply at once. `install`:
+        `mascot`: the desktop mascot's packs and choice, which apply at once. `appearance`:
+        the app's look, applied at once. `install`:
         the app's work on add-ons, where it can install them."""
         super().__init__(parent)
         self.runtime, self.controller, self.settings = runtime, controller, settings
@@ -1051,6 +1119,7 @@ class SettingsDialog(QDialog):
         self.mascot_rows = MascotRows(self, mascot, controller,
                                       lambda text: say(self.error, text))
         self.mascot, self.mascot_size = self.mascot_rows.choice, self.mascot_rows.size
+        self.appearance_rows = AppearanceRows(appearance)
         self.pages: dict[str, QWidget] = {
             "General": _page(
                 "General", self.startup_error,
@@ -1069,6 +1138,7 @@ class SettingsDialog(QDialog):
                          "message box; Tab takes it. One small call to the memory upkeep "
                          "model each time.", self.suggest),
                 text_label(AT_RESTART, selectable=False, role="small")),
+            "Appearance": _page("Appearance", *self.appearance_rows.rows),
             "Spending": _page(
                 "Spending", _setting("Spending limit (US$)", f"Kaden stops when it reaches it. "
                          f"{dollars(spent)} spent so far.", self.limit),

@@ -951,10 +951,14 @@ class MainWindow(QMainWindow):
 
     def zoom(self, steps: int) -> None:
         """Make everything larger (steps > 0), smaller, or its normal size (0)."""
+        self.zoom_to(theme.zoom_step(theme.zoom(), steps) if steps else 1.0)
+
+    def zoom_to(self, level: float) -> None:
+        """Everything at `level` of its normal size (one of theme.ZOOM_LEVELS)."""
         app = QApplication.instance()
         assert isinstance(app, QApplication)
         before = theme.zoom()
-        theme.set_zoom(app, theme.zoom_step(before, steps) if steps else 1.0)
+        theme.set_zoom(app, level)
         # The sidebar grows and shrinks with everything else, as Claude's does, keeping the
         # width the user dragged it to in proportion.
         sidebar, rest = self.splitter.sizes()
@@ -970,6 +974,10 @@ class MainWindow(QMainWindow):
         if (chosen := self.theme_actions.get(theme.choice())) is not None:
             chosen.setChecked(True)
         self._show_switches()  # their icons are drawn in the theme's colours
+
+    def appearance(self) -> theme.Appearance:
+        """What Settings shows and changes of the look."""
+        return theme.Appearance(self.set_theme, self.zoom_to, self._themes_dir)
 
     def _fill_custom_themes(self) -> None:
         """The custom themes after the built-in ones, by name; a file's skipped parts in
@@ -1024,6 +1032,8 @@ class MainWindow(QMainWindow):
             self._fill_custom_themes()
             if theme.choice().startswith(theme.CUSTOM) and themes.get(chosen) != before:
                 self.set_theme(theme.choice())  # changed, or gone: System
+            if isinstance(self._dialog, SettingsDialog | LifeSettingsDialog):
+                self._dialog.appearance_rows.show_themes()  # an open Settings' list too
         self.home.command(reload())
 
     # ── startup ───────────────────────────────────────────────────────────
@@ -2173,6 +2183,7 @@ class MainWindow(QMainWindow):
             dialog = SettingsDialog(self, self.runtime, self.home, settings, models, spent,
                                     self.sessions, voice=self.voice,
                                     mascot=self.mascot_choice(mascots),
+                                    appearance=self.appearance(),
                                     install=await self._addons(),
                                     suggest=(self.suggest_next,
                                              lambda on: setattr(self, "suggest_next", on)))
@@ -2242,6 +2253,7 @@ class MainWindow(QMainWindow):
                                         restart_due=settings.restart_needed
                                         or life.model_waits,
                                         mascot=self.mascot_choice(mascots),
+                                        appearance=self.appearance(),
                                         install=await self._addons())
             dialog.saved = saved
             self._dialog = dialog

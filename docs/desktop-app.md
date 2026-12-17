@@ -6,16 +6,17 @@ in the middle, and a message box at the bottom.
 ![The desktop app, light](images/main-light.png)
 
 It follows your computer's light or dark setting, and switches when you change it. To
-keep it light or dark whatever the computer is set to, choose **☰ → View → Theme**; the
-choice is remembered.
+keep it light or dark whatever the computer is set to, choose a theme in **Settings →
+Appearance** (also **☰ → View → Theme**); the choice is remembered.
 
 ![The desktop app, dark](images/main-dark.png)
 
 ### Your own themes
 
 A theme of your own, or one someone shared, is a JSON file in the `themes` folder of
-Kaden's data folder (`~/.kaden/themes/`). It shows in **☰ → View → Theme** by its name,
-and saving the file restyles the app at once.
+Kaden's data folder (`~/.kaden/themes/`; **Settings → Appearance → Open themes folder**
+opens it). It shows in the theme lists by its name, and saving the file restyles the app
+at once.
 
 ```json
 {
@@ -27,7 +28,8 @@ and saving the file restyles the app at once.
 
 Every field is optional. `base` is `light` or `dark` (dark when left out): the theme starts
 from it, and `overrides` changes the colours you name, as `#rrggbb` or `#rgb`. A name or
-colour Kaden does not know is skipped, and the theme's menu item says which.
+colour Kaden does not know is skipped, and the Appearance page (or the theme's menu item)
+says which.
 
 | Name | What it colours |
 |---|---|
@@ -65,7 +67,7 @@ and `life_background_dim`, from 0 (the picture as it is) to 1 (none of it), is h
 of the theme's background lies over it so text stays readable (0.65 when left out).
 Behind the conversation and along the top, a little more of the background lies over it,
 so text stays readable over a bright part of the picture. Your chats keep their plain
-background. A picture that cannot be read is skipped and the theme's menu item says so.
+background. A picture that cannot be read is skipped and the Appearance page says so.
 
 ## Install
 
@@ -186,11 +188,11 @@ another reason, the Settings window opens with the message.
 | Give Kaden more tools | **Settings → Tool servers**: add GitHub, a database and the like. See [More tools](using-kaden.md#more-tools-mcp). |
 | Open work Kaden handed off | Its sub-sessions are listed under the conversation, with a dot while they work: click one to open it there, talk to it, approve its steps or stop it. Click the conversation to go back. Right-click one to resume, change its spending limit, rename, archive or delete it; the limit for new ones is in **Settings**. See [Sub-sessions](concepts.md#sub-sessions). |
 | Fold a project | Conversations are grouped by their folder; click a folder's name to fold or unfold it. |
-| Switch to Ambient | The **Ambient** switch at the top right: the first time, name them and say who they are; then the window becomes their view, without the chat list. Switch it off to go back to your chats: they keep going either way. **☰** at its top left is the usual menu, and the gear at the bottom left opens their own settings, in pages: their name and who they are, their daily amount, their model, their voice (one of your voice provider's, or **Same as your chats**; it applies at once and is how they sound in their view, and **Add…** there makes a recording their voice), the **Voice provider** and **Load voice at start** (the same settings as in your Settings), what you said always or never to in their view, their tools' settings and the [board](#ambients-board) (raising their daily amount, or taking back something you said never to, asks you first, as your Settings do; a change to the model or tools applies after they restart, which **Restart now** in their settings does; **Spectator** applies at once), and their memory: the notes they keep in mind, to read or delete (to change one, tell them). Their model is your chats' unless you choose one of their own there, which then runs all they do, replies included: a cheaper one keeps their cost down. Their provider follows your Settings. **Files** next to their name opens their folder, with whatever they keep there. The screen button beside it, **Spectator**, lets them watch your screen, or stops it, at once: lit while they can see (see [Letting Ambient watch your screen](using-kaden.md#letting-ambient-watch-your-screen)). See [Ambient](concepts.md#ambient). |
+| Switch to Ambient | The **Ambient** switch at the top right: the first time, name them and say who they are; then the window becomes their view, without the chat list. Switch it off to go back to your chats: they keep going either way. **☰** at its top left is the usual menu, and the gear at the bottom left opens their own settings, in pages: Kaden's theme and zoom (the same as in your Settings), their name and who they are, their daily amount, their model, their voice (one of your voice provider's, or **Same as your chats**; it applies at once and is how they sound in their view, and **Add…** there makes a recording their voice), the **Voice provider** and **Load voice at start** (the same settings as in your Settings), what you said always or never to in their view, their tools' settings and the [board](#ambients-board) (raising their daily amount, or taking back something you said never to, asks you first, as your Settings do; a change to the model or tools applies after they restart, which **Restart now** in their settings does; **Spectator** applies at once), and their memory: the notes they keep in mind, to read or delete (to change one, tell them). Their model is your chats' unless you choose one of their own there, which then runs all they do, replies included: a cheaper one keeps their cost down. Their provider follows your Settings. **Files** next to their name opens their folder, with whatever they keep there. The screen button beside it, **Spectator**, lets them watch your screen, or stops it, at once: lit while they can see (see [Letting Ambient watch your screen](using-kaden.md#letting-ambient-watch-your-screen)). See [Ambient](concepts.md#ambient). |
 | Change the model | Click the model's name under the message box, or **☰ → Model**. |
 | Change what Kaden may do on its own | Click the mode under the message box (Auto, Work folder, Read only, Ask first, No tools). Letting it do more asks you first. See [Permissions](settings.md#permissions). |
-| Change settings | The gear at the bottom left, or **Ctrl+,**. Settings has sections down the left: General, Spending, Permissions, Instructions, Tools (when the tools have settings), Memory and Tool servers. Tool settings apply after a restart. |
-| Make everything larger or smaller | **Ctrl +** and **Ctrl −** (also in **☰ → View**); **Ctrl+0** goes back to normal. Kaden remembers the size. |
+| Change settings | The gear at the bottom left, or **Ctrl+,**. Settings has sections down the left: General, Appearance, Spending, Permissions, Instructions, Tools (when the tools have settings), Memory and Tool servers. Tool settings apply after a restart. |
+| Make everything larger or smaller | **Ctrl +** and **Ctrl −** (also in **☰ → View**, and **Zoom** in **Settings → Appearance**); **Ctrl+0** goes back to normal. Kaden remembers the size. |
 
 Each conversation in the list shows its name, when it was last used, and the start of its
 first message. Until Kaden names a conversation, the start of its first message is its

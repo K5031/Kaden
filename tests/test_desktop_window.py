@@ -1666,7 +1666,7 @@ async def test_settings_has_sections_with_memory_and_tool_servers(make, qapp):
     window, controller, _ = await open_window(h)
     dialog = SettingsDialog(window, h.runtime, controller, await h.runtime.settings(), [], 0.0)
     assert [dialog.nav.item(i).text() for i in range(dialog.nav.count())] == [
-        "General", "Spending", "Permissions", "Instructions", "Memory", "Tool servers"]
+        "General", "Appearance", "Spending", "Permissions", "Instructions", "Memory", "Tool servers"]
     assert dialog.windowFlags() & Qt.WindowType.FramelessWindowHint
     dialog.show_page("Memory")
     assert dialog.stack.currentWidget() is dialog.memory
@@ -4210,9 +4210,9 @@ async def test_the_lifes_settings_are_pages_that_do_not_grow(make, qapp):
     for _ in range(3):
         qapp.processEvents()
     assert [dialog.nav.item(i).text() for i in range(dialog.nav.count())] == [
-        "General", "Tools", "Saved answers", "Memory"]
+        "General", "Appearance", "Tools", "Saved answers", "Memory"]
     assert dialog.height() < 800  # not one row more per answer
-    dialog.nav.setCurrentRow(2)
+    dialog.show_page("Saved answers")
     assert dialog.stack.currentWidget().isVisible()
     dialog.close()
 
@@ -5305,3 +5305,72 @@ async def test_a_message_that_was_not_taken_comes_back_to_the_box(make, qapp, mo
     window.input.setPlainText("and more")  # typed before the answer came
     await eventually(lambda: window.input.toPlainText() == "a long thought\nand more")
     window.close()
+
+
+async def test_the_look_is_chosen_on_an_appearance_page(
+        make, qapp, system_theme, unzoomed, tmp_path, monkeypatch):
+    """Settings, the chats' and the life's alike, has the theme (with the custom ones and
+    what of their files was skipped), the zoom and the themes' folder, applied at once."""
+    from kaden.frontends.desktop import settings as settings_module
+
+    folder = tmp_path / "themes"
+    folder.mkdir()
+    (folder / "fox.json").write_text(json.dumps(FOX))
+    await window_module.load_themes(folder)
+    h: Harness = await make()
+    await h.start()
+    controller = Controller(h.runtime, ConversationModel())
+    window = MainWindow(h.runtime, controller, tmp_path / "desktop.json")
+    asyncio.create_task(controller.run())
+    opened: list[Any] = []
+    monkeypatch.setattr(settings_module.QDesktopServices, "openUrl", opened.append)
+    for dialog in (SettingsDialog(window, h.runtime, controller, await h.runtime.settings(),
+                                  [], 0.0, appearance=window.appearance()),
+                   LifeSettingsDialog(window, controller, "Ahri", "",
+                                      await h.runtime.settings(), 1.0, memory=controller,
+                                      appearance=window.appearance())):
+        theme.set_theme(qapp, "system")
+        rows = dialog.appearance_rows
+        assert "Appearance" in dialog.pages
+        names = [rows.theme.itemText(i) for i in range(rows.theme.count())]
+        assert names == ["System", "Light", "Dark", "Fox Den"]
+        assert rows.theme.currentData() == "system" and rows.problems.isHidden()
+        rows.theme.setCurrentIndex(rows.theme.findData("custom:fox"))
+        assert theme.choice() == "custom:fox" and window.theme_actions["custom:fox"].isChecked()
+        assert "sparkles" in rows.problems.text() and not rows.problems.isHidden()
+        assert rows.zoom.currentData() == 1.0
+        rows.zoom.setCurrentIndex(rows.zoom.findData(1.25))
+        assert theme.zoom() == 1.25
+        theme.set_zoom(qapp, 1.0)
+        rows.open_folder.click()
+        assert opened.pop().toLocalFile() == str(folder)
+        dialog.reject()
+    # An open page follows the theme files: one added shows, one gone is System.
+    dialog = SettingsDialog(window, h.runtime, controller, await h.runtime.settings(), [],
+                            0.0, appearance=window.appearance())
+    window._dialog = dialog
+    rows = dialog.appearance_rows
+    rows.theme.setCurrentIndex(rows.theme.findData("custom:fox"))
+    (folder / "moss.json").write_text('{"name": "Moss", "base": "light"}')
+    (folder / "fox.json").unlink()
+    window._reload_themes()
+    await eventually(lambda: rows.theme.findData("custom:moss") >= 0)
+    assert rows.theme.findData("custom:fox") < 0 and rows.theme.currentData() == "system"
+    assert rows.problems.isHidden()
+    dialog.reject()
+    # A zoom between the levels (desktop.json written by hand) shows as itself.
+    theme.set_zoom(qapp, 1.3)
+    dialog = SettingsDialog(window, h.runtime, controller, await h.runtime.settings(), [],
+                            0.0, appearance=window.appearance())
+    assert dialog.appearance_rows.zoom.currentText() == "130%"
+    dialog.reject()
+    theme.set_zoom(qapp, 1.0)
+    # Without a data folder, there is no folder to open.
+    bare = MainWindow(h.runtime, controller)
+    dialog = SettingsDialog(bare, h.runtime, controller, await h.runtime.settings(), [], 0.0,
+                            appearance=bare.appearance())
+    assert not dialog.appearance_rows.open_folder.isEnabled()
+    dialog.reject()
+    theme.set_custom({})
+    window.close()
+    bare.close()
