@@ -176,7 +176,7 @@ class VoiceRows:
         self._parent, self._mode, self._controller = parent, mode, controller
         self._own, self.natural = own, natural
         self._own_voice = own[0] if own is not None else None
-        # Who speaks (Chatterbox, where installed, or Kokoro), then in which of its voices.
+        # Who speaks (Kokoro, or Chatterbox where installed), then in which of its voices.
         self.provider = QComboBox()
         self.provider.addItems(mode.providers() if mode is not None else [KOKORO])
         self.voice = QComboBox()

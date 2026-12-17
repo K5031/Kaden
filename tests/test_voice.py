@@ -783,8 +783,15 @@ def prepared(source: Path, target: Path) -> None:
 
 async def test_with_the_natural_voice_installed_it_speaks_as_itself_or_a_recording(tmp_path):
     """Chatterbox: its own voice, and any copied from a recording the user adds; the
-    recording is kept in the voice folder and listed the next time."""
-    from kaden.frontends.desktop.voice.mode import CHATTERBOX, KOKORO, NATURAL, VoiceMode
+    recording is kept in the voice folder and listed the next time. Kokoro, light on the
+    CPU, speaks until the user chooses the natural voice: a game keeps the GPU."""
+    from kaden.frontends.desktop.voice.mode import (
+        CHATTERBOX,
+        DEFAULT_VOICE,
+        KOKORO,
+        NATURAL,
+        VoiceMode,
+    )
 
     engine, speaker = ScriptedEngine(), Speaker()
     folder = tmp_path / "voice"
@@ -795,7 +802,12 @@ async def test_with_the_natural_voice_installed_it_speaks_as_itself_or_a_recordi
                          models=(), natural=True, prepare=prepared)
 
     mode = natural()
-    assert mode.voices() == [NATURAL] and mode.voice == NATURAL
+    assert mode.providers() == [KOKORO, CHATTERBOX]
+    assert mode.provider == KOKORO and mode.voice == DEFAULT_VOICE
+    await mode.restore(None)
+    assert mode.provider == KOKORO and mode.voice == DEFAULT_VOICE
+    mode.set_voice(NATURAL)
+    assert mode.voices() == [NATURAL] and mode.provider == CHATTERBOX
     recording = tmp_path / "Grandpa.wav"
     recording.write_bytes(b"RIFF")
     assert await mode.add_recording(recording) == "Grandpa"
@@ -1272,8 +1284,9 @@ async def test_the_voice_provider_is_chosen_apart_from_its_voices(tmp_path, monk
     monkeypatch.setattr(voice_mode, "_kokoro", maker("kokoro"))
     mode = VoiceMode(Controller(), tmp_path, yes, microphone=FakeMicrophone,
                      speaker=Speaker, natural=True)
+    mode.set_voice(NATURAL)  # the natural voice chosen: Kokoro speaks first
     monkeypatch.setattr(download, "missing", lambda folder, models: [])
-    assert mode.providers() == [CHATTERBOX, KOKORO] and mode.provider == CHATTERBOX
+    assert mode.providers() == [KOKORO, CHATTERBOX] and mode.provider == CHATTERBOX
     assert mode.voices() == [NATURAL] and mode.models() == download.models(natural=True)
     mode.toggle_speaker()
     await eventually(lambda: mode.spoken and [k for k, _ in made] == ["natural"])
@@ -1302,7 +1315,7 @@ def test_without_the_natural_voice_kokoro_is_the_one_provider(tmp_path):
 async def test_switching_engine_with_voice_off_frees_the_one_loaded(tmp_path, monkeypatch):
     from kaden.frontends.desktop.voice import download
     from kaden.frontends.desktop.voice import mode as voice_mode
-    from kaden.frontends.desktop.voice.mode import VoiceMode
+    from kaden.frontends.desktop.voice.mode import NATURAL, VoiceMode
 
     natural = ScriptedEngine()
     monkeypatch.setattr(voice_mode, "_chatterbox", lambda _folder: natural)
@@ -1310,6 +1323,7 @@ async def test_switching_engine_with_voice_off_frees_the_one_loaded(tmp_path, mo
     monkeypatch.setattr(download, "missing", lambda folder, models: [])
     mode = VoiceMode(Controller(), tmp_path, yes, microphone=FakeMicrophone,
                      speaker=Speaker, natural=True)
+    mode.set_voice(NATURAL)  # the natural voice chosen: Kokoro speaks first
     mode.hold()  # settings open: kept between previews
     await mode.preview()
     mode.set_voice("Michael")
@@ -1384,6 +1398,7 @@ async def test_saying_no_to_the_other_engines_models_keeps_the_voice_speaking(
 
     mode = VoiceMode(Controller(), tmp_path, no, microphone=FakeMicrophone, speaker=Speaker,
                      natural=True)
+    mode.set_voice(NATURAL)  # the natural voice chosen: Kokoro speaks first
     mode.toggle_speaker()
     await eventually(lambda: mode.spoken)
     mode.set_voice("Bella")
@@ -1397,6 +1412,7 @@ async def test_a_recording_cannot_take_a_kokoro_voices_name(tmp_path):
 
     mode = VoiceMode(Controller(), tmp_path, yes, models=(), natural=True,
                      prepare=prepared)
+    mode.set_voice(NATURAL)  # the natural voice chosen: Kokoro speaks first
     heart = tmp_path / "Heart.wav"
     heart.write_bytes(b"RIFF")
     with pytest.raises(ValueError, match="Heart"):
@@ -1405,24 +1421,17 @@ async def test_a_recording_cannot_take_a_kokoro_voices_name(tmp_path):
 
 
 async def test_switching_engine_keeps_a_voice_loaded_at_start_loaded(tmp_path, monkeypatch):
-    from kaden.frontends.desktop.voice.mode import VoiceMode
+    from kaden.frontends.desktop.voice.mode import NATURAL, VoiceMode
 
     made = kinds(monkeypatch)
     mode = VoiceMode(Controller(), tmp_path, yes, microphone=FakeMicrophone, speaker=Speaker,
                      natural=True)
+    mode.set_voice(NATURAL)  # the natural voice chosen: Kokoro speaks first
     mode.load_at_start = True
     await mode.preload()
     mode.set_voice("Nicole")
     await eventually(lambda: [k for k, _ in made] == ["natural", "kokoro"]
                      and mode._engine is made[1][1])
-
-
-async def test_with_nothing_saved_the_natural_voice_speaks(tmp_path):
-    from kaden.frontends.desktop.voice.mode import CHATTERBOX, NATURAL, VoiceMode
-
-    mode = VoiceMode(Controller(), tmp_path, yes, models=(), natural=True)
-    await mode.restore(None)
-    assert mode.provider == CHATTERBOX and mode.voice == NATURAL
 
 
 async def test_two_voices_chosen_while_asked_ask_once_and_a_no_keeps_what_speaks(
@@ -1439,6 +1448,7 @@ async def test_two_voices_chosen_while_asked_ask_once_and_a_no_keeps_what_speaks
 
     mode = VoiceMode(Controller(), tmp_path, ask, microphone=FakeMicrophone, speaker=Speaker,
                      natural=True)
+    mode.set_voice(NATURAL)  # the natural voice chosen: Kokoro speaks first
     mode.toggle_speaker()
     await eventually(lambda: mode.spoken)
     mode.set_voice("Bella")

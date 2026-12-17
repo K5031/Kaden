@@ -49,8 +49,8 @@ the user agrees (`voice/download.py`); a model is in place only once it is whole
 goes in and out through Qt Multimedia (`voice/audio.py`). Nothing of this is imported
 until voice mode is first turned on.
 
-Where an NVIDIA GPU and the `voice-gpu` extra are there, Chatterbox speaks instead of
-Kokoro: see [a natural voice on the GPU](2026-11-22-natural-voice-on-the-gpu.md).
+Where an NVIDIA GPU and the `voice-gpu` extra are there and the user chooses it,
+Chatterbox speaks instead of Kokoro: see [a natural voice on the GPU](2026-11-22-natural-voice-on-the-gpu.md).
 
 sherpa-onnx is held below version 2: version 2.0.1 speaks Kokoro only from a word list
 and leaves out every word that is not in it (plurals, names), where 1.13 falls back to

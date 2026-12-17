@@ -113,7 +113,8 @@ settings, **Chatterbox** sits under Voice provider: **Install** adds it, **Remov
 away again. It keeps going if you close the settings; **Cancel** stops an install while it is
 still downloading, before Kaden is changed. Quitting then stops it too; once Kaden is
 being changed, Kaden closes when it is done. When it is done, **Restart Kaden** starts
-Kaden again with it. That works when Kaden was installed from a checkout with `uv tool
+Kaden again with it; then choose **Chatterbox** under Voice provider, as Kokoro stays the
+default. That works when Kaden was installed from a checkout with `uv tool
 install --editable` on Python 3.14; otherwise install it with Kaden yourself, from PyPI:
 
 ```bash

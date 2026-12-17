@@ -34,7 +34,8 @@ logger = logging.getLogger(__name__)
 # American English speakers, by their number in kokoro-multi-lang-v1_0.
 KOKORO_VOICES = {"Heart": 3, "Bella": 2, "Nicole": 6, "Michael": 16, "Fenrir": 14}
 DEFAULT_VOICE = "Heart"
-# Who speaks: the natural voice, Chatterbox, where it is installed; Kokoro always.
+# Who speaks: Kokoro always, and first: light, on the CPU, so a game keeps the GPU; the
+# natural voice, Chatterbox, where it is installed and chosen.
 CHATTERBOX, KOKORO = "Chatterbox", "Kokoro"
 SAMPLE = "Hi, I'm Kaden. This is how I sound when we talk."
 STATUS = {State.LISTENING: "Listening…", State.THINKING: "Thinking…",
@@ -217,7 +218,7 @@ class VoiceMode(QObject):
         return closing
 
     def providers(self) -> list[str]:
-        return [CHATTERBOX, KOKORO] if self.natural else [KOKORO]
+        return [KOKORO, CHATTERBOX] if self.natural else [KOKORO]
 
     @property
     def provider(self) -> str:

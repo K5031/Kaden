@@ -1,6 +1,6 @@
 # Agent Note: A natural voice on the GPU
 
-Status: implemented — with an NVIDIA GPU and the optional `voice-gpu` install, Kaden speaks with Chatterbox, in its own voice or one copied from a recording; elsewhere with Kokoro
+Status: implemented — with an NVIDIA GPU and the optional `voice-gpu` install, Kaden can speak with Chatterbox, chosen as the voice provider, in its own voice or one copied from a recording; with Kokoro by default and elsewhere
 
 ## Problem
 
@@ -13,8 +13,11 @@ models at speaking speed.
 ## Decision
 
 - **Chatterbox** (Resemble AI, open source, MIT, `voice/natural.py`) speaks where the
-  `voice-gpu` extra is installed (`chatterbox-tts`, which brings PyTorch with CUDA).
-  Otherwise Kokoro speaks. Silero hears when the user talks either way; `SherpaEngine`
+  `voice-gpu` extra is installed (`chatterbox-tts`, which brings PyTorch with CUDA) and
+  the user chose it. Kokoro speaks otherwise: it is the default even with Chatterbox
+  installed, as Kaden is to be light beside a game, and Chatterbox holds about 5 GB of
+  GPU memory and computes on the GPU at each sentence. Silero hears when the user talks
+  either way; `SherpaEngine`
   hands speaking to a `Speech` (`Kokoro` or `Chatterbox`) and transcribing to a
   `Listener` (`Parakeet`, or [Whisper on the GPU](2026-11-23-whisper-listens-on-the-gpu.md)
   with the natural voice).
@@ -24,11 +27,11 @@ models at speaking speed.
   Python 3.14 only (it holds PyTorch at 2.6 below that). The extra installs nothing on
   older Pythons, so there Kaden speaks with Kokoro.
 - **Its weights** (3.2 GB) are fetched into Kaden's voice folder with the other speech
-  models and the same question, not into Hugging Face's cache. Kokoro's model is fetched
-  only once one of its voices is chosen.
+  models and the same question, not into Hugging Face's cache, once Chatterbox is chosen;
+  Kokoro's, as the default, when voice is first turned on.
 - **The voice provider** (Settings → General → Voice provider, `VoiceMode.providers`):
-  **Chatterbox** or **Kokoro**, chosen apart from the voices, each with its own:
-  Chatterbox's own (**Natural**) and any copied from a recording the user adds (Voice →
+  **Kokoro** (first, the default) or **Chatterbox**, chosen apart from the voices, each
+  with its own: Chatterbox's own (**Natural**) and any copied from a recording the user adds (Voice →
   Add…, kept in the voice folder under the file's name); Kokoro's five named voices,
   light on the CPU. The provider picks the engine: another one frees the loaded engine
   and loads its own, at once while voice is on. Without the natural voice, Kokoro alone,

@@ -2532,6 +2532,7 @@ async def test_a_voice_is_added_from_a_recording_in_settings(make, qapp, tmp_pat
 
     voice = VoiceMode(controller, tmp_path / "voice", yes, models=(), natural=True,
                       prepare=lambda source, target: target.write_bytes(source.read_bytes()))
+    voice.set_voice(NATURAL)  # chosen: Kokoro speaks first
     dialog = SettingsDialog(window, h.runtime, controller, await h.runtime.settings(), [],
                             0.0, voice=voice)
     assert not dialog.voice_rows.add.isHidden() and dialog.voice_rows.voice.currentText() == NATURAL
@@ -2580,6 +2581,7 @@ async def test_the_lifes_settings_have_the_same_voice_rows(make, qapp, tmp_path)
 
     voice = VoiceMode(controller, tmp_path / "voice", yes, models=(), natural=True,
                       prepare=lambda source, target: target.write_bytes(source.read_bytes()))
+    voice.set_voice(NATURAL)  # chosen: Kokoro speaks first
     own: list[str | None] = [None]
     dialog = LifeSettingsDialog(window, controller, "Ahri", "", await h.runtime.settings(),
                                 1.0, memory=controller,

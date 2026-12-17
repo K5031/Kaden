@@ -12,7 +12,7 @@ more than models trained on more varied speech.
 ## Decision
 
 - Where the [natural voice](2026-11-22-natural-voice-on-the-gpu.md) speaks (the
-  `voice-gpu` extra and an NVIDIA GPU), Whisper large-v3-turbo (OpenAI, MIT, 809M
+  `voice-gpu` extra, an NVIDIA GPU, and Chatterbox chosen), Whisper large-v3-turbo (OpenAI, MIT, 809M
   parameters) transcribes (`natural.Whisper`), on the GPU in half precision, through
   `transformers`, which that extra already installs. English is set, not detected.
 - Silero VAD still hears when the user starts and stops talking; only the transcribing
