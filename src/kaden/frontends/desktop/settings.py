@@ -1,4 +1,5 @@
-"""The settings dialogs: the app's, Continuous's, and the tool servers'.
+"""The settings dialogs: Settings (the app's, the chats' and Ambient's), and the tool
+servers'.
 
 Dialogs use open() and signals, never exec(): exec() would run a nested event loop inside
 the qasync loop that also runs the runtime.
@@ -9,7 +10,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 from collections.abc import Awaitable, Callable, Sequence
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -161,20 +162,20 @@ def _no_wheel_changes(dialog: QDialog) -> None:
 
 
 class VoiceRows:
-    """The voice's rows, in the chats' Settings and the life's alike: the provider and
-    whether voice loads at start (the app's, one setting in both), and a voice with Play,
-    and Add… and remove for voices from a recording. The voice is the chats' (`own`
-    None), or the life's: `own` is its voice (None: the chats') and what sets it. All
-    apply at once."""
+    """A voice's rows: the provider and whether voice loads at start (the app's,
+    `app_rows`), and the voice with Play, and Add… and remove for voices from a recording
+    (`voice_row`). The voice is the chats' (`own` None), or the life's: `own` is its voice
+    (None: the chats') and what sets it. All apply at once."""
 
     def __init__(self, parent: QDialog, mode: VoiceMode | None, controller: Controller,
-                 describe: str,
+                 title: str, describe: str,
                  own: tuple[str | None, Callable[[str | None], None]] | None = None,
                  natural: QWidget | None = None) -> None:
         """`natural`: the row that installs or removes the natural voice (Chatterbox),
         under the provider."""
         self._parent, self._mode, self._controller = parent, mode, controller
         self._own, self.natural = own, natural
+        self.after: Callable[[], None] = lambda: None  # told when the voices may differ
         self._own_voice = own[0] if own is not None else None
         # Who speaks (Kokoro, or Chatterbox where installed), then in which of its voices.
         self.provider = QComboBox()
@@ -197,27 +198,30 @@ class VoiceRows:
             mode.hold()  # trying voices loads them once, freed when the settings close
             mode.changed.connect(self._show)  # one taken back (its models refused)
             parent.finished.connect(lambda _result: self._let_go())
-            self.provider.currentTextChanged.connect(self._choose_provider)
+            if own is None:  # the app's: shown with the chats' voice
+                self.provider.currentTextChanged.connect(self._choose_provider)
+                self.load.toggled.connect(lambda on: setattr(mode, "load_at_start", on))
             self.voice.currentIndexChanged.connect(self._choose)
             self.play.clicked.connect(lambda: controller.command(mode.preview()))
             self.add.clicked.connect(self._choose_recording)
             self.remove.clicked.connect(self._confirm_removal)
             self.load.setChecked(mode.load_at_start)
-            self.load.toggled.connect(lambda on: setattr(mode, "load_at_start", on))
         row = QHBoxLayout()
         for widget in (self.voice, self.play, self.add, self.remove):
             row.addWidget(widget)
-        self.provider_row = _setting(
-            "Voice provider", "Chatterbox: natural, and copies a voice from a recording; on "
-            "an NVIDIA GPU. Kokoro: light, on the CPU. The same for your chats and "
-            "Ambient.", self.provider)
-        self.provider_row.setVisible(self.provider.count() > 1)
-        self.rows = (
-            self.provider_row,
-            *((natural,) if natural is not None else ()),
-            _setting("Voice", describe, row),
-            _setting("Load voice at start", "Ready at the first click. Uses memory while "
-                     "Kaden runs.", self.load))
+        self.voice_row = _setting(title, describe, row)
+        self.app_rows: tuple[QWidget, ...] = ()  # the chats' rows only: one setting
+        if own is None:
+            self.provider_row = _setting(
+                "Voice provider", "Chatterbox: natural, and copies a voice from a recording; "
+                "on an NVIDIA GPU. Kokoro: light, on the CPU. The same for your chats and "
+                "Ambient.", self.provider)
+            self.provider_row.setVisible(self.provider.count() > 1)
+            self.app_rows = (
+                self.provider_row,
+                *((natural,) if natural is not None else ()),
+                _setting("Load voice at start", "Ready at the first click. Uses memory "
+                         "while Kaden runs.", self.load))
 
     def _let_go(self) -> None:
         assert self._mode is not None
@@ -262,6 +266,7 @@ class VoiceRows:
         if self._mode is not None:
             self._mode.set_provider(name)
             self._show()
+            self.after()
 
     def _choose(self, _index: int) -> None:
         chosen = self.voice.currentData()
@@ -301,6 +306,7 @@ class VoiceRows:
             self._own_voice = name
             self._own[1](name)
         self._show()
+        self.after()
 
     def _confirm_removal(self) -> None:
         name = self.voice.currentData()
@@ -313,6 +319,7 @@ class VoiceRows:
         assert self._mode is not None
         await self._mode.remove_recording(name)
         self._show()
+        self.after()
 
 
 def _addon_row(work: AddOnWork | None, extra: str) -> AddOnRow | None:
@@ -664,211 +671,140 @@ class ToolSettingRows:
         return values
 
 
-class LifeSettingsDialog(QDialog):
-    """The life's own settings: its name and who it is, and what its own time may cost a
-    day (at once); its model and what its tools declare (when its process starts again).
-    Its provider follows the user's chats."""
+@dataclass(frozen=True)
+class LifeChange:
+    """What Save changes of the life's: its name and who it is (None if unchanged), its
+    daily amount (UNCHANGED if it is not), the tool settings changed, the saved answers
+    kept (None if unchanged) and its model (UNCHANGED if it is not)."""
+    identity: tuple[str, str] | None
+    daily: Any
+    tools: dict[str, ToolValue]
+    rules: tuple[PermissionRule, ...] | None
+    model: Any
 
-    def __init__(self, parent: QWidget, controller: Controller, name: str, about: str,
-                 settings: Settings, daily_usd: float | None, *,
-                 models: Sequence[ModelInfo] = (), model: str | None = None,
-                 memory: Controller,
-                 voice: tuple[VoiceMode, str | None, Callable[[str | None], None]]
-                 | None = None, restart_due: bool = False,
-                 mascot: MascotChoice | None = None,
-                 appearance: theme.Appearance | None = None,
-                 install: AddOnWork | None = None) -> None:
-        """`memory`: the controller of the life's own view, whose memory its Memory page
-        shows (the chats' controller, `controller`, runs the save). `voice`: voice mode,
-        the life's own voice (None: the chats') and what sets it, at once. `restart_due`:
-        a change saved before waits for them to restart. `mascot`: the desktop mascot's
-        packs and choice (the app's, as in Settings), which apply at once. `appearance`: the
-        app's look, as in Settings, applied at once."""
-        super().__init__(parent)
-        self._controller = controller  # runs the save
-        self.settings, self.daily_usd, self.chosen_model = settings, daily_usd, model
-        self.identity = (name, about)
-        self.restart_due = restart_due
-        self.setWindowTitle(f"Settings · {name}")
-        self.resize(780, 600)  # pages scroll: it keeps this size however much they hold
-        self.name = QLineEdit(name)
+    @property
+    def empty(self) -> bool:
+        return (self.identity is None and self.daily is UNCHANGED and not self.tools
+                and self.rules is None and self.model is UNCHANGED)
+
+
+@dataclass(frozen=True)
+class LifeSettings:
+    """What the life's pages of Settings show, and what saves them. `memory`: the
+    controller of the life's view, whose memory its Memory page shows. `voice`: its own
+    voice (None: the chats'), with `set_voice`, which applies at once. `restart_due`: a
+    change saved before waits for it to restart. `saved`: sends a change, and restarts
+    it when told to."""
+    name: str
+    about: str
+    settings: Settings
+    daily_usd: float | None
+    memory: Controller
+    saved: Callable[[LifeChange, bool], Awaitable[None]]
+    models: Sequence[ModelInfo] = ()
+    model: str | None = None
+    voice: str | None = None
+    set_voice: Callable[[str | None], None] = lambda _voice: None
+    restart_due: bool = False
+
+
+class LifePages:
+    """The life's own pages of Settings: its name and who it is, and what its own time
+    may cost a day (on Save); its model and what its tools declare (when its process
+    starts again); its saved answers and memory. Its provider follows the user's
+    chats'."""
+
+    def __init__(self, parent: QDialog, life: LifeSettings, mode: VoiceMode | None,
+                 controller: Controller, install: AddOnWork | None) -> None:
+        self.life = life
+        self.restart_due = life.restart_due
+        self.name = QLineEdit(life.name)
         self.name.setPlaceholderText(NAME)
-        self.about = QPlainTextEdit(about)
+        self.about = QPlainTextEdit(life.about)
         self.about.setPlaceholderText("Personality, interests, how they talk… or leave it to them")
         self.about.setMaximumHeight(96)
-        self.daily = QLineEdit("" if daily_usd is None else f"{daily_usd:g}")
+        self.daily = QLineEdit("" if life.daily_usd is None else f"{life.daily_usd:g}")
         self.daily.setPlaceholderText("No limit")
         self.model = QComboBox()
         self.model.addItem("Same as your chats", None)
-        for info in models:
+        for info in life.models:
             self.model.addItem(info.name or info.id, info.id)
-        if model is not None and self.model.findData(model) < 0:
-            self.model.addItem(model, model)  # one the provider no longer lists
-        self.model.setCurrentIndex(max(0, self.model.findData(model)))
-        self.tool_rows = ToolSettingRows(settings.tool_settings)
-        self.answers = SavedAnswers(settings.permission_rules)
+        if life.model is not None and self.model.findData(life.model) < 0:
+            self.model.addItem(life.model, life.model)  # one the provider no longer lists
+        self.model.setCurrentIndex(max(0, self.model.findData(life.model)))
+        self.tool_rows = ToolSettingRows(life.settings.tool_settings)
+        self.answers = SavedAnswers(life.settings.permission_rules)
         self.voice_rows = VoiceRows(
-            self, voice[0] if voice is not None else None, controller,
-            "When you talk with them; one of your voice provider's. Applies at once.",
-            own=voice[1:] if voice is not None else (None, lambda _voice: None),
-            natural=_addon_row(install, "voice-gpu"))
+            parent, mode, controller, "Ambient's voice",
+            "When you talk with them; one of your voice provider's.",
+            own=(life.voice, life.set_voice))
         self.board_row = _addon_row(install, "board")  # where they write out what they explain
-        self.error = error_label()
-        self.mascot_rows = MascotRows(self, mascot, controller,
-                                      lambda text: say(self.error, text))
-        self.mascot, self.mascot_size = self.mascot_rows.choice, self.mascot_rows.size
-        pages: dict[str, QWidget] = {"General": _page(
+        self.pages: dict[str, QWidget] = {"General": _page(
             "General",
             _setting("Name", "What they are called.", self.name),
             _setting("Who they are", "In your words. Applies at once.", self.about,
                      below=True),
             _setting("Model", "Runs all they do: replies, their own time, upkeep. Applies "
                      "after they restart.", self.model),
-            *self.voice_rows.rows,
             _setting("Daily amount (US$)", "What their own time may cost a day. Your "
-                     "messages always reach them.", self.daily),
-            *self.mascot_rows.rows)}
-        self.appearance_rows = AppearanceRows(appearance)
-        pages["Appearance"] = _page("Appearance", *self.appearance_rows.rows)
+                     "messages always reach them.", self.daily))}
         if self.tool_rows.rows or self.board_row is not None:
-            footer = (text_label(f"A change applies after {name} restarts, except a "
-                                 "quick switch, which applies at once.", selectable=False,
+            footer = (text_label("A change applies after they restart, except a quick "
+                                 "switch, which applies at once.", selectable=False,
                                  role="small"),) if self.tool_rows.rows else ()
-            pages["Tools"] = _page("Tools", *(
+            self.pages["Tools"] = _page("Tools", *(
                 (self.board_row,) if self.board_row is not None else ()),
                 *self.tool_rows.rows, *footer)
-        pages["Saved answers"] = _page("Saved answers", _setting(
+        self.pages["Saved answers"] = _page("Saved answers", _setting(
             "Saved answers", "What you said always or never to in their view. Theirs, apart "
             "from your chats'.", self.answers, below=True))
         # What they keep in mind, as the chats' memory is: their own notes.
-        self.memory = pages["Memory"] = MemoryDialog(self, memory, embedded=True, its_own=True)
-        self.pages = pages
-        self.nav = QListWidget(objectName="settingsNav")
-        self.nav.setFixedWidth(170)
-        self.stack = QStackedWidget()
-        for title, page in pages.items():
-            item = QListWidgetItem(title)
-            item.setSizeHint(QSize(0, 34))
-            self.nav.addItem(item)
-            self.stack.addWidget(page)
-        self.nav.currentRowChanged.connect(self._page_changed)
-        self.nav.setCurrentRow(0)
-        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save
-                                   | QDialogButtonBox.StandardButton.Cancel)
-        self.save_button = primary(buttons.button(QDialogButtonBox.StandardButton.Save))
-        buttons.accepted.connect(self._save)
-        buttons.rejected.connect(self.reject)
+        self.memory = MemoryDialog(parent, life.memory, embedded=True, its_own=True)
+        self.pages["Memory"] = self.memory
         # A change to the model or a tool waits for them to restart, which the user starts.
-        self.restart_notice = text_label(f"Changes to their model and tools apply after "
-                                         f"{name} restarts.", selectable=False,
+        self.restart_notice = text_label(f"Changes to {life.name}'s model and tools apply "
+                                         "after they restart.", selectable=False,
                                          tone="warning")
-        self.restart_button = buttons.addButton("Restart now",
-                                                QDialogButtonBox.ButtonRole.ActionRole)
-        self.restart_button.clicked.connect(lambda: self._save(restart=True))
-        self.model.currentIndexChanged.connect(lambda _: self._show_restart())
-        self.tool_rows.on_change(self._show_restart)
-        self._show_restart()
-        body = QHBoxLayout()
-        body.setSpacing(12)
-        body.addWidget(self.nav)
-        body.addWidget(self.stack, 1)
-        notes = QVBoxLayout()
-        notes.addWidget(self.restart_notice)
-        notes.addWidget(self.error)
-        footer = QHBoxLayout()
-        footer.addLayout(notes, 1)
-        footer.addWidget(buttons)
-        outer = QVBoxLayout(self)
-        outer.setContentsMargins(16, 14, 16, 14)
-        outer.addLayout(body, 1)
-        outer.addLayout(footer)
-        _no_wheel_changes(self)
-        # Called with the new name and who they are (None if unchanged), the new daily
-        # amount (UNCHANGED if it is not), the tool settings changed, the saved answers
-        # kept (None if unchanged), the model (UNCHANGED if it is not), and whether to
-        # restart them now.
-        self.saved: Callable[[tuple[str, str] | None, Any, dict[str, ToolValue],
-                              tuple[PermissionRule, ...] | None, Any, bool],
-                             Awaitable[None]] | None = None
 
-    def _waits_for_restart(self) -> bool:
-        """Whether a change shown here applies only when they restart: the model, or a
+    def waits_for_restart(self) -> bool:
+        """Whether a change waits for them to restart: one saved before, the model, or a
         tool setting that is not a quick switch."""
-        quick = {t.name for t in self.settings.tool_settings if t.quick}
-        changed = tool_changes(self.settings, self.tool_rows.values())
-        return (self.model.currentData() != self.chosen_model
+        quick = {t.name for t in self.life.settings.tool_settings if t.quick}
+        changed = tool_changes(self.life.settings, self.tool_rows.values())
+        return (self.restart_due or self.model.currentData() != self.life.model
                 or any(name not in quick for name in changed))
 
-    def _show_restart(self) -> None:
-        due = self.restart_due or self._waits_for_restart()
-        self.restart_notice.setVisible(due)
-        self.restart_button.setVisible(due)
-
-    def show_page(self, name: str) -> None:
-        self.nav.setCurrentRow(list(self.pages).index(name))
-
-    def _page_changed(self, row: int) -> None:
-        self.stack.setCurrentIndex(row)
-        if self.stack.currentWidget() is self.memory:
-            self.memory.refresh()  # read again each time it is shown
-
-    def _save(self, *, restart: bool = False) -> None:
-        changes = tool_changes(self.settings, self.tool_rows.values())
+    def change(self) -> LifeChange:
+        """What Save would change; ValueError with what to fix."""
         text = self.daily.text().strip().lstrip("$")
         try:
             daily = float(text) if text else None
             if daily is not None and daily < 0:
                 raise ValueError
         except ValueError:
-            self.nav.setCurrentRow(0)  # where the amount is
-            say(self.error, "Write the daily amount as dollars, like 1 or 2.50, or leave "
-                             "it empty for no limit.")
-            return
-        daily = UNCHANGED if daily == self.daily_usd else daily
+            raise ValueError("Write the daily amount as dollars, like 1 or 2.50, or leave "
+                             "it empty for no limit.") from None
         identity: tuple[str, str] | None = (self.name.text().strip() or NAME,
                                             self.about.toPlainText().strip())
-        if identity == self.identity:
-            identity = None
         rules: tuple[PermissionRule, ...] | None = self.answers.kept()
-        if rules == tuple(self.settings.permission_rules):
-            rules = None
         model = self.model.currentData()
-        model = UNCHANGED if model == self.chosen_model else model
-        if (not changes and daily is UNCHANGED and identity is None and rules is None
-                and model is UNCHANGED and not restart or self.saved is None):
-            self.accept()
-            return
-        # More room for them (a higher daily amount, a "never" taken back): asked first,
-        # by the one rule (api.loosened), as Settings asks.
-        before = replace(self.settings, budget=replace(self.settings.budget,
-                                                      max_cost_usd_per_day=self.daily_usd))
-        reasons = loosening(before, SettingsUpdate(
-            budget=(None if daily is UNCHANGED
-                    else replace(before.budget, max_cost_usd_per_day=daily)),
-            permission_rules=rules))
-        if reasons:
-            confirm(self, "Save these changes?",
-                    lambda: self._store(identity, daily, changes, rules, model, restart),
-                    yes="Save", details="This change " + " and ".join(reasons) + ".")
-        else:
-            self._store(identity, daily, changes, rules, model, restart)
+        return LifeChange(
+            identity=None if identity == (self.life.name, self.life.about) else identity,
+            daily=UNCHANGED if daily == self.life.daily_usd else daily,
+            tools=tool_changes(self.life.settings, self.tool_rows.values()),
+            rules=None if rules == tuple(self.life.settings.permission_rules) else rules,
+            model=UNCHANGED if model == self.life.model else model)
 
-    def _store(self, identity: tuple[str, str] | None, daily: Any,
-               changes: dict[str, ToolValue], rules: tuple[PermissionRule, ...] | None,
-               model: Any, restart: bool) -> None:
-        self.save_button.setEnabled(False)
-        self.error.hide()
-
-        async def save() -> None:
-            assert self.saved is not None
-            try:
-                await self.saved(identity, daily, changes, rules, model, restart)
-            except Exception as e:  # noqa: BLE001 - shown in the dialog
-                self.save_button.setEnabled(True)
-                say(self.error, user_message(e))
-                return
-            self.accept()
-        self._controller.command(save())
+    def loosening(self, change: LifeChange) -> list[str]:
+        """More room for them (a higher daily amount, a "never" taken back), by the one
+        rule (api.loosened), as the chats' settings are."""
+        settings = self.life.settings
+        before = replace(settings, budget=replace(settings.budget,
+                                                  max_cost_usd_per_day=self.life.daily_usd))
+        return loosening(before, SettingsUpdate(
+            budget=(None if change.daily is UNCHANGED
+                    else replace(before.budget, max_cost_usd_per_day=change.daily)),
+            permission_rules=change.rules))
 
 
 class McpDialog(QDialog):
@@ -1028,9 +964,14 @@ class ServerDialog(QDialog):
         self.list.controller.command(self.list.save(servers), done=saved, failed=failed)
 
 
+KADEN, CHATS, AMBIENT = "Kaden", "Chats", "Ambient"  # the groups of Settings' pages
+
+
 class SettingsDialog(QDialog):
-    """Sends only what changed; loosening and a different Memory are confirmed first.
-    Module settings wait for a restart, which Restart now starts."""
+    """All of Kaden's settings, in groups: the app's (applied at once), the chats', and
+    Ambient's while it runs (`life`). Save sends only what changed, in both; loosening
+    and a different Memory are confirmed first. Module settings wait for a restart, which
+    Restart now starts."""
 
     def __init__(self, parent: QWidget, runtime: RuntimeAPI, controller: Controller,
                  settings: Settings, models: Sequence[ModelInfo], spent: float,
@@ -1038,18 +979,21 @@ class SettingsDialog(QDialog):
                  suggest: tuple[bool, Callable[[bool], None]] | None = None,
                  mascot: MascotChoice | None = None,
                  appearance: theme.Appearance | None = None,
-                 install: AddOnWork | None = None) -> None:
+                 install: AddOnWork | None = None,
+                 life: LifeSettings | None = None, in_life: bool = False) -> None:
         """`suggest`: whether a chat suggests the user's next message, and what sets it.
         `mascot`: the desktop mascot's packs and choice, which apply at once. `appearance`:
-        the app's look, applied at once. `install`:
-        the app's work on add-ons, where it can install them."""
+        the app's look, applied at once. `install`: the app's work on add-ons, where it
+        can install them. `life`: Ambient's settings, while it runs. `in_life`: opened
+        from Ambient's view, so at its pages."""
         super().__init__(parent)
+        self.group = AMBIENT if in_life and life is not None else CHATS
         self.runtime, self.controller, self.settings = runtime, controller, settings
         self.sessions = sessions
         self.setWindowTitle("Settings")
         self.setWindowFlag(Qt.WindowType.FramelessWindowHint)
         self.setObjectName("settings")
-        self.resize(900, 640)
+        self.resize(900, 720)  # every group's pages in view
 
         self.startup_error = text_label(f"Kaden could not start: {settings.startup_error}")
         theme.mark(self.startup_error, "tone", "error")
@@ -1103,13 +1047,18 @@ class SettingsDialog(QDialog):
         self.restart_button = buttons.addButton("Restart now",
                                                 QDialogButtonBox.ButtonRole.ActionRole)
         self.restart_button.clicked.connect(lambda: self._save(restart=True))
-        self.restart_button.setVisible(settings.restart_needed
-                                       or settings.startup_error is not None)
 
         self.memory = MemoryDialog(self, controller, embedded=True)
         self.servers = McpDialog(self, runtime, controller, embedded=True)
-        self.voice_rows = VoiceRows(self, voice, controller, "When you talk with Kaden.",
+        self.voice_rows = VoiceRows(self, voice, controller,
+                                    "Voice" if life is None else "Your chats' voice",
+                                    "When you talk with Kaden.",
                                     natural=_addon_row(install, "voice-gpu"))
+        self.life = (LifePages(self, life, voice, controller, install) if life is not None
+                     else None)
+        if self.life is not None:  # one provider and its recordings: both lists follow
+            ours, theirs = self.voice_rows, self.life.voice_rows
+            ours.after, theirs.after = theirs._show, ours._show
         # A guess at the user's next message after a reply in a chat (the window's setting).
         self.suggest = Switch()
         self.suggest.setEnabled(suggest is not None)
@@ -1120,7 +1069,7 @@ class SettingsDialog(QDialog):
                                       lambda text: say(self.error, text))
         self.mascot, self.mascot_size = self.mascot_rows.choice, self.mascot_rows.size
         self.appearance_rows = AppearanceRows(appearance)
-        self.pages: dict[str, QWidget] = {
+        chats: dict[str, QWidget] = {
             "General": _page(
                 "General", self.startup_error,
                 _setting("AI provider", "Which company's models Kaden uses.",
@@ -1132,13 +1081,10 @@ class SettingsDialog(QDialog):
                          "one is fine.", self.light),
                 self.model_note,
                 _setting(MODULE_LABELS["tools"], MODULE_HINTS["tools"], self.modules["tools"]),
-                *self.voice_rows.rows,
-                *self.mascot_rows.rows,
                 _setting("Suggest my next message", "After a reply in a chat, a guess in the "
                          "message box; Tab takes it. One small call to the memory upkeep "
                          "model each time.", self.suggest),
                 text_label(AT_RESTART, selectable=False, role="small")),
-            "Appearance": _page("Appearance", *self.appearance_rows.rows),
             "Spending": _page(
                 "Spending", _setting("Spending limit (US$)", f"Kaden stops when it reaches it. "
                          f"{dollars(spent)} spent so far.", self.limit),
@@ -1154,27 +1100,44 @@ class SettingsDialog(QDialog):
                 "Instructions", _setting("Instructions", "Your own instructions, added after "
                          "Kaden's built-in guidance in every conversation.", self.instructions,
                          below=True)),
-            "Memory": self.memory,
-            "Tool servers": self.servers,
         }
         self.tool_rows = ToolSettingRows(settings.tool_settings)
-        if self.tool_rows.rows:  # after Instructions
-            pages = list(self.pages.items())
-            at = list(self.pages).index("Instructions") + 1
-            pages.insert(at, ("Tools", _page("Tools", *self.tool_rows.rows,
-                                             text_label(AT_RESTART, selectable=False,
-                                                    role="small"))))
-            self.pages = dict(pages)
+        if self.tool_rows.rows:
+            chats["Tools"] = _page("Tools", *self.tool_rows.rows,
+                                   text_label(AT_RESTART, selectable=False, role="small"))
+        chats["Memory"], chats["Tool servers"] = self.memory, self.servers
+        voices = (self.voice_rows.voice_row,
+                  *((self.life.voice_rows.voice_row,) if self.life is not None else ()))
+        app_rows = self.voice_rows.app_rows
+        self.groups: dict[str, dict[str, QWidget]] = {
+            KADEN: {"Appearance": _page("Appearance", *self.appearance_rows.rows),
+                    "Voice": _page("Voice", *app_rows[:-1], *voices, app_rows[-1]),
+                    "Mascot": _page("Mascot", *self.mascot_rows.rows)},
+            CHATS: chats}
+        if self.life is not None:
+            self.groups[AMBIENT] = self.life.pages
         self.nav = QListWidget(objectName="settingsNav")
         self.nav.setFixedWidth(190)
         self.stack = QStackedWidget()
-        for name, page in self.pages.items():
-            item = QListWidgetItem(name)
-            item.setSizeHint(QSize(0, 34))
-            self.nav.addItem(item)
-            self.stack.addWidget(page)
+        self._rows: dict[tuple[str, str], int] = {}  # each page's row in the list
+        for group, pages in self.groups.items():
+            heading = QListWidgetItem(group.upper())
+            heading.setFlags(Qt.ItemFlag.NoItemFlags)
+            heading.setSizeHint(QSize(0, 30))
+            font = heading.font()
+            font.setBold(True)
+            font.setPointSizeF(font.pointSizeF() * 0.85)
+            heading.setFont(font)
+            self.nav.addItem(heading)
+            self.stack.addWidget(QWidget())  # a heading's: never shown
+            for name, page in pages.items():
+                item = QListWidgetItem(name)
+                item.setSizeHint(QSize(0, 34))
+                self._rows[group, name] = self.nav.count()
+                self.nav.addItem(item)
+                self.stack.addWidget(page)
         self.nav.currentRowChanged.connect(self._page_changed)
-        self.nav.setCurrentRow(0)
+        self.show_page("General")
 
         header = DragArea(objectName="settingsHeader")
         top = QHBoxLayout(header)
@@ -1190,6 +1153,10 @@ class SettingsDialog(QDialog):
         footer.setContentsMargins(18, 8, 18, 14)
         notes = QVBoxLayout()
         notes.addWidget(self.notice)
+        if self.life is not None:
+            notes.addWidget(self.life.restart_notice)
+            self.life.model.currentIndexChanged.connect(lambda _: self._show_restart())
+            self.life.tool_rows.on_change(self._show_restart)
         notes.addWidget(self.error)
         footer.addLayout(notes, 1)
         footer.addWidget(buttons)
@@ -1206,16 +1173,34 @@ class SettingsDialog(QDialog):
         outer.addLayout(footer)
         self._corners = RoundedCorners(self)
         _no_wheel_changes(self)
+        self._show_restart()
 
+    def show_page(self, name: str, group: str | None = None) -> None:
+        """The page `name` of `group`; with none, of the group it opened in, else of the
+        first group that has it."""
+        groups = [group] if group is not None else [self.group, *self.groups]
+        row = next(self._rows[g, name] for g in groups if (g, name) in self._rows)
+        self.nav.setCurrentRow(row)
 
-    def show_page(self, name: str) -> None:
-        self.nav.setCurrentRow(list(self.pages).index(name))
+    def page_names(self) -> list[str]:
+        """The list's lines, headings too."""
+        return [self.nav.item(i).text() for i in range(self.nav.count())]
 
     def _page_changed(self, row: int) -> None:
         self.stack.setCurrentIndex(row)
         page = self.stack.currentWidget()
-        if page is self.memory or page is self.servers:
+        lists = (self.memory, self.servers, *((self.life.memory,) if self.life else ()))
+        if any(page is shown for shown in lists):  # read again each time it is shown
             page.refresh()
+
+    def _chats_wait(self) -> bool:
+        return self.settings.restart_needed or self.settings.startup_error is not None
+
+    def _show_restart(self) -> None:
+        life = self.life is not None and self.life.waits_for_restart()
+        if self.life is not None:
+            self.life.restart_notice.setVisible(life)
+        self.restart_button.setVisible(self._chats_wait() or life)
 
     def _module_box(self, kind: str) -> QComboBox:
         choice = self.settings.modules[kind]
@@ -1258,7 +1243,14 @@ class SettingsDialog(QDialog):
         except ValueError as e:
             say(self.error, str(e))
             return
-        if update == SettingsUpdate() and child_limit is UNCHANGED and not restart:
+        try:
+            life = self.life.change() if self.life is not None else None
+        except ValueError as e:
+            self.show_page("General", AMBIENT)  # where the amount is
+            say(self.error, str(e))
+            return
+        if (update == SettingsUpdate() and child_limit is UNCHANGED
+                and (life is None or life.empty) and not restart):
             self.accept()
             return
         reasons = loosening(self.settings, update)
@@ -1266,12 +1258,14 @@ class SettingsDialog(QDialog):
                 and raises_limit(self.sessions.limit_usd, child_limit)):
             reasons.append("raises the limit per sub-session" if child_limit is not None
                            else "removes the limit per sub-session")
+        if self.life is not None and life is not None:
+            reasons += self.life.loosening(life)
         if reasons:
             confirm(self, "Save these changes?",
-                    lambda: self._apply(update, restart, child_limit),
+                    lambda: self._apply(update, restart, child_limit, life),
                     yes="Save", details="This change " + " and ".join(reasons) + ".")
         else:
-            self._apply(update, restart, child_limit)
+            self._apply(update, restart, child_limit, life)
 
     def _child_limit(self) -> Any:
         """The new limit per sub-session (None: no limit), UNCHANGED when it is as it was."""
@@ -1289,27 +1283,38 @@ class SettingsDialog(QDialog):
         return UNCHANGED if usd == self.sessions.limit_usd else usd
 
     def _apply(self, update: SettingsUpdate, restart: bool,
-               child_limit: Any = UNCHANGED) -> None:
+               child_limit: Any = UNCHANGED, life: LifeChange | None = None) -> None:
+        """The chats' change, then the life's; Restart now restarts what waits."""
         self.save_button.setEnabled(False)
         self.error.hide()
+        restart_life = restart and self.life is not None and self.life.waits_for_restart()
+        restart_chats = restart and (self._chats_wait() or needs_restart(update))
 
         async def apply() -> Settings:
             settings = self.settings
             if child_limit is not UNCHANGED and self.sessions is not None:
                 await self.sessions.set_limit(child_limit)
             if update != SettingsUpdate():
-                settings = await self.runtime.update_settings(update)
-            if restart:
+                settings = self.settings = await self.runtime.update_settings(update)
+            if self.life is not None and life is not None and (
+                    not life.empty or restart_life):
+                await self.life.life.saved(life, restart_life)
+            if restart_chats:
                 await self.runtime.restart()
             return settings
 
         def failed(error: Exception) -> None:
             self.save_button.setEnabled(True)
             say(self.error, user_message(error))
+            # The chats' change may be sent already, and wait for a restart.
+            notice = restart_notice(self.settings)
+            self.notice.setText(notice or "")
+            self.notice.setVisible(notice is not None)
+            self._show_restart()
 
         def saved(settings: Settings) -> None:
             self.accept()
-            if not restart and needs_restart(update) and (notice := restart_notice(settings)):
+            if not restart_chats and needs_restart(update) and (notice := restart_notice(settings)):
                 confirm(self.parentWidget(), "Restart Kaden now?",
                         lambda: self.controller.command(self.runtime.restart()),
                         yes="Restart now", details=notice)

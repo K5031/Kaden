@@ -52,12 +52,11 @@ on every start, so a setting of the life's own would not last.
   declares settings (`ToolSettingRows`: a switch, a field, options, a number; a "screen"
   is the frontend's and not shown), applied at the next
   start as module settings are (Restart now).
-- **The life:** in its view, the gear and ☰ → Settings open **Settings · <name>**
-  (`LifeSettingsDialog`), its tool settings only; its provider, models, limits and
-  instructions follow the user's chats and its life, as the app writes them. Saving sends
-  them to the life's runtime; they apply when its process restarts, which **Restart now**
-  in that window starts (`Life.restart`, since the life's runtime cannot restart itself
-  over its channel). Until then the window says a restart is due.
+- **The life:** a **Tools** page in Settings' Ambient group (the [one Settings window](2026-12-17-one-settings-window.md),
+  `settings.LifePages`); its provider and instructions follow the user's chats. Saving
+  sends them to the life's runtime; they apply when its process restarts, which **Restart
+  now** starts (`Life.restart`, since the life's runtime cannot restart itself over its
+  channel). Until then Settings says a restart is due.
 - **Lasting:** when the app writes the life's `settings.toml` from the chats' on start, the
   life's own `[tool_settings]` replace the chats' (none if it has none).
 - A declared setting is the instance's: the chats' page shows it too, and there it applies
@@ -92,8 +91,6 @@ on every start, so a setting of the life's own would not last.
   declares none looks as before.
 - A stranger's Bilibili message no longer wakes the life by default; it waits for
   `BiliMessages`, and the life hears it is there with the next message it is woken for.
-- The life's settings dialog shows only its tools' settings; a user looking there for its
-  model or limits finds them in the chats' Settings, as the dialog says.
 - A new follow wakes it within 10 minutes, not at once.
 - Tool settings apply only after a restart, in the chats and the life alike: the user
   starts it with Restart now, so a save never cuts off a turn under way.

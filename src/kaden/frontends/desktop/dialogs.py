@@ -212,7 +212,7 @@ class NoteDialog(QDialog):
 
 class LifeDialog(QDialog):
     """The life's name and who it is, in the user's words, before it first lives; later
-    they are changed in its settings (LifeSettingsDialog)."""
+    they are changed in its settings (settings.LifePages)."""
 
     def __init__(self, parent: QWidget, name: str, about: str) -> None:
         super().__init__(parent)

@@ -108,8 +108,8 @@ display, `kaden` says so and exits; see
 
 With an NVIDIA GPU (about 5 GB of its memory free), Kaden can speak with a more natural
 voice, in voices copied from recordings, and understand you better. It needs Python 3.14
-and a few GB more of libraries (PyTorch). In Settings → General, or Ambient's own
-settings, **Chatterbox** sits under Voice provider: **Install** adds it, **Remove** takes it
+and a few GB more of libraries (PyTorch). In **Settings → Voice**, **Chatterbox** sits
+under Voice provider: **Install** adds it, **Remove** takes it
 away again. It keeps going if you close the settings; **Cancel** stops an install while it is
 still downloading, before Kaden is changed. Quitting then stops it too; once Kaden is
 being changed, Kaden closes when it is done. When it is done, **Restart Kaden** starts
@@ -137,8 +137,8 @@ text, tables, code (coloured as in your chats) and math, with formulas typeset a
 textbook. It replaces what the board
 shows each time it writes (it fills in as Ambient writes, formulas typeset as each is
 finished), and closes it when done; you can move, resize or close it
-yourself too. The board needs Qt's web engine, about 120 MB more: in Ambient's settings,
-**Tools** → **Board**, **Install** adds it and **Remove** takes it away again, as for
+yourself too. The board needs Qt's web engine, about 120 MB more: in Settings, under
+**Ambient**, **Tools** → **Board**, **Install** adds it and **Remove** takes it away again, as for
 the natural voice, then **Restart Kaden**. Without it, Ambient has no board. By hand:
 
 ```bash
@@ -189,10 +189,10 @@ another reason, the Settings window opens with the message.
 | Give Kaden more tools | **Settings → Tool servers**: add GitHub, a database and the like. See [More tools](using-kaden.md#more-tools-mcp). |
 | Open work Kaden handed off | Its sub-sessions are listed under the conversation, with a dot while they work: click one to open it there, talk to it, approve its steps or stop it. Click the conversation to go back. Right-click one to resume, change its spending limit, rename, archive or delete it; the limit for new ones is in **Settings**. See [Sub-sessions](concepts.md#sub-sessions). |
 | Fold a project | Conversations are grouped by their folder; click a folder's name to fold or unfold it. |
-| Switch to Ambient | The **Ambient** switch at the top right: the first time, name them and say who they are; then the window becomes their view, without the chat list. Switch it off to go back to your chats: they keep going either way. **☰** at its top left is the usual menu, and the gear at the bottom left opens their own settings, in pages: Kaden's theme and zoom (the same as in your Settings), their name and who they are, their daily amount, their model, their voice (one of your voice provider's, or **Same as your chats**; it applies at once and is how they sound in their view, and **Add…** there makes a recording their voice), the **Voice provider** and **Load voice at start** (the same settings as in your Settings), what you said always or never to in their view, their tools' settings and the [board](#ambients-board) (raising their daily amount, or taking back something you said never to, asks you first, as your Settings do; a change to the model or tools applies after they restart, which **Restart now** in their settings does; **Spectator** applies at once), and their memory: the notes they keep in mind, to read or delete (to change one, tell them). Their model is your chats' unless you choose one of their own there, which then runs all they do, replies included: a cheaper one keeps their cost down. Their provider follows your Settings. **Files** next to their name opens their folder, with whatever they keep there. The screen button beside it, **Spectator**, lets them watch your screen, or stops it, at once: lit while they can see (see [Letting Ambient watch your screen](using-kaden.md#letting-ambient-watch-your-screen)). See [Ambient](concepts.md#ambient). |
+| Switch to Ambient | The **Ambient** switch at the top right: the first time, name them and say who they are; then the window becomes their view, without the chat list. Switch it off to go back to your chats: they keep going either way. **☰** at its top left is the usual menu, and the gear at the bottom left opens Settings at their pages, under **Ambient**: their name and who they are, their daily amount, their model, what you said always or never to in their view, their tools' settings and the [board](#ambients-board) (raising their daily amount, or taking back something you said never to, asks you first, as for your chats; a change to the model or tools applies after they restart, which **Restart now** does; **Spectator** applies at once), and their memory: the notes they keep in mind, to read or delete (to change one, tell them). Their voice is on the **Voice** page, beside your chats': one of your voice provider's, or **Same as your chats**; it applies at once and is how they sound in their view, and **Add…** there makes a recording their voice. Their model is your chats' unless you choose one of their own there, which then runs all they do, replies included: a cheaper one keeps their cost down. Their provider follows your Settings. **Files** next to their name opens their folder, with whatever they keep there. The screen button beside it, **Spectator**, lets them watch your screen, or stops it, at once: lit while they can see (see [Letting Ambient watch your screen](using-kaden.md#letting-ambient-watch-your-screen)). See [Ambient](concepts.md#ambient). |
 | Change the model | Click the model's name under the message box, or **☰ → Model**. |
 | Change what Kaden may do on its own | Click the mode under the message box (Auto, Work folder, Read only, Ask first, No tools). Letting it do more asks you first. See [Permissions](settings.md#permissions). |
-| Change settings | The gear at the bottom left, or **Ctrl+,**. Settings has sections down the left: General, Appearance, Spending, Permissions, Instructions, Tools (when the tools have settings), Memory and Tool servers. Tool settings apply after a restart. |
+| Change settings | The gear at the bottom left, or **Ctrl+,**. One Settings window, its pages down the left in groups: **Kaden** (Appearance, Voice, Mascot), **Chats** (General, Spending, Permissions, Instructions, Tools when the tools have settings, Memory, Tool servers) and, while Ambient runs, **Ambient** (General, Tools, Saved answers, Memory). It opens at the General page of the view you are in. **Save** saves both groups; tool settings apply after a restart. |
 | Make everything larger or smaller | **Ctrl +** and **Ctrl −** (also in **☰ → View**, and **Zoom** in **Settings → Appearance**); **Ctrl+0** goes back to normal. Kaden remembers the size. |
 
 Each conversation in the list shows its name, when it was last used, and the start of its
@@ -223,9 +223,8 @@ working, waiting for your answer, talking while voice reads a reply, resting bet
 Ambient's wakes. It follows Ambient while that runs, otherwise your chats, and stays
 when Kaden's window is closed to the tray.
 
-- **Turn it on** in Settings → General → **Desktop mascot**, or in Ambient's own
-  settings (the gear in its view): it is the same setting. Set its **Mascot size** there
-  too. Both apply at once.
+- **Turn it on** in **Settings → Mascot → Desktop mascot**, and set its **Mascot size**
+  there too. Both apply at once.
 - **Show what they say** (with the mascot settings, off by default) puts their words in
   a bubble beside it while Kaden's window is not in front: Ambient's while it runs, else
   your chats'. It stays until you click the bubble or they say more, and goes when you switch to

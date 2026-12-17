@@ -55,7 +55,7 @@ from kaden.frontends.desktop.dialogs import WelcomeDialog
 from kaden.frontends.desktop.messages import AssistantBubble, StepGroup, ToolCard, UserBubble
 from kaden.frontends.desktop.panels import PanelSection
 from kaden.frontends.desktop.prompts import PermissionCard
-from kaden.frontends.desktop.settings import LifeSettingsDialog, SettingsDialog
+from kaden.frontends.desktop.settings import LifeSettings, SettingsDialog
 from kaden.frontends.desktop.viewmodel import (
     AssistantItem,
     Controller,
@@ -1493,7 +1493,7 @@ async def test_the_menus_live_behind_two_buttons_and_their_shortcuts_still_work(
     window.gear_button.click()  # the click's `checked` is not a page name
     dialog = await eventually(lambda: window._dialog)
     await eventually(dialog.isVisible)
-    assert dialog.stack.currentIndex() == 0
+    assert dialog.nav.currentRow() == dialog.page_names().index("CHATS") + 1  # its General
 
 
 async def test_the_window_has_rounded_corners_and_a_shadow_unless_maximized(make, qapp):
@@ -1661,15 +1661,23 @@ async def test_deleting_a_conversation_deletes_its_sub_sessions(make, qapp, tmp_
 
 
 async def test_settings_has_sections_with_memory_and_tool_servers(make, qapp):
+    """The app's pages, then the chats'; Ambient's group only while it runs. The headings
+    are never selected."""
     h: Harness = await make()
     await h.start()
     window, controller, _ = await open_window(h)
     dialog = SettingsDialog(window, h.runtime, controller, await h.runtime.settings(), [], 0.0)
-    assert [dialog.nav.item(i).text() for i in range(dialog.nav.count())] == [
-        "General", "Appearance", "Spending", "Permissions", "Instructions", "Memory", "Tool servers"]
+    assert dialog.page_names() == [
+        "KADEN", "Appearance", "Voice", "Mascot",
+        "CHATS", "General", "Spending", "Permissions", "Instructions", "Memory", "Tool servers"]
+    for heading in (0, 4):
+        assert not dialog.nav.item(heading).flags() & Qt.ItemFlag.ItemIsSelectable
+    assert dialog.nav.currentItem().text() == "General"
     assert dialog.windowFlags() & Qt.WindowType.FramelessWindowHint
     dialog.show_page("Memory")
     assert dialog.stack.currentWidget() is dialog.memory
+    dialog.show_page("Mascot")  # of the app's group
+    assert dialog.stack.currentWidget().isAncestorOf(dialog.mascot_rows.size)
     dialog.show_page("Instructions")
     assert dialog.instructions.isVisibleTo(dialog.stack.currentWidget())
 
@@ -2565,9 +2573,9 @@ async def test_a_voice_is_added_from_a_recording_in_settings(make, qapp, tmp_pat
     assert dialog.voice_rows.add.isHidden() and dialog.voice_rows.remove.isHidden()
 
 
-async def test_the_lifes_settings_have_the_same_voice_rows(make, qapp, tmp_path):
-    """The provider and Load voice at start are the app's, the same in both windows; the
-    voice is the life's own, and a recording added there becomes its voice, the chats'
+async def test_ambients_voice_is_beside_the_chats_on_the_voice_page(make, qapp, tmp_path):
+    """The provider and Load voice at start are the app's, shown once; Ambient's voice is
+    its own, and a recording added there becomes its voice, the chats'
     staying theirs."""
     from kaden.frontends.desktop.voice.mode import CHATTERBOX as NATURAL_PROVIDER
     from kaden.frontends.desktop.voice.mode import KOKORO, KOKORO_VOICES, NATURAL, VoiceMode
@@ -2583,26 +2591,31 @@ async def test_the_lifes_settings_have_the_same_voice_rows(make, qapp, tmp_path)
                       prepare=lambda source, target: target.write_bytes(source.read_bytes()))
     voice.set_voice(NATURAL)  # chosen: Kokoro speaks first
     own: list[str | None] = [None]
-    dialog = LifeSettingsDialog(window, controller, "Ahri", "", await h.runtime.settings(),
-                                1.0, memory=controller,
-                                voice=(voice, None, lambda name: own.append(name)))
-    rows = dialog.voice_rows
-    assert not rows.provider_row.isHidden() and not rows.add.isHidden()
+    dialog = await life_dialog(window, h.runtime, controller, voice=voice,
+                               own=(None, lambda name: own.append(name)))
+    assert dialog.life is not None
+    rows, app = dialog.life.voice_rows, dialog.voice_rows
+    dialog.show_page("Voice")
+    dialog.show()
+    assert rows.voice_row.isVisible() and app.voice_row.isVisible()  # on one page
+    assert app.provider_row.isVisible() and rows.app_rows == ()  # the app's, once
+    assert not rows.add.isHidden()
     names = [rows.voice.itemText(i) for i in range(rows.voice.count())]
     assert names == ["Same as your chats", NATURAL]
-    rows.load.click()
+    app.load.click()
     assert voice.load_at_start  # the app's
     recording = tmp_path / "Ada.mp3"
     recording.write_bytes(b"ID3")
     await rows._add_recording(recording)
     assert own[-1] == "Ada" and rows.voice.currentData() == "Ada"
     assert voice.voice == NATURAL  # the chats' as it was
-    rows.provider.setCurrentText(KOKORO)  # the app's: the chats' too
+    assert app.voice.findData("Ada") >= 0  # the chats' list has the recording too
+    app.provider.setCurrentText(KOKORO)  # the app's: Ambient's list follows
     assert voice.provider == KOKORO
     names = [rows.voice.itemText(i) for i in range(rows.voice.count())]
     assert names == ["Same as your chats", *KOKORO_VOICES]
     assert rows.voice.currentIndex() == 0 and own[-1] == "Ada"  # shown so, kept
-    rows.provider.setCurrentText(NATURAL_PROVIDER)  # tried, and back: still hers
+    app.provider.setCurrentText(NATURAL_PROVIDER)  # tried, and back: still hers
     assert rows.voice.currentData() == "Ada"
     dialog.reject()
 
@@ -2621,6 +2634,25 @@ def test_the_hint_in_the_message_box_starts_after_the_cursor(qapp):
     assert inked and min(inked) >= caret_ends + 1  # a pixel's gap
     box.setPlainText("Hi")
     assert box.placeholderText() == "Message Kaden"  # kept for when the box empties
+
+
+def is_life_settings(dialog: Any) -> bool:
+    """Settings opened in Ambient's view: its group there, and shown first."""
+    return isinstance(dialog, SettingsDialog) and dialog.group == "Ambient"
+
+
+async def life_dialog(window: Any, runtime: Any, controller: Controller, *,
+                      voice: Any = None, own: Any = None, install: Any = None,
+                      saved: Any = None, appearance: Any = None) -> SettingsDialog:
+    """Settings opened in Ambient's view, with "Ahri" running on `runtime`."""
+    async def nothing(change: Any, restart: bool) -> None:
+        pass
+    life = LifeSettings("Ahri", "", await runtime.settings(), 1.0, memory=controller,
+                        saved=saved or nothing,
+                        **({"voice": own[0], "set_voice": own[1]} if own else {}))
+    return SettingsDialog(window, runtime, controller, await runtime.settings(), [], 0.0,
+                          voice=voice, install=install, appearance=appearance, life=life,
+                          in_life=True)
 
 
 class FakeLife:
@@ -2678,6 +2710,107 @@ class FakeLife:
     def take_shown(self) -> list[tuple[str, dict]]:
         shown, self.shown = self.shown, []
         return shown
+
+
+async def test_one_settings_window_holds_the_chats_and_ambient(make, qapp):
+    """From either view: the app's pages, the chats', and Ambient's while it runs, opened
+    at the view's own. One Save sends both; Restart now restarts only what waits."""
+    h: Harness = await make()
+    await h.start()
+    them: Harness = await make()
+    await them.start()
+    life = FakeLife(them.runtime)
+    controller = Controller(h.runtime, ConversationModel())
+    window = MainWindow(h.runtime, controller, life=life)
+    asyncio.create_task(controller.run())
+    window.open_settings()  # Ambient is off: nothing of its, and it is not woken
+    dialog = await eventually(lambda: isinstance(window._dialog, SettingsDialog)
+                              and window._dialog.isVisible() and window._dialog)
+    assert dialog.life is None and "AMBIENT" not in dialog.page_names()
+    assert life.started == 0
+    dialog.reject()
+    window.continuous_switch.click()
+    await eventually(lambda: window.showing_life)
+    window.continuous_switch.click()  # back to the chats; it lives on
+    await eventually(lambda: not window.showing_life)
+    window.open_settings()
+    dialog = await eventually(lambda: isinstance(window._dialog, SettingsDialog)
+                              and window._dialog.life is not None
+                              and window._dialog.isVisible() and window._dialog)
+    names = dialog.page_names()
+    assert dialog.group == "Chats" and names[names.index("AMBIENT"):][-2:] == [
+        "Saved answers", "Memory"]
+    assert names.index("CHATS") < dialog.nav.currentRow() < names.index("AMBIENT")
+    dialog.show_page("General", "Ambient")
+    assert dialog.stack.currentWidget().isAncestorOf(dialog.life.name)
+    dialog.instructions.setPlainText("Be brief.")
+    dialog.life.name.setText("Mira")
+    dialog._save()
+    await eventually(lambda: not dialog.isVisible())
+    assert (await h.runtime.settings()).system_prompt == "Be brief."
+    assert life.name == "Mira" and life.restarted == 0
+    # Its model waits for it to restart: Restart now restarts it, not the chats.
+    restarts: list[bool] = []
+
+    async def restart() -> None:
+        restarts.append(True)
+    h.runtime.restart = restart  # type: ignore[method-assign]
+    window.open_settings()
+    dialog = await eventually(lambda: isinstance(window._dialog, SettingsDialog)
+                              and window._dialog.life is not None
+                              and window._dialog.isVisible() and window._dialog)
+    assert dialog.restart_button.isHidden()
+    dialog.life.model.addItem("Another", "another")
+    dialog.life.model.setCurrentIndex(dialog.life.model.findData("another"))
+    assert not dialog.restart_button.isHidden() and dialog.life.restart_notice.isVisible()
+    dialog.restart_button.click()
+    await eventually(lambda: life.restarted == 1)
+    assert life.model == "another" and restarts == []
+    assert not window.showing_life  # the chats stay on screen
+    window.close()
+
+
+async def test_settings_open_when_ambient_does_not_answer(make, qapp):
+    """Its process running but not answering: Settings opens without its group."""
+    h: Harness = await make()
+    await h.start()
+    them: Harness = await make()
+    await them.start()
+    life = FakeLife(them.runtime)
+    life.started = 1
+
+    async def silent() -> Any:
+        raise RuntimeError("no answer")
+    them.runtime.settings = silent  # type: ignore[method-assign]
+    controller = Controller(h.runtime, ConversationModel())
+    window = MainWindow(h.runtime, controller, life=life)
+    asyncio.create_task(controller.run())
+    window.open_settings()
+    dialog = await eventually(lambda: isinstance(window._dialog, SettingsDialog)
+                              and window._dialog.isVisible() and window._dialog)
+    assert dialog.life is None
+    window.close()
+
+
+async def test_a_failed_ambient_save_still_offers_the_chats_restart(make, qapp):
+    """The chats' change was sent, Ambient's refused: the chats' restart waits, shown."""
+    h: Harness = await make()
+    await h.start()
+    window, controller, _ = await open_window(h)
+
+    async def refuse(change: Any, restart: bool) -> None:
+        raise RuntimeError("Ambient is not answering")
+    dialog = await life_dialog(window, h.runtime, controller, saved=refuse)
+    assert dialog.life is not None and dialog.restart_button.isHidden()
+    tools = dialog.modules["tools"]
+    tools.setCurrentIndex((tools.currentIndex() + 1) % tools.count())
+    dialog.life.name.setText("Mira")
+    dialog._save()
+    await eventually(lambda: "not answering" in dialog.error.text())
+    assert (await h.runtime.settings()).restart_needed
+    assert not dialog.restart_button.isHidden() and not dialog.notice.isHidden()
+    dialog.reject()
+    window.close()
 
 
 async def test_the_life_takes_over_the_window_and_gives_it_back(make, qapp):
@@ -2807,11 +2940,11 @@ async def test_the_user_names_the_life_before_it_first_lives(make, qapp):
     menu = [a.text() for a in window.menu_button.menu().actions()]
     assert "Who they &are…" not in menu
     window.open_settings()
-    settings = await eventually(lambda: isinstance(window._dialog, LifeSettingsDialog)
+    settings = await eventually(lambda: is_life_settings(window._dialog)
                                 and window._dialog.isVisible() and window._dialog)
-    assert (settings.name.text(), settings.about.toPlainText()) == (
+    assert (settings.life.name.text(), settings.life.about.toPlainText()) == (
         "Mira", "Curious, loves old maps.")
-    settings.name.setText("Mira Fox")
+    settings.life.name.setText("Mira Fox")
     settings._save()
     await eventually(lambda: life.name == "Mira Fox" and not settings.isVisible())
     assert life.about == "Curious, loves old maps." and life.restarted == 0
@@ -3048,9 +3181,9 @@ async def test_a_failed_restart_goes_back_to_the_chats_and_says_so(make, qapp):
     window.continuous_switch.click()
     await eventually(lambda: window.showing_life)
     window.open_settings()
-    dialog = await eventually(lambda: isinstance(window._dialog, LifeSettingsDialog)
+    dialog = await eventually(lambda: is_life_settings(window._dialog)
                               and window._dialog.isVisible() and window._dialog)
-    dialog.model.setCurrentIndex(dialog.model.count() - 1)
+    dialog.life.model.setCurrentIndex(dialog.life.model.count() - 1)
     dialog.restart_button.click()
     await eventually(lambda: not window.continuous_switch.isChecked())
     assert not window.showing_life and window.waking.isHidden()
@@ -3307,13 +3440,13 @@ async def test_in_the_lifes_view_settings_are_its_own(make, qapp):
     window.continuous_switch.click()
     await eventually(lambda: window.showing_life)
     window.view_gear_button.click()
-    await eventually(lambda: isinstance(window._dialog, LifeSettingsDialog)
+    await eventually(lambda: is_life_settings(window._dialog)
                      and window._dialog.isVisible())
     dialog = window._dialog
-    assert dialog.windowTitle() == "Settings · Kaden"
-    assert dialog.name.text() == "Kaden"
-    assert dialog.restart_button.isHidden() and dialog.restart_notice.isHidden()
-    wake = dialog.tool_rows.controls["wake"]
+    assert dialog.windowTitle() == "Settings" and dialog.group == "Ambient"
+    assert dialog.life.name.text() == "Kaden"
+    assert dialog.restart_button.isHidden() and dialog.life.restart_notice.isHidden()
+    wake = dialog.life.tool_rows.controls["wake"]
     wake.setCurrentIndex(wake.findData("anyone"))
     dialog._save()
     await eventually(lambda: not dialog.isVisible())
@@ -3321,10 +3454,10 @@ async def test_in_the_lifes_view_settings_are_its_own(make, qapp):
     assert values["wake"] == "anyone"
     assert life.restarted == 0  # saved; it applies when they restart, which the user chooses
     window.view_gear_button.click()
-    await eventually(lambda: isinstance(window._dialog, LifeSettingsDialog)
+    await eventually(lambda: is_life_settings(window._dialog)
                      and window._dialog is not dialog and window._dialog.isVisible())
     dialog = window._dialog
-    assert "restart" in dialog.restart_notice.text() and not dialog.restart_notice.isHidden()
+    assert "restart" in dialog.life.restart_notice.text() and not dialog.life.restart_notice.isHidden()
     dialog.restart_button.click()
     await eventually(lambda: life.restarted == 1)
     await eventually(lambda: window.showing_life and window.controller is not window.home)
@@ -3359,10 +3492,10 @@ async def test_the_window_tells_the_tools_which_screen_it_is_on(make, qapp):
         await asyncio.sleep(0.05)
     assert setting.value == expected
     window.view_gear_button.click()
-    await eventually(lambda: isinstance(window._dialog, LifeSettingsDialog)
+    await eventually(lambda: is_life_settings(window._dialog)
                      and window._dialog.isVisible())
-    assert "spectator_screen" not in window._dialog.tool_rows.controls
-    assert not window._dialog.tool_rows.rows  # nothing of the user's to set (the Board row)
+    assert "spectator_screen" not in window._dialog.life.tool_rows.controls
+    assert not window._dialog.life.tool_rows.rows  # nothing of the user's to set (the Board row)
     window._dialog.reject()
     window.close()
 
@@ -3815,9 +3948,9 @@ async def test_quitting_while_it_downloads_stops_it(make, qapp, monkeypatch):
     assert work.running is None
 
 
-async def test_the_add_on_row_is_in_both_settings_windows(make, qapp, monkeypatch):
-    """The provider is the app's, shown in the chats' Settings and the life's alike: so
-    is Chatterbox's row, even with only Kokoro installed (no provider to choose)."""
+async def test_the_add_on_row_is_under_the_voice_provider(make, qapp, monkeypatch):
+    """The provider is the app's, shown once with Ambient's group or without: so is
+    Chatterbox's row, even with only Kokoro installed (no provider to choose)."""
     from kaden import addons
 
     monkeypatch.setattr(addons, "installed", lambda addon: False)
@@ -3827,9 +3960,7 @@ async def test_the_add_on_row_is_in_both_settings_windows(make, qapp, monkeypatc
     work = window.addon_work
     for dialog in (SettingsDialog(window, h.runtime, controller, await h.runtime.settings(),
                                   [], 0.0, install=work),
-                   LifeSettingsDialog(window, controller, "Ahri", "",
-                                      await h.runtime.settings(), 1.0, memory=controller,
-                                      install=work)):
+                   await life_dialog(window, h.runtime, controller, install=work)):
         assert dialog.voice_rows.natural is not None
         assert dialog.voice_rows.natural.addon.name == "Chatterbox"
         dialog.reject()
@@ -3837,7 +3968,7 @@ async def test_the_add_on_row_is_in_both_settings_windows(make, qapp, monkeypatc
 
 
 async def test_the_board_is_installed_from_the_lifes_tools(make, qapp, monkeypatch):
-    """The board is Ambient's: its row is on the Tools page of the life's settings, even
+    """The board is Ambient's: its row is on Ambient's Tools page in Settings, even
     with no tool settings there, and not in the chats' Settings."""
     from kaden import addons
 
@@ -3846,17 +3977,18 @@ async def test_the_board_is_installed_from_the_lifes_tools(make, qapp, monkeypat
     await h.start()
     window, controller, _ = await open_window(h)
     work = window.addon_work
-    life = LifeSettingsDialog(window, controller, "Ahri", "", await h.runtime.settings(),
-                              1.0, memory=controller, install=work)
-    assert life.board_row is not None and life.board_row.addon.name == "Board"
+    life = await life_dialog(window, h.runtime, controller, install=work)
+    assert life.life is not None
+    board = life.life.board_row
+    assert board is not None and board.addon.name == "Board"
     life.show_page("Tools")
-    assert life.board_row.isVisibleTo(life)
+    assert board.isVisibleTo(life)
     chats = SettingsDialog(window, h.runtime, controller, await h.runtime.settings(), [],
                            0.0, install=work)
-    assert not hasattr(chats, "board_row")
-    without = LifeSettingsDialog(window, controller, "Ahri", "", await h.runtime.settings(),
-                                 1.0, memory=controller)
-    assert without.board_row is None
+    assert chats.life is None
+    assert [row.addon.name for row in chats.findChildren(type(board))] == ["Chatterbox"]
+    without = await life_dialog(window, h.runtime, controller)
+    assert without.life is not None and without.life.board_row is None
     for dialog in (life, chats, without):
         dialog.reject()
     window.close()
@@ -3949,7 +4081,7 @@ async def test_the_mascot_is_chosen_in_the_lifes_settings_too(make, qapp, tmp_pa
     window.continuous_switch.click()
     await eventually(lambda: window.showing_life)
     window.view_gear_button.click()
-    dialog = await eventually(lambda: isinstance(window._dialog, LifeSettingsDialog)
+    dialog = await eventually(lambda: is_life_settings(window._dialog)
                               and window._dialog.isVisible() and window._dialog)
     names = [dialog.mascot.itemText(i) for i in range(dialog.mascot.count())]
     assert names == ["Off", "fox"]
@@ -3992,8 +4124,7 @@ async def test_scrolling_over_a_setting_does_not_change_it(make, qapp):
     window, controller, _ = await open_window(h)
     dialogs = (SettingsDialog(window, h.runtime, controller, await h.runtime.settings(), [],
                               0.0),
-               LifeSettingsDialog(window, controller, "Ahri", "", await h.runtime.settings(),
-                                  1.0, memory=controller))
+               await life_dialog(window, h.runtime, controller))
 
     def wheel(widget) -> QWheelEvent:
         event = QWheelEvent(QPointF(5, 5), QPointF(5, 5), QPoint(0, 0), QPoint(0, -120),
@@ -4014,7 +4145,7 @@ async def test_scrolling_over_a_setting_does_not_change_it(make, qapp):
             assert not wheel(box).isAccepted(), box  # left for the page, which scrolls
             assert value(box) == before, box
     # Clicked into, it is the box's.
-    combo = dialogs[1].model
+    combo = dialogs[1].life.model
     combo.addItem("Another", "another")
     combo.setCurrentIndex(0)
     combo.hasFocus = lambda: True  # type: ignore[method-assign]
@@ -4074,10 +4205,10 @@ async def test_the_lifes_memory_is_read_and_deleted_but_never_rewritten(make, qa
     window.continuous_switch.click()
     await eventually(lambda: window.showing_life)
     window.open_settings()
-    await eventually(lambda: isinstance(window._dialog, LifeSettingsDialog)
+    await eventually(lambda: is_life_settings(window._dialog)
                      and window._dialog.isVisible())
     window._dialog.show_page("Memory")
-    memory = window._dialog.memory
+    memory = window._dialog.life.memory
     await eventually(lambda: memory.entries.findItems("K5", Qt.MatchFlag.MatchExactly))
     assert memory.add_button.isHidden() and memory.edit_button.text() == "Open…"
     memory.entries.setCurrentItem(memory.entries.findItems("K5", Qt.MatchFlag.MatchExactly)[0])
@@ -4139,21 +4270,21 @@ async def test_the_lifes_daily_amount_is_set_in_its_settings(make, qapp, monkeyp
     window.continuous_switch.click()
     await eventually(lambda: window.showing_life)
     window.open_settings()
-    await eventually(lambda: isinstance(window._dialog, LifeSettingsDialog)
+    await eventually(lambda: is_life_settings(window._dialog)
                      and window._dialog.isVisible())
     dialog = window._dialog
-    assert dialog.daily.text() == "1"
-    dialog.daily.setText("2.50")
+    assert dialog.life.daily.text() == "1"
+    dialog.life.daily.setText("2.50")
     dialog._save()
     await eventually(lambda: not dialog.isVisible())
     assert life.daily_usd == 2.5 and life.restarted == 0
     assert asked == ["This change raises the daily amount from $1 to $2.50."]
     window.open_settings()
     await eventually(lambda: window._dialog is not dialog and window._dialog.isVisible())
-    window._dialog.daily.setText("lots")
+    window._dialog.life.daily.setText("lots")
     window._dialog._save()
     assert window._dialog.isVisible() and window._dialog.error.isVisible()
-    window._dialog.daily.setText("")
+    window._dialog.life.daily.setText("")
     window._dialog._save()
     await eventually(lambda: life.daily_usd is None)
 
@@ -4171,24 +4302,24 @@ async def test_the_lifes_model_is_chosen_in_its_settings(make, qapp):
     window.continuous_switch.click()
     await eventually(lambda: window.showing_life)
     window.open_settings()
-    await eventually(lambda: isinstance(window._dialog, LifeSettingsDialog)
+    await eventually(lambda: is_life_settings(window._dialog)
                      and window._dialog.isVisible())
     dialog = window._dialog
-    choices = [dialog.model.itemData(i) for i in range(dialog.model.count())]
+    choices = [dialog.life.model.itemData(i) for i in range(dialog.life.model.count())]
     assert choices[0] is None and "fake-2" in choices  # the chats', then the provider's
-    assert dialog.model.currentData() is None
+    assert dialog.life.model.currentData() is None
     assert dialog.restart_button.isHidden()
-    dialog.model.setCurrentIndex(dialog.model.findData("fake-2"))
+    dialog.life.model.setCurrentIndex(dialog.life.model.findData("fake-2"))
     assert not dialog.restart_button.isHidden()  # before saving: it waits for a restart
-    assert not dialog.restart_notice.isHidden()
-    dialog.model.setCurrentIndex(0)
+    assert not dialog.life.restart_notice.isHidden()
+    dialog.life.model.setCurrentIndex(0)
     assert dialog.restart_button.isHidden()  # back to what runs
-    dialog.model.setCurrentIndex(dialog.model.findData("fake-2"))
+    dialog.life.model.setCurrentIndex(dialog.life.model.findData("fake-2"))
     dialog.restart_button.click()  # saved and restarted at once
     await eventually(lambda: life.model == "fake-2" and life.restarted == 1)
     await eventually(lambda: window.showing_life and window.waking.isHidden())
     window.open_settings()
-    await eventually(lambda: isinstance(window._dialog, LifeSettingsDialog)
+    await eventually(lambda: is_life_settings(window._dialog)
                      and window._dialog is not dialog and window._dialog.isVisible())
     assert window._dialog.restart_button.isHidden()  # what was saved runs
     window._dialog.reject()
@@ -4206,13 +4337,12 @@ async def test_the_lifes_settings_are_pages_that_do_not_grow(make, qapp):
                             permission_rules=rules)
     await h.start()
     window, _, _ = await open_window(h)
-    dialog = LifeSettingsDialog(window, window.home, "Ahri", "", await h.runtime.settings(), 1.0,
-                                memory=window.controller)
+    dialog = await life_dialog(window, h.runtime, window.home)
     dialog.show()
     for _ in range(3):
         qapp.processEvents()
-    assert [dialog.nav.item(i).text() for i in range(dialog.nav.count())] == [
-        "General", "Appearance", "Tools", "Saved answers", "Memory"]
+    assert dialog.page_names()[-5:] == [
+        "AMBIENT", "General", "Tools", "Saved answers", "Memory"]
     assert dialog.height() < 800  # not one row more per answer
     dialog.show_page("Saved answers")
     assert dialog.stack.currentWidget().isVisible()
@@ -4235,13 +4365,14 @@ async def test_the_life_speaks_in_its_own_voice_chosen_in_its_settings(make, qap
     await eventually(lambda: window.showing_life)
     assert window.voice.speaking_as == "Bella"  # the chats' until one is chosen
     window.view_gear_button.click()
-    await eventually(lambda: isinstance(window._dialog, LifeSettingsDialog)
+    await eventually(lambda: is_life_settings(window._dialog)
                      and window._dialog.isVisible())
     dialog = window._dialog
-    names = [dialog.voice_rows.voice.itemText(i) for i in range(dialog.voice_rows.voice.count())]
+    rows = dialog.life.voice_rows
+    names = [rows.voice.itemText(i) for i in range(rows.voice.count())]
     assert names == ["Same as your chats", *window.voice.voices()]
-    assert dialog.voice_rows.voice.currentIndex() == 0 and dialog.voice_rows.play.isEnabled()
-    dialog.voice_rows.voice.setCurrentText("Nicole")
+    assert rows.voice.currentIndex() == 0 and rows.play.isEnabled()
+    rows.voice.setCurrentText("Nicole")
     assert window.life_voice == "Nicole" and window.voice.speaking_as == "Nicole"
     assert window.voice.voice == "Bella"  # the chats' stays theirs
     dialog.reject()
@@ -4254,9 +4385,9 @@ async def test_the_life_speaks_in_its_own_voice_chosen_in_its_settings(make, qap
     # One the provider no longer has shows as the chats', and is that from then on.
     window.set_life_voice("Gone")
     window.view_gear_button.click()
-    await eventually(lambda: isinstance(window._dialog, LifeSettingsDialog)
+    await eventually(lambda: is_life_settings(window._dialog)
                      and window._dialog is not dialog and window._dialog.isVisible())
-    assert window._dialog.voice_rows.voice.currentIndex() == 0 and window.life_voice is None
+    assert window._dialog.life.voice_rows.voice.currentIndex() == 0 and window.life_voice is None
     window._dialog.reject()
     window.close()
 
@@ -4269,11 +4400,10 @@ async def test_the_lifes_settings_show_their_descriptions_whole(make, qapp):
     h: Harness = await make(modules=ModuleState(tool_settings=tuple(configurable.user_config)))
     await h.start()
     window, _, _ = await open_window(h)
-    dialog = LifeSettingsDialog(window, window.home, "Ahri", "", await h.runtime.settings(), 1.0,
-                                memory=window.controller)
+    dialog = await life_dialog(window, h.runtime, window.home)
     dialog.show()
     # A window manager may give it little height: its pages scroll rather than cut text off.
-    dialog.resize(780, 200)
+    dialog.resize(900, 200)
     for _ in range(3):
         qapp.processEvents()
         await asyncio.sleep(0.02)
@@ -4392,13 +4522,13 @@ async def test_the_lifes_saved_answers_are_in_its_settings(make, qapp):
     window.continuous_switch.click()
     await eventually(lambda: window.showing_life)
     window.open_settings()
-    dialog = await eventually(lambda: isinstance(window._dialog, LifeSettingsDialog)
+    dialog = await eventually(lambda: is_life_settings(window._dialog)
                               and window._dialog.isVisible() and window._dialog)
-    assert [dialog.answers.rules.item(i).text()
-            for i in range(dialog.answers.rules.count())] == [
+    assert [dialog.life.answers.rules.item(i).text()
+            for i in range(dialog.life.answers.rules.count())] == [
         "Always allow: BiliMessage", "Always allow: Bash: cp"]
-    dialog.answers.rules.setCurrentRow(1)
-    dialog.answers.remove.click()
+    dialog.life.answers.rules.setCurrentRow(1)
+    dialog.life.answers.remove.click()
     dialog._save()
     await eventually(lambda: not dialog.isVisible())
     assert (await them.runtime.settings()).permission_rules == (PermissionRule("BiliMessage"),)
@@ -5193,11 +5323,11 @@ async def test_its_memory_is_a_page_of_its_settings(make, qapp, tmp_path):
     window.continuous_switch.click()
     await eventually(lambda: window.showing_life)
     window.open_memory()  # "Memory updated" in its view, say: its settings, at Memory
-    dialog = await eventually(lambda: isinstance(window._dialog, LifeSettingsDialog)
+    dialog = await eventually(lambda: is_life_settings(window._dialog)
                               and window._dialog.isVisible() and window._dialog)
-    assert dialog.stack.currentWidget() is dialog.memory
-    titles = lambda: [dialog.memory.entries.item(i).data(Qt.ItemDataRole.UserRole).title
-                      for i in range(dialog.memory.entries.count())]
+    assert dialog.stack.currentWidget() is dialog.life.memory
+    titles = lambda: [dialog.life.memory.entries.item(i).data(Qt.ItemDataRole.UserRole).title
+                      for i in range(dialog.life.memory.entries.count())]
     await eventually(lambda: "Favourite bird" in titles())
     assert "Your chats' note" not in titles()
     window.controller.save_note("Favourite colour", "", "Gold")  # as the page saves one
@@ -5270,15 +5400,14 @@ async def test_raising_the_lifes_daily_amount_is_confirmed_first(make, qapp, mon
     window, controller, _ = await open_window(h)
     saved: list[Any] = []
 
-    async def save(identity, daily, changes, rules, model, restart):
-        saved.append(daily)
-    dialog = LifeSettingsDialog(window, controller, "Ahri", "", await h.runtime.settings(),
-                                1.0, memory=controller)
-    dialog.saved = save
-    dialog.daily.setText("3")
+    async def save(change, restart):
+        saved.append(change.daily)
+    dialog = await life_dialog(window, h.runtime, controller, saved=save)
+    assert dialog.life is not None
+    dialog.life.daily.setText("3")
     dialog._save()
     assert asked == ["This change raises the daily amount from $1 to $3."] and saved == []
-    dialog.daily.setText("0.5")
+    dialog.life.daily.setText("0.5")
     dialog._save()
     await eventually(lambda: saved == [0.5])
     assert len(asked) == 1
@@ -5328,12 +5457,11 @@ async def test_the_look_is_chosen_on_an_appearance_page(
     monkeypatch.setattr(settings_module.QDesktopServices, "openUrl", opened.append)
     for dialog in (SettingsDialog(window, h.runtime, controller, await h.runtime.settings(),
                                   [], 0.0, appearance=window.appearance()),
-                   LifeSettingsDialog(window, controller, "Ahri", "",
-                                      await h.runtime.settings(), 1.0, memory=controller,
-                                      appearance=window.appearance())):
+                   await life_dialog(window, h.runtime, controller,
+                                     appearance=window.appearance())):
         theme.set_theme(qapp, "system")
         rows = dialog.appearance_rows
-        assert "Appearance" in dialog.pages
+        assert "Appearance" in dialog.page_names()
         names = [rows.theme.itemText(i) for i in range(rows.theme.count())]
         assert names == ["System", "Light", "Dark", "Fox Den"]
         assert rows.theme.currentData() == "system" and rows.problems.isHidden()

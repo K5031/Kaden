@@ -79,7 +79,6 @@ from kaden.api import (
     MessageCommitted,
     ModelInfo,
     PermissionPolicy,
-    PermissionRule,
     Prompt,
     PromptKind,
     Role,
@@ -121,7 +120,8 @@ from kaden.frontends.desktop.mascot import Mascot, MascotChoice, mascot_state
 from kaden.frontends.desktop.panels import PanelsPane
 from kaden.frontends.desktop.settings import (
     AddOnWork,
-    LifeSettingsDialog,
+    LifeChange,
+    LifeSettings,
     McpDialog,
     SettingsDialog,
 )
@@ -1032,7 +1032,7 @@ class MainWindow(QMainWindow):
             self._fill_custom_themes()
             if theme.choice().startswith(theme.CUSTOM) and themes.get(chosen) != before:
                 self.set_theme(theme.choice())  # changed, or gone: System
-            if isinstance(self._dialog, SettingsDialog | LifeSettingsDialog):
+            if isinstance(self._dialog, SettingsDialog):
                 self._dialog.appearance_rows.show_themes()  # an open Settings' list too
         self.home.command(reload())
 
@@ -1134,9 +1134,10 @@ class MainWindow(QMainWindow):
             case MemoryListChanged():
                 # The life's notes, on the Memory page of its settings; a sub-session's
                 # are the home's, which the window lists.
-                if (self.showing_life and isinstance(self._dialog, LifeSettingsDialog)
-                        and self._dialog.memory.isVisible()):
-                    self._dialog.memory.refresh()
+                if (self.showing_life and isinstance(self._dialog, SettingsDialog)
+                        and self._dialog.life is not None
+                        and self._dialog.life.memory.isVisible()):
+                    self._dialog.life.memory.refresh()
             case ConversationListChanged():
                 pass  # a sub-session's own: the window lists the home's
             case _:
@@ -1675,6 +1676,18 @@ class MainWindow(QMainWindow):
             return None
         return kept
 
+    def _life_view_now(self, life: Life) -> Viewing:
+        """The life's view of its running process: the one kept, else a new one."""
+        if (view := self._live_life_view()) is None:
+            self._drop_life_view()
+            controller = Controller(life.runtime, ConversationModel(days=True))  # its days
+            view = self._life_view = Viewing(None, life.runtime, controller,
+                                             asyncio.create_task(controller.run()))
+        return view
+
+    def _life_controller(self, life: Life) -> Controller:
+        return self._life_view_now(life).controller
+
     def _kept_life_view(self) -> Viewing | None:
         """The life's view, ready to show at once."""
         kept = self._live_life_view()
@@ -1868,11 +1881,7 @@ class MainWindow(QMainWindow):
             return
         if not self._life_on:  # the user went back meanwhile
             return
-        if (view := self._live_life_view()) is None:
-            self._drop_life_view()
-            controller = Controller(life.runtime, ConversationModel(days=True))  # its days
-            view = self._life_view = Viewing(None, life.runtime, controller,
-                                             asyncio.create_task(controller.run()))
+        view = self._life_view_now(life)
         # Shown with what it said, never empty first; a pump that ends unread ends this.
         loaded = asyncio.ensure_future(view.controller.loaded())
         try:
@@ -2165,11 +2174,10 @@ class MainWindow(QMainWindow):
             action.triggered.connect(lambda _=False, m=info.id: self.controller.select_model(m))
 
     def open_settings(self, page: str | None = None) -> None:
-        """The Settings window, at `page` (a section's name) or its first; in the life's
-        view, the life's own settings."""
-        if self.showing_life:
-            self._open_life_settings(page)
-            return
+        """The Settings window, at `page` (a page's name) or General, of the view's group:
+        the chats', or Ambient's in its view. Ambient's group is there while it runs."""
+        life = self.life if self.life is not None and self.life.running else None
+        in_life = self.showing_life
 
         async def load() -> None:
             settings = await self.runtime.settings()
@@ -2186,7 +2194,9 @@ class MainWindow(QMainWindow):
                                     appearance=self.appearance(),
                                     install=await self._addons(),
                                     suggest=(self.suggest_next,
-                                             lambda on: setattr(self, "suggest_next", on)))
+                                             lambda on: setattr(self, "suggest_next", on)),
+                                    life=await self._life_settings(life, models),
+                                    in_life=in_life)
             self._dialog = dialog
             self.memory_dialog, self.mcp_dialog = dialog.memory, dialog.servers
             if page is not None:
@@ -2202,66 +2212,52 @@ class MainWindow(QMainWindow):
         if self._life_on:
             self.voice.speak_as(name)
 
-    def _open_life_settings(self, page: str | None = None) -> None:
-        life = self.life
-        assert life is not None
+    async def _life_settings(self, life: Life | None,
+                             models: Sequence[ModelInfo]) -> LifeSettings | None:
+        """Ambient's pages of Settings, read from its running process and saved to it;
+        None while it does not run or answer, so Settings opens all the same."""
+        if life is None:
+            return None
+        try:
+            settings = await life.runtime.settings()
+        except Exception:  # noqa: BLE001 - its process is wedged or gone
+            return None
 
         async def restart() -> None:
             self._drop_life_view()  # its runtime is another one after
-            self._life_frame(True, waking=True)
+            if self._life_on:
+                self._life_frame(True, waking=True)
             try:
                 await life.restart()
             except Exception as e:  # noqa: BLE001 - shown, never fatal
-                self.continuous_switch.setChecked(False)  # back to the chats, where it shows
+                if self._life_on:
+                    self.continuous_switch.setChecked(False)  # back to the chats, where it shows
                 self.model.notify(f"{life.name} could not restart: {user_message(e)}")
                 return
-            await self._show_life()
+            if self._life_on:
+                await self._show_life()
 
-        async def saved(identity: tuple[str, str] | None, daily: Any,
-                        changes: dict[str, ToolValue],
-                        rules: tuple[PermissionRule, ...] | None, model: Any,
-                        restart_now: bool) -> None:
-            if rules is not None:
-                await life.runtime.update_settings(SettingsUpdate(permission_rules=rules))
-            if identity is not None:
-                await life.set_identity(*identity)
+        async def saved(change: LifeChange, restart_now: bool) -> None:
+            if change.rules is not None:
+                await life.runtime.update_settings(SettingsUpdate(permission_rules=change.rules))
+            if change.identity is not None:
+                await life.set_identity(*change.identity)
                 self._refresh_status()
                 self._show_voice()  # the message box names them
-            if daily is not UNCHANGED:
-                await life.set_daily_usd(daily)
-            if changes:
-                await life.runtime.update_settings(SettingsUpdate(tool_settings=changes))
-            if model is not UNCHANGED:
-                await life.set_model(model)
+            if change.daily is not UNCHANGED:
+                await life.set_daily_usd(change.daily)
+            if change.tools:
+                await life.runtime.update_settings(SettingsUpdate(tool_settings=change.tools))
+            if change.model is not UNCHANGED:
+                await life.set_model(change.model)
             if restart_now:  # else it applies when they restart: the user's call
                 self.home.command(restart())
 
-        async def load() -> None:
-            try:  # the chats' provider is its too
-                models: Sequence[ModelInfo] = await self.runtime.list_models()
-            except Exception:  # noqa: BLE001 - offline, say: its settings open all the same
-                models = ()
-            mascots = (await asyncio.to_thread(mascot_module.packs, self._mascots_dir)
-                       if self._mascots_dir is not None else [])
-            settings = await life.runtime.settings()
-            dialog = LifeSettingsDialog(self, self.home, life.name, life.about,
-                                        settings, life.daily_usd,
-                                        models=models, model=life.model,
-                                        memory=self.controller,  # its own: the view's
-                                        voice=(self.voice, self.life_voice,
-                                               self.set_life_voice),
-                                        restart_due=settings.restart_needed
-                                        or life.model_waits,
-                                        mascot=self.mascot_choice(mascots),
-                                        appearance=self.appearance(),
-                                        install=await self._addons())
-            dialog.saved = saved
-            self._dialog = dialog
-            if page is not None:
-                dialog.show_page(page)
-            dialog.open()
-
-        self.controller.command(load())
+        return LifeSettings(life.name, life.about, settings, life.daily_usd,
+                            memory=self._life_controller(life), saved=saved,
+                            models=models, model=life.model, voice=self.life_voice,
+                            set_voice=self.set_life_voice,
+                            restart_due=settings.restart_needed or life.model_waits)
 
     def closeEvent(self, event: QCloseEvent) -> None:
         if self.tray is not None and not self._quitting:  # Kaden runs on in the tray

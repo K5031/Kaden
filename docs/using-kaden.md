@@ -56,7 +56,7 @@ message box has a button for each; use either alone or both:
   known checksum; one that does not match is not kept, and you can try again.
 - **In a new chat, choose its folder first**, also when you talk: until then, what you
   say is not sent and the folder menu opens.
-- **Pick its voice** in **Settings → General → Voice**: Heart (the default), Bella,
+- **Pick its voice** in **Settings → Voice**: Heart (the default), Bella,
   Nicole, Michael or Fenrir. With the natural voice installed, **Voice provider** above
   it chooses who speaks: **Kokoro** (the default), light, with the five above (on the
   CPU, so a game keeps your GPU), or **Chatterbox**, natural, with its own voice and any
@@ -65,13 +65,13 @@ message box has a button for each; use either alone or both:
 - **Turning voice on waits for it to load**: a few seconds, about 13 with the natural
   voice. When you turn the microphone and the speaker both off, voice is freed again
   (about 5 GB of GPU memory with the natural voice), so the next time waits once more.
-  Turn on **Settings → General → Load voice at start** to have it loaded in the
+  Turn on **Settings → Voice → Load voice at start** to have it loaded in the
   background when Kaden starts instead; it then stays in memory while Kaden runs.
 - **A natural voice** with an NVIDIA GPU: install the `voice-gpu` extra (see
   [Desktop app](desktop-app.md#a-natural-voice)) and choose **Chatterbox** as the voice
   provider. Kaden then hears you with Whisper, which gets more of your words right, and
   speaks with Chatterbox, in its own voice
-  (**Natural**) or one copied from a recording: **Settings → General → Voice → Add…**,
+  (**Natural**) or one copied from a recording: **Settings → Voice → Add…**,
   10 to 30 seconds of one person speaking clearly, as WAV, MP3, FLAC, OGG, Opus or M4A (as
   voice messages are saved). Kaden keeps a clean copy (the first half minute of talking,
   long pauses cut); your file is untouched. The voice takes the file's name. A recording
@@ -289,8 +289,8 @@ space page, and read the messages people send it. A message it sends is its last
 that turn: it writes nothing after it, so a reply on Bilibili is not repeated in Kaden. Its inbox is watched for it: while a
 conversation is going (a message either way in the last five minutes) it gets a new
 message within about 5 seconds, otherwise within 30. Whose messages wake it is a
-setting, **Woken by Bilibili messages** (Settings → Tools, or in Ambient the gear in
-their view): from accounts it follows (the default), from anyone, or from no one. The rest
+setting, **Woken by Bilibili messages** (Settings → Tools, of your chats or of
+Ambient): from accounts it follows (the default), from anyone, or from no one. The rest
 wait unread until it reads its messages, and it is told how many are waiting. What was
 in the inbox before its first look is not news: the first look shows the latest few, and
 counts the rest as read. A new
@@ -312,7 +312,7 @@ takes a screenshot of your screen and sees it, also when you talk to it.
   Auto it looks when your message asks for it, and otherwise does not.
 - **With more than one screen, it sees the one Kaden's window is on** (or was last on,
   while the window is closed). To let it see every screen, set **Screenshots show** to
-  **Every screen** in Settings → Tools, or in Ambient the gear in their view (it applies
+  **Every screen** in Settings → Tools, of your chats or of Ambient (it applies
   after a restart). A Kaden that never had its window open sees every screen. On macOS
   it sees the main display only, whichever setting.
 - **Everything on that screen is sent to the model**: close what you do not want it to

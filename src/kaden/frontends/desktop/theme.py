@@ -436,6 +436,7 @@ QListWidget#settingsNav {{ margin-top: 12px; }}
 QListWidget#settingsNav::item {{ padding: 0 10px; border-radius: 8px; }}
 QListWidget#settingsNav::item:selected, QListWidget#settingsNav::item:hover {{
     background: {c.select}; color: {c.text}; }}
+QListWidget#settingsNav::item:disabled {{ background: transparent; color: {c.muted}; }}
 QToolButton#windowControl:hover {{ background: {c.select}; }}
 QToolButton#titleControl, QToolButton#titleClose {{ padding: 0; border-radius: 0; }}
 QToolButton#titleControl:hover {{ background: {c.select}; }}

@@ -29,7 +29,7 @@ models at speaking speed.
 - **Its weights** (3.2 GB) are fetched into Kaden's voice folder with the other speech
   models and the same question, not into Hugging Face's cache, once Chatterbox is chosen;
   Kokoro's, as the default, when voice is first turned on.
-- **The voice provider** (Settings → General → Voice provider, `VoiceMode.providers`):
+- **The voice provider** (Settings → Voice → Voice provider, `VoiceMode.providers`):
   **Kokoro** (first, the default) or **Chatterbox**, chosen apart from the voices, each
   with its own: Chatterbox's own (**Natural**) and any copied from a recording the user adds (Voice →
   Add…, kept in the voice folder under the file's name); Kokoro's five named voices,

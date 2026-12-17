@@ -23,9 +23,9 @@ showed that it has things of its own, which is what makes it read as someone rat
   it changed; hidden files and folders, pipes and devices are left out. A click that
   begins and ends on it, or Return, Enter or Space, opens it in the user's own app; its
   tooltip is its path.
-- **Its memory, in its settings:** a **Memory** page of its settings
-  (`LifeSettingsDialog`, the chats' `MemoryDialog` on its runtime), to read, add, edit and
-  delete its notes; read each time the page is shown.
+- **Its memory, in its settings:** a **Memory** page in Settings' Ambient group (the
+  [one Settings window](2026-12-17-one-settings-window.md); the chats' `MemoryDialog` on its runtime), to read and delete its notes; read
+  each time the page is shown.
 - **Rows, not a list** (`PaneRow`), in one scrolling column: a square picture, the name,
   and a quieter line under it (when the file changed); a soft highlight under the pointer
   or the keyboard's focus, no selection bar. A picture's picture is its own thumbnail, decoded at that size

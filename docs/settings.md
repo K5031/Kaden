@@ -12,7 +12,7 @@ Change what you need and choose **Save**; only what you changed is saved.
 | Model | The list shows each model's price per million tokens. | At the next step |
 | Model for memory upkeep | A cheaper model for summarizing long conversations. | At the next step |
 | Suggest my next message | Off by default. After a reply in a chat, a guess at what you will send next shows grey in the message box; **Tab** takes it, typing drops it. One small call to the memory upkeep model each time; never in the Ambient view. Kept in `desktop.json`. | At the next reply |
-| Theme, Zoom | On the **Appearance** page, which the Ambient view's settings have too: the colours (your own themes included, see [Your own themes](desktop-app.md#your-own-themes)) and the size of everything. **Open themes folder** opens `~/.kaden/themes/`. Kept in `desktop.json`. | At once |
+| Theme, Zoom | On the **Appearance** page, under **Kaden**: the colours (your own themes included, see [Your own themes](desktop-app.md#your-own-themes)) and the size of everything. **Open themes folder** opens `~/.kaden/themes/`. Kept in `desktop.json`. | At once |
 | Spending limit | In US dollars; empty means no limit. | At once |
 | What the agent may do | See [Permissions](#permissions). | At the next step |
 | Instructions | Your own instructions: who the agent is to you, how it should talk. They are added after Kaden's built-in guidance on how to work, never in its place. | At the next step |
@@ -137,7 +137,7 @@ the spending limit is reached, the answer is no too.
 **Saved answers.** When Kaden asks, **Always allow** keeps your answer for every
 conversation: calls like it run without asking from then on. **Never allow**, under ▾
 beside Deny, refuses them without asking. In the Ambient view they are its own answers,
-apart from your chats', listed in its settings (the gear in its view). A command is kept by its program (`ls`), or its program and
+apart from your chats', listed in Settings under **Ambient → Saved answers**. A command is kept by its program (`ls`), or its program and
 subcommand for programs that have them (`git status` covers `git status -s` too); a
 command that runs what it is given, such as `python fix.py` or `find … -exec`, is kept
 whole. For commands joined with `&&`, `;` or `|`, each part is kept (the button names

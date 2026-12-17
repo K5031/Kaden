@@ -14,19 +14,20 @@ own: it sounded like the chats, and its settings said nothing about voice.
 
 ## Decision
 
-- **A Voice row in the life's settings** (General): "Same as your chats" (the default),
+- **An Ambient's voice row**, on Settings' **Voice** page beside the chats' voice
+  ([one Settings window](2026-12-17-one-settings-window.md)): "Same as your chats" (the default),
   or one of the provider's voices, with Play to hear it, and Add… and remove for voices
   from a recording (Add… makes the recording the life's voice; the chats' stays). It
   applies at once, as the chats' voice does, Save or not; the settings hold the engine
   while open, so Play loads it once.
-- **The same rows in both windows** (`settings.VoiceRows`): the **Voice provider** and
-  **Load voice at start** are the app's, one setting shown in the chats' Settings and the
-  life's alike; only the voice differs, the chats' or the life's.
+- **The same rows for both voices** (`settings.VoiceRows`): the **Voice provider** and
+  **Load voice at start** are the app's, shown once on the page (the chats' rows'
+  `app_rows`); each voice row lists the provider's voices, and a provider changed or a
+  recording added or removed refreshes the other's list (`VoiceRows.after`).
 - **One provider for both.** Its voices are the choices; a voice of the other provider
-  is never loaded for the life. The provider can be changed in either window, and is
-  then the chats' too. A saved voice the provider does not have (the provider changed,
-  its recording was removed) speaks as the chats' voice (`VoiceMode.speaking_as`). The
-  life's settings show it as "Same as your chats" and clear it when they open, so what
+  is never loaded for the life. A saved voice the provider does not have (the provider changed,
+  its recording was removed) speaks as the chats' voice (`VoiceMode.speaking_as`).
+  Settings show it as "Same as your chats" and clear it when they open, so what
   they show is what stays; a provider tried while they are open leaves it for when that
   provider is chosen again.
 - **Voice follows the view**, as it follows the conversation on screen: while the life's

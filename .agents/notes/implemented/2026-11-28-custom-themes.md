@@ -26,8 +26,8 @@ As Claude Code does it (`~/.claude/themes/<slug>.json`):
   shows as its tooltip and the Appearance page under the theme: one typo does not cost
   the rest.
 - **Choosing one**: View → Theme lists System, Light, Dark, then the custom themes by name;
-  so does Settings' **Appearance** page (the chats' and the life's: the look is the
-  app's), with the zoom and **Open themes folder**, all applied at once without Save
+  so does Settings' **Appearance** page (in the app's group of the
+  [one Settings window](2026-12-17-one-settings-window.md)), with the zoom and **Open themes folder**, all applied at once without Save
   (`settings.AppearanceRows`, given `theme.Appearance` by the window). The page was added
   because users look for the look in Settings; the menu stays as the quick way.
   The choice is saved in `desktop.json` as `custom:<slug>` (`theme.CUSTOM`); a saved slug
