@@ -5,10 +5,17 @@ Agent Note (`notes/proposed/`) and leaves this list.
 
 ## Found while working
 
-Nothing open.
+- **Settings' own icons keep the old theme's colour** (2026-12-17): the close × and the
+  remove-voice × in an open Settings window are drawn once, so a theme change (or the
+  system's light/dark switch) leaves them in the old colour until Settings is reopened.
 
 ## From the user
 
+- **Voice on another machine** (2026-12-17): voice is the one costly part while gaming,
+  so run it as a service elsewhere, such as another PC of the user's, keeping the gaming
+  PC's GPU free. Cloud voice APIs are out (paid apart from any subscription, and what is
+  said would leave the user's machines); its note should say "local" then means the
+  user's own machines, not one. Kokoro is the light default meanwhile.
 - **Stack-chan tools for Ambient** (2026-11-30): the user has a Stack-chan (the small
   open-source M5Stack desk robot with a face and servos) and wants Ahri to control it, as
   tools of her own: its face and expression, where it looks, maybe speaking through it.
