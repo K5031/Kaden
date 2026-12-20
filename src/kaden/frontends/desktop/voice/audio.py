@@ -83,16 +83,37 @@ class Microphone(QObject):
                                  self._format.sampleFormat()))
 
 
-def as_played(samples: np.ndarray, rate: int) -> tuple[QAudioFormat, bytes]:
-    """Mono speech as the sound output gets it: 16-bit stereo, each sample in both
-    channels. Sent as one channel, it reaches only the left ear on some sound servers
-    (PipeWire with Qt's output)."""
+def _format(rate: int, channels: int, sample_format: QAudioFormat.SampleFormat) -> QAudioFormat:
     sound = QAudioFormat()
     sound.setSampleRate(rate)
-    sound.setChannelCount(2)
-    sound.setSampleFormat(QAudioFormat.SampleFormat.Int16)
-    mono = (np.clip(samples, -1.0, 1.0) * 32767).astype(np.int16)
-    return sound, np.repeat(mono, 2).tobytes()
+    sound.setChannelCount(channels)
+    sound.setSampleFormat(sample_format)
+    return sound
+
+
+def as_played(samples: np.ndarray, rate: int,
+              device: QAudioDevice | None = None) -> tuple[QAudioFormat, bytes]:
+    """Mono speech as the sound output gets it: 16-bit stereo, each sample in both
+    channels. Sent as one channel, it reaches only the left ear on some sound servers
+    (PipeWire with Qt's output). An output `device` that does not take that gets its own
+    format: Qt plays nothing in another, such as on Bluetooth headphones whose microphone
+    is in use (mono, 16 kHz)."""
+    sound = _format(rate, 2, QAudioFormat.SampleFormat.Int16)
+    if device is not None and not device.isFormatSupported(sound):
+        own = device.preferredFormat()  # not valid without a sound output: the sink fails
+        if own.isValid():
+            sample_format = own.sampleFormat()
+            if sample_format not in _DTYPES or _DTYPES[sample_format][1] is None:
+                sample_format = QAudioFormat.SampleFormat.Int16  # unsigned: silence is not 0
+            sound = _format(own.sampleRate(), own.channelCount(), sample_format)
+    samples = np.clip(samples, -1.0, 1.0).astype(np.float32)
+    if sound.sampleRate() != rate and len(samples):
+        at = np.arange(0, len(samples), rate / sound.sampleRate())
+        samples = np.interp(at, np.arange(len(samples)), samples).astype(np.float32)
+    dtype, scale = _DTYPES[sound.sampleFormat()]
+    # Scaled in 64 bits: in 32, 2**31 - 1 rounds up to 2**31, which wraps to the most negative.
+    out = samples if dtype is np.float32 else (samples.astype(np.float64) * (scale - 1)).astype(dtype)
+    return sound, np.repeat(out, sound.channelCount()).tobytes()
 
 
 class Speaker(QObject):
@@ -123,8 +144,9 @@ class Speaker(QObject):
         self.stop()
         if not len(samples):
             return
-        sound, pcm = as_played(samples, rate)
-        self._open(sound)
+        device = QMediaDevices.defaultAudioOutput()
+        sound, pcm = as_played(samples, rate, device)
+        self._open(device, sound)
         self._pending += pcm
         self._ends_at = self._written + len(self._pending)
         done = self._done = asyncio.get_running_loop().create_future()
@@ -148,8 +170,7 @@ class Speaker(QObject):
             self._sink.deleteLater()
         self._sink = self._out = self._format = self._device = None
 
-    def _open(self, sound: QAudioFormat) -> None:
-        device = QMediaDevices.defaultAudioOutput()
+    def _open(self, device: QAudioDevice, sound: QAudioFormat) -> None:
         if self._sink is not None and self._format == sound and self._device == device:
             return
         self.close()

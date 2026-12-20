@@ -683,12 +683,48 @@ def test_speech_is_played_on_both_channels():
     assert np.frombuffer(pcm, np.int16).tolist() == [16383, 16383, -8191, -8191]
 
 
+def test_speech_without_a_sound_output_keeps_its_own_format(qapp):
+    """With no sound output Qt gives a null device, whose own format is empty: speech
+    keeps its format (the stream then fails and is closed) rather than divide by it."""
+    from PySide6.QtMultimedia import QAudioDevice
+
+    from kaden.frontends.desktop.voice.audio import as_played
+
+    sound, pcm = as_played(np.array([0.5], np.float32), 22050, QAudioDevice())
+    assert (sound.sampleRate(), sound.channelCount()) == (22050, 2) and len(pcm) == 4
+
+
+def test_full_scale_speech_stays_full_scale_in_32_bits():
+    from PySide6.QtMultimedia import QAudioFormat
+
+    from kaden.frontends.desktop.voice.audio import as_played
+
+    own = QAudioFormat()
+    own.setSampleRate(22050)
+    own.setChannelCount(1)
+    own.setSampleFormat(QAudioFormat.SampleFormat.Int32)
+
+    class Device:
+        def isFormatSupported(self, sound: QAudioFormat) -> bool:
+            return sound == own
+
+        def preferredFormat(self) -> QAudioFormat:
+            return own
+
+    _sound, pcm = as_played(np.array([1.0, -1.0], np.float32), 22050, Device())
+    assert np.frombuffer(pcm, np.int32).tolist() == [2147483647, -2147483647]
+
+
 async def test_speech_follows_the_default_sound_output(qapp, monkeypatch):
     """The stream stays open between sounds, but a sound starts on the system's default
     output as it is then: switched from speakers to headphones, the next sound plays there."""
     from PySide6.QtCore import QBuffer, QIODevice
 
     from kaden.frontends.desktop.voice import audio
+
+    class Device(str):
+        def isFormatSupported(self, _format: object) -> bool:
+            return True
 
     class State:
         name = "ActiveState"
@@ -726,7 +762,7 @@ async def test_speech_follows_the_default_sound_output(qapp, monkeypatch):
         def deleteLater(self) -> None: ...
 
     sinks: list[Sink] = []
-    default = ["speakers"]
+    default = [Device("speakers")]
     monkeypatch.setattr(audio.QMediaDevices, "defaultAudioOutput", staticmethod(lambda: default[0]))
     monkeypatch.setattr(audio, "QAudioSink", Sink)
     speaker = audio.Speaker()
@@ -734,9 +770,76 @@ async def test_speech_follows_the_default_sound_output(qapp, monkeypatch):
     await speaker.play(sound, 22050)
     await speaker.play(sound, 22050)
     assert [s.device for s in sinks] == ["speakers"]  # one stream while the output stays
-    default[0] = "headphones"
+    default[0] = Device("headphones")
     await speaker.play(sound, 22050)
     assert [s.device for s in sinks] == ["speakers", "headphones"] and sinks[0].stopped
+    speaker.close()
+
+
+async def test_speech_plays_on_an_output_that_takes_only_its_own_format(qapp, monkeypatch):
+    """Bluetooth headphones whose microphone is in use take only mono at 16 kHz, and Qt
+    plays nothing in a format the output does not take: speech is converted to the
+    output's own format."""
+    from PySide6.QtCore import QBuffer, QIODevice
+    from PySide6.QtMultimedia import QAudioFormat
+
+    from kaden.frontends.desktop.voice import audio
+
+    headset = QAudioFormat()
+    headset.setSampleRate(16000)
+    headset.setChannelCount(1)
+    headset.setSampleFormat(QAudioFormat.SampleFormat.Float)
+
+    class Device:
+        def isFormatSupported(self, sound: QAudioFormat) -> bool:
+            return sound == headset
+
+        def preferredFormat(self) -> QAudioFormat:
+            return headset
+
+    class State:
+        name = "ActiveState"
+
+    class Error:
+        name = "NoError"
+
+    class Sink:
+        def __init__(self, _device: Device, sound: QAudioFormat, *_args: object) -> None:
+            self.sound = sound
+            sinks.append(self)
+
+        def start(self) -> QBuffer:
+            self.buffer = QBuffer()
+            self.buffer.open(QIODevice.OpenModeFlag.WriteOnly)
+            return self.buffer
+
+        def state(self) -> State:
+            return State()
+
+        def error(self) -> Error:
+            return Error()
+
+        def bytesFree(self) -> int:
+            return 1 << 20
+
+        def processedUSecs(self) -> int:
+            return 10_000_000
+
+        def reset(self) -> None: ...
+
+        def stop(self) -> None: ...
+
+        def deleteLater(self) -> None: ...
+
+    sinks: list[Sink] = []
+    device = Device()
+    monkeypatch.setattr(audio.QMediaDevices, "defaultAudioOutput", staticmethod(lambda: device))
+    monkeypatch.setattr(audio, "QAudioSink", Sink)
+    speaker = audio.Speaker()
+    await speaker.play(np.full(24000, 0.5, np.float32), 24000)  # a second of speech
+    assert sinks[0].sound == headset
+    played = np.frombuffer(bytes(sinks[0].buffer.data()), np.float32)[:16000]
+    assert len(played) == 16000 and np.allclose(played, 0.5, atol=1e-4)
     speaker.close()
 
 
