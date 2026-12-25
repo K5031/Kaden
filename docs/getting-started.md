@@ -86,7 +86,12 @@ Kaden uses Claude unless you choose another provider.
 kaden
 ```
 
-The [desktop app](desktop-app.md) opens on a new chat. Each chat works in one folder, its
+[Air](air.md) opens: one box for talking with Ambient, who lives on your computer. If
+no API key is set yet, its settings open on **Provider** for you to paste one. Type and
+press Enter.
+
+For work chats in a window of their own, switch to the [desktop app](desktop-app.md)
+(**Settings → Kaden** in Air). There, each chat works in one folder, its
 **work folder**: click **Choose folder** and pick one made for it, such as
 `~/kaden-work`. By default the agent does what it likes inside that folder, and a quick
 automatic check decides about anything outside it; what it does not allow, the agent
@@ -99,6 +104,7 @@ Next: [Using Kaden](using-kaden.md).
 
 ## Spending
 
-Every message costs money with your provider. Set a spending limit in Settings (the gear
-at the bottom left) before longer sessions; Kaden stops when it is reached. See
+Every message costs money with your provider. Ambient's own time has a daily amount
+(**Settings → Ambient** in Air). In the desktop app, set a spending limit in Settings (the
+gear at the bottom left) before longer sessions; Kaden stops when it is reached. See
 [Settings](settings.md).

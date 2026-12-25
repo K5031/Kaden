@@ -54,6 +54,7 @@ files = "kaden.memory.files:factory"
 shell-files = "kaden.tools.shell_files:factory"
 
 [project.entry-points."kaden.frontends"]
+air = "kaden.frontends.air:factory"
 desktop = "kaden.frontends.desktop:factory"
 
 [project.optional-dependencies]

@@ -5,9 +5,9 @@ Builds one instance from an InstanceConfig. A TOML config file (--config, else
 maintenance model, permissions, budget, system prompt); the settings saved from the app
 (<data dir>/settings.toml) and then command-line flags override it. Anything they leave out
 is a default: SQLite Memory, the Anthropic Core, shell/file Tools rooted at the current
-directory, the desktop app and no budget. --show-config prints the result.
+directory, Air (the window frontend) and no budget. --show-config prints the result.
 
-kaden opens the desktop app (or the saved window frontend) as a process of its own and
+kaden opens Air (or the saved window frontend, such as the desktop app) as a process of its own and
 returns; it needs a display. A saved frontend that is a terminal's runs here, and
 --headless runs Kaden with no interface, for another program to drive
 (docs/headless.md).
@@ -76,14 +76,16 @@ DEFAULT_FACTORIES = {
     "core": "kaden.core.anthropic:factory",
     "memory": "kaden.memory.sqlite:factory",
     "tools": "kaden.tools.shell_files:factory",
-    "frontend": "kaden.frontends.desktop:factory",
+    "frontend": "kaden.frontends.air:factory",
 }
 RUNTIME_KEYS = ("model", "maintenance_model", "permissions", "budget", "system_prompt",
                 "system_prompt_file", "base_prompt", "compact_window", "idle_compaction")
 MIN_COMPACT_WINDOW = 100_000  # Claude Code's floor for its auto-compact window
 SECRET_WORDS = ("key", "token", "secret", "password")
 # The frontend each launcher falls back to: its own kind's built-in one.
-LAUNCHER_FRONTENDS = {WINDOW: "desktop"}
+LAUNCHER_FRONTENDS = {WINDOW: "air"}
+# Kaden's own window frontends: they say when they are up (frontends/single.py).
+OWN_WINDOWS = frozenset({"air", "desktop"})
 # Not an installed frontend: a person never chooses it in Settings; --headless runs it.
 HEADLESS_FACTORY = "kaden.frontends.headless:factory"
 SAVED_KEYS = ("modules", "model", "maintenance_model", "permissions",
@@ -531,9 +533,13 @@ def window_command(args: Launch, restart: Restart) -> list[str]:
     return command
 
 
-def hand_over(args: Launch, restart: Restart, *,
-              message: str = "Kaden continues in the desktop app.") -> None:
-    """Start the desktop app detached from this terminal, its error output in APP_LOG,
+def window_name(frontend: str | None) -> str:
+    """A window frontend as a sentence names it."""
+    return {"air": "Air", "desktop": "the desktop app"}.get(frontend or "", "its window")
+
+
+def hand_over(args: Launch, restart: Restart, *, message: str | None = None) -> None:
+    """Start the window frontend detached from this terminal, its error output in APP_LOG,
     and wait until it is up: one that ends with an error first has its last words shown
     here, as nothing else would show them."""
     from kaden.frontends import single
@@ -542,7 +548,7 @@ def hand_over(args: Launch, restart: Restart, *,
     data_dir.mkdir(parents=True, exist_ok=True)
     # Kaden's own app says when it is up; with one open already, the new launch only
     # brings it forward, so what counts is whether that launch ended well.
-    watched = restart.frontend == "desktop"
+    watched = restart.frontend in OWN_WINDOWS
     open_already = watched and single.listening(data_dir)
     log = data_dir / APP_LOG
     with log.open("ab") as errors:  # appended to: an open app may still write to it
@@ -551,13 +557,13 @@ def hand_over(args: Launch, restart: Restart, *,
         process = subprocess.Popen(window_command(args, restart), start_new_session=True,
                                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                    stderr=errors)
-    print(message)
+    print(message or f"Kaden continues in {window_name(restart.frontend)}.")
     if not watched:
         return
     code = _start_ended(process, None if open_already else data_dir)
     if code:
         words = log.read_text(errors="replace").strip().splitlines()[-START_LINES:]
-        print(f"kaden: the desktop app did not start (exit status {code}):\n"
+        print(f"kaden: {window_name(restart.frontend)} did not start (exit status {code}):\n"
               + "\n".join(words) + f"\n(all of it in {log})", file=sys.stderr)
         raise SystemExit(1)
 
@@ -586,7 +592,7 @@ def runs_in_terminal(config: InstanceConfig) -> bool:
 
 
 def main(argv: Sequence[str] | None = None) -> None:
-    """Open Kaden: the desktop app, started apart from this terminal. --headless, and a
+    """Open Kaden: its window frontend, started apart from this terminal. --headless, and a
     chosen frontend that is a terminal's, run here."""
     args = parse_args(argv)
     config = load_config(args, launcher=TERMINAL if args.headless else WINDOW)
@@ -598,9 +604,9 @@ def main(argv: Sequence[str] | None = None) -> None:
             print("kaden: there is no display here to open Kaden on. kaden --headless "
                   "runs it for another program.", file=sys.stderr)
             raise SystemExit(1)
-        hand_over(args, Restart(config.runtime.modules.running["frontend"], WINDOW,
-                                args.conversation),
-                  message="Kaden opens in the desktop app.")
+        frontend = config.runtime.modules.running["frontend"]
+        hand_over(args, Restart(frontend, WINDOW, args.conversation),
+                  message=f"Kaden opens in {window_name(frontend)}.")
         return
     try:
         # Built for this launcher only with --headless; a terminal frontend chosen in

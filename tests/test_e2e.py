@@ -37,7 +37,7 @@ from kaden.api import (
 )
 from kaden.core.anthropic import AnthropicCore
 from kaden.core.openai_compat import OpenAICompatCore
-from kaden.frontends.desktop import DesktopFrontend
+from kaden.frontends.air import AirFrontend
 from kaden.memory.sqlite import SqliteMemory
 from kaden.runtime import InstanceConfig, ModuleSpec, load_module, run_instance
 from kaden.runtime.config import BASE_PROMPT
@@ -92,13 +92,13 @@ def test_build_config_wires_the_real_modules(workspace, tmp_path, monkeypatch):
     assert config.runtime.permissions == "allow_read_only"
     paths = InstancePaths(config.runtime.data_dir)
     expected = [(config.core, Core, AnthropicCore), (config.memory, Memory, SqliteMemory),
-                (config.tools, Tools, ShellFilesTools), (config.frontend, Frontend, DesktopFrontend)]
+                (config.tools, Tools, ShellFilesTools), (config.frontend, Frontend, AirFrontend)]
     for spec, kind, cls in expected:
         assert isinstance(load_module(spec, kind, paths), cls)
     tools = load_module(config.tools, Tools, paths)
     assert tools.root == workspace.resolve()
     frontend = load_module(config.frontend, Frontend, paths)
-    assert frontend.conversation_id == "c1"
+    assert frontend.data_dir == tmp_path / "data"  # Air shows Ambient: no conversation to open
 
 
 DEEPSEEK_CORE = """
@@ -120,7 +120,7 @@ def test_config_file_in_the_data_dir_selects_the_core(workspace, tmp_path, monke
     assert default.memory == ModuleSpec("kaden.memory.sqlite:factory")
     assert default.tools == ModuleSpec("kaden.tools.shell_files:factory",
                                        {"root": str(workspace)})
-    assert default.frontend == ModuleSpec("kaden.frontends.desktop:factory")
+    assert default.frontend == ModuleSpec("kaden.frontends.air:factory")
 
 
 def test_explicit_config_file_wins_over_the_data_dir(workspace, tmp_path):
@@ -195,7 +195,7 @@ def test_module_ids_of_the_configured_modules(workspace, tmp_path):
     config = build_config(["--data-dir", str(tmp_path)])
     state = config.runtime.modules
     assert dict(state.running) == {"core": "anthropic", "memory": "sqlite",
-                                   "tools": "shell-files", "frontend": "desktop"}
+                                   "tools": "shell-files", "frontend": "air"}
     assert state.chosen == state.running
     assert state.work_folder == str(workspace) == config.tools.options["root"]
 

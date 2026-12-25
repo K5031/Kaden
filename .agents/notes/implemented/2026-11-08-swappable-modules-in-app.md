@@ -92,16 +92,17 @@ frontend's package imports PySide6 and qasync at the top, so it is listed only w
   frontend starting in that conversation.
 - `FrontendInfo.kind` says where a frontend runs: a terminal frontend in the terminal
   `kaden` (also `kd`) is started in, a window frontend in the window launcher
-  (`kaden.window`). Kaden's own frontend, the desktop app, is a window frontend; a
-  terminal frontend is one the user installed. Neither launcher knows
+  (`kaden.window`). Kaden's own frontends, Air (the default:
+  [a minimal frontend](2026-12-24-a-minimal-frontend.md)) and the desktop app, are window
+  frontends; a terminal frontend is one the user installed. Neither launcher knows
   a toolkit: each runs a frontend on the event loop its factory names (`event_loop`,
-  default `asyncio.run`; the desktop app names Qt's through qasync,
-  `frontends/desktop/loop.py`), and a Restart to a frontend on another loop leaves the
+  default `asyncio.run`; Air and the desktop app name Qt's through qasync,
+  `frontends/loop.py`, each in its own look), and a Restart to a frontend on another loop leaves the
   current one and starts that one (`__main__.run_frontends`). Unless the chosen frontend
   is a terminal one, `kaden` hands over to the window launcher at launch (as for Restart
   now, below) and returns; without a display it prints that there is none and that
   `kaden --headless` runs it for another program, and exits with an error. The window
-  launcher, run directly or by a bundle, opens the desktop app even with a saved terminal
+  launcher, run directly or by a bundle, opens Air even with a saved terminal
   frontend, since a window cannot open a terminal.
 - From a terminal frontend to a window frontend, when a display is available, Restart now
   ends the terminal frontend and `kaden` starts the window launcher
@@ -133,7 +134,7 @@ stays a module: it is chosen with `[memory]` in `config.toml`, or by id through
 Code: `api.py` (`ModuleInfo`, `ModuleChoice`, `Settings`, `SettingsUpdate`,
 `RuntimeAPI.restart`, `FrontendInfo.kind`), `runtime/modules.py`, `runtime/setup.py`,
 `runtime/instance.py` (`run_instance`), `__main__.py` (`load_config`, `launch`,
-`hand_over`, `run_frontends`), `window.py`, `frontends/desktop/loop.py`, `frontends/common.py`. Tests:
+`hand_over`, `run_frontends`), `window.py`, `frontends/loop.py`, `frontends/common.py`. Tests:
 `tests/test_modules.py`, `tests/test_settings.py`, `tests/test_desktop_window.py`. User docs: `docs/settings.md`, `docs/desktop-app.md`,
 `docs/development.md`.
 

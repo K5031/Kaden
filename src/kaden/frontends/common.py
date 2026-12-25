@@ -387,8 +387,8 @@ def loosening(current: Settings, update: SettingsUpdate) -> list[str]:
 
 # The modules a settings screen lets the user choose. Memory is chosen in config.toml
 # only: another Memory module is another archive, so a choice in the app would hide every
-# conversation. The interface is not among them: every launcher opens the desktop app,
-# unless a frontend the user installed is chosen.
+# conversation. The interface is not among them: every launcher opens Air unless another
+# frontend is saved, which Air's own settings choose (frontends/air/settings.py).
 MODULE_LABELS = {"core": "AI provider", "tools": "Tools"}
 COMPACTING = "Compacting conversation…"
 COMPACTED = "Conversation compacted"

@@ -83,7 +83,7 @@ def test_installed_modules_are_the_entry_points_that_load():
     assert (cores["first"].name, cores["first"].key_name) == ("First AI", "FIRST_API_KEY")
     assert (cores["keyless"].name, cores["keyless"].key_name) == ("keyless", None)
     frontends = {m.id: m.kind for m in installed("frontend")}
-    assert frontends == {"desktop": WINDOW, "scripted": TERMINAL,
+    assert frontends == {"air": WINDOW, "desktop": WINDOW, "scripted": TERMINAL,
                          "scripted-window": WINDOW, "scripted-window-2": WINDOW}
 
 
@@ -103,8 +103,8 @@ def test_saved_module_ids_pick_their_factories(tmp_path):
     assert config.core.factory == "tests.fakes.core:first_factory"
     assert config.memory.factory == "tests.fakes.memory:factory"
     assert config.tools == ModuleSpec("tests.fakes.tools:factory")  # no root option
-    assert config.frontend.factory == "kaden.frontends.desktop:factory"
-    assert dict(config.runtime.modules.running) == {**RUNNING, "frontend": "desktop"}
+    assert config.frontend.factory == "kaden.frontends.air:factory"  # the default
+    assert dict(config.runtime.modules.running) == {**RUNNING, "frontend": "air"}
     assert config.startup_error is None
 
 
@@ -141,8 +141,9 @@ def test_an_uninstalled_saved_module_is_a_startup_error(tmp_path):
 @pytest.mark.parametrize(("saved", "kind", "frontend"), [
     ("scripted-window", WINDOW, "tests.fakes.frontend:window_factory"),
     ("scripted", TERMINAL, "tests.fakes.frontend:factory"),
-    ("scripted", WINDOW, "kaden.frontends.desktop:factory"),
-    ("gone", WINDOW, "kaden.frontends.desktop:factory"),
+    ("scripted", WINDOW, "kaden.frontends.air:factory"),
+    ("gone", WINDOW, "kaden.frontends.air:factory"),
+    ("desktop", WINDOW, "kaden.frontends.desktop:factory"),
 ])
 def test_each_launcher_runs_the_saved_frontend_of_its_kind(tmp_path, saved, kind, frontend):
     settings_file(tmp_path, f'[modules]\nfrontend = "{saved}"\n')

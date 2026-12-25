@@ -2,13 +2,15 @@
 
 ## Starting
 
-`kaden` (or `kd`, or Kaden in your app menu) opens the [desktop app](desktop-app.md) on
-your most recent conversation. The command returns at once; the app runs on its own. It
+`kaden` (or `kd`, or Kaden in your app menu) opens [Air](air.md), the box for talking with
+Ambient, or the [desktop app](desktop-app.md) on your most recent conversation if you chose
+it. Run while Air is open, it shows or hides the box. The command returns at once; the
+app runs on its own. It
 needs a display: without one, `kaden` says so and exits.
 
 | Option | Does |
 |---|---|
-| `--conversation ID` | Open this conversation first |
+| `--conversation ID` | Open this conversation first (desktop app) |
 | `--data-dir DIR`, `--config FILE` | Use another data folder or config file (Ambient and sub-sessions get that config too) |
 | `--show-config` | Print the settings Kaden would use, then exit |
 | `--headless` | Run without a screen, for [another program to drive](headless.md) |

@@ -1,0 +1,391 @@
+"""Air, the minimal frontend: one input box for Ambient, whose replies fade."""
+
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Iterator
+
+import pytest
+from PySide6.QtCore import QEvent, QPointF, Qt
+from PySide6.QtGui import QEnterEvent
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication, QPushButton
+
+from kaden.api import PermissionPolicy
+from kaden.frontends.air.box import Box, reading_time
+from kaden.frontends.viewmodel import Controller, ConversationModel
+from tests.conftest import Harness, eventually, skip_windows_on_mac_ci
+from tests.fakes.core import Step, call
+
+
+@pytest.fixture(scope="module")
+def qapp() -> QApplication:
+    skip_windows_on_mac_ci()
+    app = QApplication.instance() or QApplication([])
+    app.setQuitOnLastWindowClosed(False)
+    return app
+
+
+@pytest.fixture(autouse=True)
+def _close_windows() -> Iterator[None]:
+    yield
+    app = QApplication.instance()
+    if app is None:
+        return
+    for widget in app.topLevelWidgets():
+        widget.close()
+        widget.deleteLater()
+    QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+
+
+async def open_box(h: Harness) -> tuple[Box, Controller]:
+    controller = Controller(h.runtime, ConversationModel())
+    box = Box(controller)
+    asyncio.create_task(controller.run())
+    await eventually(lambda: controller.caught_up(h.runtime.snapshot().seq))
+    box.show()
+    return box, controller
+
+
+async def shown(predicate, timeout: float = 5.0):
+    """`eventually`, with Qt's own events run meanwhile: its timers and animations."""
+    def check():
+        QApplication.processEvents()
+        return predicate()
+    return await eventually(check, timeout)
+
+
+def buttons(box: Box) -> list[str]:
+    return [b.text() for b in box.prompt.findChildren(QPushButton) if b.isVisibleTo(box)]
+
+
+def click(box: Box, text: str) -> None:
+    [button] = [b for b in box.prompt.findChildren(QPushButton) if b.text() == text]
+    button.click()
+
+
+def test_a_reply_stays_as_long_as_it_takes_to_read():
+    assert reading_time("Hi!") == pytest.approx(4 + 1 / 15)
+    assert reading_time(" ".join(["word"] * 150)) == pytest.approx(14)
+
+
+async def test_a_message_goes_from_the_box_and_the_reply_shows_under_it(make, qapp):
+    h: Harness = await make()
+    h.core.add(Step(text="Good to see you."))
+    await h.start()
+    box, _ = await open_box(h)
+    assert not box.reply.isVisibleTo(box)  # nothing but the box while nothing happens
+    QTest.keyClicks(box.input, "hello")
+    QTest.keyClick(box.input, Qt.Key.Key_Return)
+    assert box.input.text() == ""
+    await shown(lambda: box.reply.isVisibleTo(box))
+    assert box.reply.text() == "Good to see you."
+    assert "hello" in str(h.core.requests[0].messages[-1])
+
+
+async def test_a_reply_fades_and_then_nothing_runs(make, qapp, monkeypatch):
+    monkeypatch.setattr("kaden.frontends.air.box.reading_time", lambda text: 0.05)
+    monkeypatch.setattr("kaden.frontends.air.box.FADE_MS", 50)
+    h: Harness = await make()
+    h.core.add(Step(text="Bye."))
+    await h.start()
+    box, controller = await open_box(h)
+    controller.send("hello")
+    await shown(lambda: box.reply.isVisibleTo(box))
+    await shown(lambda: not box.reply.isVisibleTo(box), timeout=3)
+    assert not box.idle_work()  # no timer or animation left while idle
+
+
+async def test_the_pointer_on_a_reply_holds_it(make, qapp, monkeypatch):
+    monkeypatch.setattr("kaden.frontends.air.box.reading_time", lambda text: 0.05)
+    h: Harness = await make()
+    h.core.add(Step(text="Read me."))
+    await h.start()
+    box, controller = await open_box(h)
+    controller.send("hello")
+    await shown(lambda: box.reply.isVisibleTo(box))
+    at = QPointF(5, 5)
+    QApplication.sendEvent(box.reply, QEnterEvent(at, at, at))
+    for _ in range(30):
+        await asyncio.sleep(0.01)
+        QApplication.processEvents()
+    assert box.reply.isVisibleTo(box) and box.opacity() == 1.0
+
+
+async def test_a_permission_waits_under_the_box_until_answered(make, qapp):
+    h: Harness = await make(permissions=PermissionPolicy.ASK)
+    h.tools.instant("write", read_only=False)
+    h.core.add(Step(calls=[call("write")]), Step(text="done"))
+    await h.start()
+    box, controller = await open_box(h)
+    controller.send("write it")
+    await shown(lambda: box.prompt.isVisibleTo(box))
+    assert buttons(box) == ["Allow", "Always", "Deny"]
+    click(box, "Allow")
+    await shown(lambda: not box.prompt.isVisibleTo(box) and not controller.model.busy)
+    await shown(lambda: box.reply.text() == "done")
+
+
+async def test_a_question_is_answered_with_its_options(make, qapp):
+    h: Harness = await make()
+    question = {"questions": [{"question": "Tea or coffee?", "header": "Drink",
+                               "multiSelect": False,
+                               "options": [{"label": "Tea", "description": ""},
+                                           {"label": "Coffee", "description": ""}]}]}
+    h.core.add(Step(calls=[call("AskUserQuestion", question)]), Step(text="Tea it is."))
+    await h.start()
+    box, controller = await open_box(h)
+    controller.send("ask me")
+    await shown(lambda: box.prompt.isVisibleTo(box))
+    assert "Tea or coffee?" in box.prompt_text.text()
+    assert buttons(box) == ["Tea", "Coffee"]
+    click(box, "Tea")
+    await shown(lambda: box.reply.text() == "Tea it is.")
+    assert 'Tea' in h.core.requests[-1].messages[-1].blocks[0].content
+
+
+async def test_escape_hides_the_box_and_the_hotkey_brings_it_back(make, qapp):
+    h: Harness = await make()
+    await h.start()
+    box, _ = await open_box(h)
+    QTest.keyClick(box.input, Qt.Key.Key_Escape)
+    assert not box.isVisible()
+    box.toggle()
+    assert box.isVisible()
+
+
+class FakeLife:
+    def __init__(self) -> None:
+        self.name, self.about, self.daily_usd, self.model = "Kaden", "", 1.0, None
+        self.running, self.model_waits, self.restarts = True, False, 0
+
+    async def set_identity(self, name: str, about: str) -> None:
+        self.name, self.about = name.strip(), about.strip()
+
+    async def set_daily_usd(self, usd: float | None) -> None:
+        self.daily_usd = usd
+
+    async def set_model(self, model: str | None) -> None:
+        self.model = model
+        self.model_waits = True
+
+    async def restart(self) -> None:
+        self.restarts += 1
+        self.model_waits = False
+
+
+async def open_settings(h: Harness, life: FakeLife, answers: list[bool] | None = None):
+    from kaden.frontends.air.settings import SettingsWindow, read
+
+    asked: list[str] = []
+
+    async def ask(text: str, details: str, agree: str) -> bool:
+        asked.append(details)
+        return (answers or [True]).pop(0)
+    window = SettingsWindow(h.runtime, life, await read(h.runtime), ask=ask)
+    return window, asked
+
+
+async def test_settings_change_who_ambient_is_and_its_daily_amount(make, qapp):
+    h: Harness = await make()
+    await h.start()
+    life = FakeLife()
+    window, asked = await open_settings(h, life)
+    window.name.setText("Ahri")
+    window.about.setPlainText("A fox who likes maps.")
+    window.daily.setValue(0.5)  # lower: nothing to confirm
+    assert await window.save()
+    assert (life.name, life.about, life.daily_usd) == ("Ahri", "A fox who likes maps.", 0.5)
+    assert asked == []
+
+
+async def test_raising_the_daily_amount_asks_first(make, qapp):
+    h: Harness = await make()
+    await h.start()
+    life = FakeLife()
+    window, asked = await open_settings(h, life, answers=[False])
+    window.daily.setValue(0)  # no limit
+    assert not await window.save()
+    assert life.daily_usd == 1.0 and len(asked) == 1
+
+
+async def test_loosening_permissions_asks_and_waits_for_ambient_to_restart(make, qapp):
+    h: Harness = await make(permissions=PermissionPolicy.ASK)
+    await h.start()
+    life = FakeLife()
+    window, asked = await open_settings(h, life, answers=[False, True])
+    from kaden.frontends.air.settings import _choose
+    _choose(window.permissions, PermissionPolicy.AUTO)
+    assert not await window.save()  # declined
+    assert (await h.runtime.settings()).permissions is PermissionPolicy.ASK
+    assert await window.save(), window.error.text()
+    assert (await h.runtime.settings()).permissions is PermissionPolicy.AUTO
+    assert len(asked) == 2 and "without asking" in asked[0]
+    assert window.restart_button.isVisibleTo(window)
+    await window.restart()
+    assert life.restarts == 1
+
+
+async def test_saving_sends_only_what_changed(make, qapp):
+    h: Harness = await make()
+    await h.start()
+    window, _ = await open_settings(h, FakeLife())
+    from kaden.api import SettingsUpdate
+    assert window.update() == SettingsUpdate()
+    from kaden.frontends.air.settings import _choose
+    _choose(window.frontend, "desktop")
+    assert window.update().modules == {"frontend": "desktop"}
+
+
+async def test_air_talks_with_ambient_in_its_own_process(make, qapp, tmp_path, child_env,
+                                                         socket_dir, monkeypatch):
+    from kaden.frontends.air import AirFrontend
+    from tests.test_life import home
+
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(socket_dir))
+    # Its first wake, then its answer to the user.
+    data = home(tmp_path, [{"text": "I found an old map of Kyoto!"},
+                           {"text": "Hi! Good to see you."}])
+    h: Harness = await make(data_dir=data)
+    await h.start()
+    frontend = AirFrontend(data)
+    running = asyncio.create_task(frontend.run(h.runtime))
+    app = await shown(lambda: frontend.app, timeout=10)
+    await shown(lambda: app.box.controller is not None, timeout=20)
+    assert app.box.isVisible()
+    await shown(lambda: app.box.reply.text() == "I found an old map of Kyoto!", timeout=20)
+    app.box.input.setText("hello")
+    app.box.input.returnPressed.emit()
+    await shown(lambda: app.box.reply.text() == "Hi! Good to see you.", timeout=20)
+
+    # Restarted (a model or permission change), the box follows its new process, whose
+    # scripted model starts over.
+    first = app.controller
+    await frontend.life.restart()
+    await shown(lambda: app.controller is not first and app.box.controller is app.controller,
+                timeout=20)
+    assert app.voice.controller is app.controller
+    app.box.show_reply("")
+    app.box.input.setText("hello again")
+    app.box.input.returnPressed.emit()
+    await shown(lambda: app.box.reply.text() in ("I found an old map of Kyoto!",
+                                                 "Hi! Good to see you."), timeout=20)
+
+    app.voice.speaking = True  # what the user had on is kept, though quitting stops it
+    app.quit.set()
+    await asyncio.wait_for(running, 20)
+    assert not frontend.life.running
+    import json
+    assert json.loads((data / "air.json").read_text())["speaking"] is True
+
+
+async def test_when_ambients_process_ends_writing_starts_it_again(
+        make, qapp, tmp_path, child_env, socket_dir, monkeypatch):
+    from kaden.frontends.air import AirFrontend
+    from tests.test_life import home
+
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(socket_dir))
+    data = home(tmp_path, [{"text": "Morning."}, {"text": "Back again."}])
+    h: Harness = await make(data_dir=data)
+    await h.start()
+    frontend = AirFrontend(data)
+    running = asyncio.create_task(frontend.run(h.runtime))
+    app = await shown(lambda: frontend.app, timeout=10)
+    await shown(lambda: app.box.reply.text() == "Morning.", timeout=20)
+    await frontend.life.aclose()  # as when its process ends by itself
+    frontend.life._changed()
+    await shown(lambda: app.box.controller is None, timeout=10)
+    assert "not running" in app.box.status.text()
+    app.box.input.setText("are you there?")
+    app.box.input.returnPressed.emit()
+    await shown(lambda: app.box.controller is not None, timeout=20)
+    await shown(lambda: "are you there?" in [
+        getattr(i, "text", None) for i in app.controller.model.items], timeout=20)
+    app.quit.set()
+    await asyncio.wait_for(running, 20)
+
+
+async def test_ambients_saved_answers_are_its_own_and_forgetting_a_never_asks(make, qapp):
+    from kaden.api import PermissionRule, SettingsUpdate
+
+    h: Harness = await make()
+    await h.start()
+    ambient: Harness = await make()
+    await ambient.start()
+    never, always = PermissionRule("Bash", "rm", allow=False), PermissionRule("Bash", "ls")
+    await ambient.runtime.update_settings(SettingsUpdate(permission_rules=(never, always)))
+    life = FakeLife()
+    life.runtime = ambient.runtime
+    from kaden.frontends.air.settings import SettingsWindow, read
+
+    asked: list[str] = []
+
+    async def ask(text: str, details: str, agree: str) -> bool:
+        asked.append(details)
+        return True
+    window = SettingsWindow(h.runtime, life, await read(h.runtime, life), ask=ask)
+    assert [window.rules.item(i).text() for i in range(window.rules.count())] == [
+        str(never), str(always)]
+    window.rules.setCurrentRow(0)
+    window._forget_rule()
+    assert await window.save()
+    assert list((await ambient.runtime.settings()).permission_rules) == [always]
+    assert not (await h.runtime.settings()).permission_rules  # not Kaden's own
+    assert len(asked) == 1 and "never" in asked[0]
+
+
+async def test_when_ambient_cannot_start_the_box_says_so_and_settings_open(
+        make, qapp, tmp_path, child_env, socket_dir, monkeypatch):
+    from kaden.frontends.air import AirFrontend
+
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(socket_dir))
+    data = tmp_path / "data"
+    data.mkdir()
+    (data / "config.toml").write_text('[core]\nfactory = "tests.fakes.nowhere:factory"\n')
+    h: Harness = await make(data_dir=data)
+    await h.start()
+    frontend = AirFrontend(data)
+    running = asyncio.create_task(frontend.run(h.runtime))
+    app = await shown(lambda: frontend.app, timeout=10)
+    await shown(lambda: "could not start" in app.box.status.text(), timeout=20)
+    window = await shown(lambda: app.settings, timeout=10)
+    assert window.stack.currentIndex() == 2  # Provider
+    app.quit.set()
+    await asyncio.wait_for(running, 20)
+
+
+async def test_a_model_change_on_provider_waits_for_ambient_to_restart(make, qapp):
+    """Ambient on "Same as Kaden's" takes Kaden's model when it starts."""
+    h: Harness = await make()
+    await h.start()
+    life = FakeLife()
+    window, _ = await open_settings(h, life)
+    assert window.model.count() > 1
+    window.model.setCurrentIndex(1 - window.model.currentIndex() if window.model.count() == 2
+                                 else (window.model.currentIndex() + 1) % window.model.count())
+    assert await window.save()
+    assert window.restart_button.isVisibleTo(window)
+    await window.restart()
+    assert life.restarts == 1
+
+
+def test_a_prompt_shows_the_box_without_taking_the_keyboard(qapp):
+    box = Box()
+    assert box.testAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+
+
+def test_qt_is_set_up_once_per_process_by_one_frontend(qapp, monkeypatch):
+    """A switch from Air to the desktop app (or back) starts a new process."""
+    from kaden import addons
+    from kaden.frontends import loop
+
+    monkeypatch.setattr(addons, "relaunch", False)
+    previous = qapp.property(loop.LOOK)
+    try:
+        qapp.setProperty(loop.LOOK, "desktop")
+        assert loop.prepare("desktop", lambda app: None)  # its own: runs here
+        assert not addons.relaunch
+        assert not loop.prepare("air", lambda app: None)
+        assert addons.relaunch
+    finally:
+        qapp.setProperty(loop.LOOK, previous)

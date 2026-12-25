@@ -2,7 +2,8 @@
 
 ## The settings screen
 
-In the [desktop app](desktop-app.md), choose the gear at the bottom left (or **Ctrl+,**).
+In [Air](air.md), press **Ctrl+,** in the box; its pages are listed there. In the
+[desktop app](desktop-app.md), choose the gear at the bottom left (or **Ctrl+,**).
 Change what you need and choose **Save**; only what you changed is saved.
 
 | Setting | Notes | Applies |

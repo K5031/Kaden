@@ -61,6 +61,12 @@ def test_the_desktop_app_names_the_qt_loop():
     assert factory.event_loop is run_on_qt
 
 
+def test_air_names_the_qt_loop_in_its_own_look():
+    from kaden.frontends import air
+
+    assert launcher.frontend_loop(ModuleSpec("kaden.frontends.air:factory")) is air.run_on_qt
+
+
 def test_the_window_launcher_runs_the_chosen_frontend_on_its_loop(tmp_path, monkeypatch):
     settings_file(tmp_path, FAKE_MODULES + 'frontend = "scripted-window"\n')
     used: list[str] = []
@@ -105,9 +111,9 @@ def test_a_bad_config_is_shown_by_the_launchers_own_frontend(tmp_path, monkeypat
             shown.append(str(e.code))
             raise
 
-    from kaden.frontends import desktop
+    from kaden.frontends import air
 
-    monkeypatch.setattr(desktop.factory, "event_loop", run)
+    monkeypatch.setattr(air.factory, "event_loop", run)
     with pytest.raises(SystemExit):
         window.main(["--data-dir", str(tmp_path)])
     assert shown and "invalid TOML" in shown[0]

@@ -1,7 +1,7 @@
 """The window launcher, which `kaden` hands over to and the desktop bundle runs.
 
 It reads config.toml and settings.toml like `kaden`, and runs the saved frontend when it
-is a window frontend (else the desktop app), each on the event loop its factory names. The
+is a window frontend (else Air), each on the event loop its factory names. The
 Tools start in the folder it is started in, or the saved work folder; each chat is then
 given a folder of its own. Restart now starts the instance again in this process, or on
 another loop when the next frontend needs one. Nothing here assumes a GUI toolkit.
@@ -39,7 +39,7 @@ def main(argv: Sequence[str] | None = None) -> None:
 
     arguments = list(sys.argv[1:] if argv is None else argv)
     run_frontends(parse_args(arguments), WINDOW)
-    if addons.relaunch:  # an add-on changed what Kaden's environment holds: a new process
+    if addons.relaunch:  # the next start needs a new process (addons.relaunch)
         os.execv(sys.executable, [sys.executable, "-m", "kaden.window", *arguments])
 
 
