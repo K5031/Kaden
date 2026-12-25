@@ -38,7 +38,8 @@ from kaden.frontends.desktop.prompts import (
     ProposalCard,
     QuestionCard,
 )
-from kaden.frontends.desktop.viewmodel import (
+from kaden.frontends.desktop.widgets import COLUMN_WIDTH, Detail, detach, discard, place, text_label
+from kaden.frontends.viewmodel import (
     AssistantItem,
     Change,
     ChecklistItem,
@@ -57,7 +58,6 @@ from kaden.frontends.desktop.viewmodel import (
     repeats,
     step_segments,
 )
-from kaden.frontends.desktop.widgets import COLUMN_WIDTH, Detail, detach, discard, place, text_label
 
 LOAD_EARLIER_PX = 200  # this near the top, scrolling up reads the page before
 PLACE_SETTLE_MS = 300  # how long what was on screen is held in place as a page comes in

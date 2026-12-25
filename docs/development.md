@@ -67,11 +67,13 @@ src/kaden/frontends/                 Frontends; common.py is what every frontend
                                       headless.py, remote.py and wire.py the headless channel,
                                       sessions.py the sub-sessions a frontend hosts, worktrees.py
                                       their git worktrees, life.py Ambient, child.py how
-                                      both children are started
-  desktop/                            desktop app: viewmodel.py (no Qt); window.py (MainWindow)
-                                      and the widgets beside it: widgets.py (shared), sidebar.py,
+                                      both children are started; shared by the window
+                                      frontends: viewmodel.py (no Qt), voice/ (speech),
+                                      mascot.py and kwin.py (the desktop mascot)
+  desktop/                            desktop app: window.py (MainWindow) and the widgets
+                                      beside it: widgets.py (shared), sidebar.py,
                                       conversation.py, messages.py, prompts.py, composer.py,
-                                      frame.py, dialogs.py, settings.py; voice/ (speech), assets
+                                      frame.py, dialogs.py, settings.py; assets
 src/kaden/skills/                    the skills Kaden comes with (runtime/skills.py loads them)
 src/kaden/window.py                  the window launcher
 src/kaden_desktop/                   the module a Briefcase bundle runs

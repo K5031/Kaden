@@ -15,7 +15,7 @@ from typing import Any
 
 import numpy as np
 
-from kaden.frontends.desktop.voice.download import CHATTERBOX_DIR, WHISPER_DIR
+from kaden.frontends.voice.download import CHATTERBOX_DIR, WHISPER_DIR
 
 NATURAL = "Natural"  # its own voice
 RECORDINGS_DIR = "voices"  # recordings the user added, in the voice folder, by name

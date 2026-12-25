@@ -11,8 +11,8 @@ from PySide6.QtGui import QColor, QImage
 from PySide6.QtWidgets import QApplication
 
 from kaden.api import AgentState
-from kaden.frontends.desktop import mascot
-from kaden.frontends.desktop.mascot import Mascot, import_pack, load_pack, mascot_state, packs
+from kaden.frontends import mascot
+from kaden.frontends.mascot import Mascot, import_pack, load_pack, mascot_state, packs
 
 
 @pytest.fixture
@@ -411,3 +411,27 @@ def test_a_change_of_theme_restyles_the_bubble_and_field_once(tmp_path, qapp):
     QApplication.sendEvent(widget.bubble, QEvent(QEvent.Type.PaletteChange))
     QApplication.sendEvent(widget, QEvent(QEvent.Type.PaletteChange))
     assert styled == []  # the same colours: nothing to restyle, and no loop
+
+
+def test_its_words_take_the_colours_of_the_app_palette(qapp):
+    """Whichever frontend shows it: the bubble and the field follow the palette it sets."""
+    from PySide6.QtGui import QPalette
+
+    previous = QApplication.palette()
+    roles = QPalette.ColorRole
+    try:
+        for bg, text, line in (("#102030", "#e0e0e0", "#405060"),
+                               ("#fafafa", "#111111", "#cccccc")):
+            palette = QPalette()
+            for role, color in ((roles.Window, bg), (roles.WindowText, text),
+                                (roles.Mid, line)):
+                palette.setColor(role, QColor(color))
+            QApplication.setPalette(palette)
+            widget = Mascot()
+            for part in (widget.bubble, widget.reply):
+                style = part.styleSheet()
+                assert f"background: {bg}" in style and f"color: {text}" in style
+                assert f"border: 1px solid {line}" in style
+            widget.close()
+    finally:
+        QApplication.setPalette(previous)

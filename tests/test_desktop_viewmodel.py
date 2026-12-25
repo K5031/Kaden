@@ -52,7 +52,7 @@ from kaden.api import (
     Usage,
     UsageSnapshot,
 )
-from kaden.frontends.desktop.viewmodel import (
+from kaden.frontends.viewmodel import (
     BUDGET_MESSAGE,
     BUSY_MESSAGE,
     LABEL_CHARS,
@@ -426,7 +426,7 @@ def _plan(call_id: str, *steps: tuple[str, str]) -> ToolCall:
 
 
 def test_the_checklist_follows_the_newest_message_and_leaves_when_the_agent_stops():
-    from kaden.frontends.desktop.viewmodel import ChecklistItem
+    from kaden.frontends.viewmodel import ChecklistItem
 
     def said(i: str, role: Role, *blocks: object) -> MessageCommitted:
         return MessageCommitted(Message(i, role, tuple(blocks), 0.0))
@@ -452,7 +452,7 @@ def test_the_checklist_follows_the_newest_message_and_leaves_when_the_agent_stop
 def test_a_reopened_conversation_shows_no_checklist_unless_the_agent_is_working():
     from dataclasses import replace
 
-    from kaden.frontends.desktop.viewmodel import ChecklistItem
+    from kaden.frontends.viewmodel import ChecklistItem
 
     history = [
         Message("u1", Role.USER, (Text("fix the bug"),), 0.0),
@@ -470,7 +470,7 @@ def test_a_reopened_conversation_shows_no_checklist_unless_the_agent_is_working(
 def test_a_page_that_begins_with_a_result_leaves_it_to_the_page_before():
     """A tool's result may fall on a newer page than its call. It is shown with the
     call, when the earlier page is loaded, and never as a step of its own."""
-    from kaden.frontends.desktop.viewmodel import ToolItem
+    from kaden.frontends.viewmodel import ToolItem
 
     call_ = ToolCall("c1", "Read", {"file_path": "a.txt"})
     older = [Message("u1", Role.USER, (Text("read it"),), 0.0),
@@ -903,7 +903,7 @@ async def test_a_tool_the_provider_ran_is_a_finished_step(make):
 
 async def test_a_runtime_notice_is_shown_as_a_notice_not_as_the_users_words(make):
     from kaden.api import Budget, Duty
-    from kaden.frontends.desktop.viewmodel import conversation_label
+    from kaden.frontends.viewmodel import conversation_label
 
     h: Harness = await make(budget=Budget(max_cost_usd=5))
     h.core.add(Step(text="On it."))
@@ -1048,7 +1048,7 @@ def _day(days_ago: int, hour: int = 9) -> float:
 
 
 def test_a_lifes_view_is_divided_by_day_and_its_steps_say_when():
-    from kaden.frontends.desktop.viewmodel import DayItem, ToolItem
+    from kaden.frontends.viewmodel import DayItem, ToolItem
 
     find = ToolCall("c1", "BiliMessage", {"to": "1", "text": "hi"})
     history = [
@@ -1071,7 +1071,7 @@ def test_a_lifes_view_is_divided_by_day_and_its_steps_say_when():
 
 
 def test_an_earlier_page_of_the_same_day_adds_no_second_divider():
-    from kaden.frontends.desktop.viewmodel import DayItem
+    from kaden.frontends.viewmodel import DayItem
 
     older = [Message("u1", Role.USER, (Text("one"),), _day(1, 9)),
              Message("a1", Role.ASSISTANT, (Text("two"),), _day(1, 10))]
@@ -1088,7 +1088,7 @@ def test_an_earlier_page_of_the_same_day_adds_no_second_divider():
 
 def test_a_live_message_on_a_new_day_gets_its_divider():
     from kaden.api import MessageCommitted
-    from kaden.frontends.desktop.viewmodel import DayItem
+    from kaden.frontends.viewmodel import DayItem
 
     model = ConversationModel(days=True)
     model.load(_snapshot(), [Message("u1", Role.USER, (Text("late"),), _day(1, 23))])
@@ -1100,7 +1100,7 @@ def test_a_live_message_on_a_new_day_gets_its_divider():
 def test_in_a_lifes_view_steps_hours_apart_are_lines_of_their_own():
     """Its wakes are not divided by a notice the user sees: a step long after the one before
     began another turn, and is its own line; steps a turn takes, close together, fold."""
-    from kaden.frontends.desktop.viewmodel import ToolItem, step_segments
+    from kaden.frontends.viewmodel import ToolItem, step_segments
 
     def step(n: int, at: float) -> ToolItem:
         item = ToolItem(f"c{n}", "BiliMessage", status=ToolStatus.OK)
@@ -1117,7 +1117,7 @@ def test_in_a_lifes_view_steps_hours_apart_are_lines_of_their_own():
 def test_a_divider_stands_only_over_something_shown():
     """A hidden notice (a life's wake, a watch firing) shows nothing: no divider for it."""
     from kaden.api import Author
-    from kaden.frontends.desktop.viewmodel import DayItem
+    from kaden.frontends.viewmodel import DayItem
 
     hidden = Message("n1", Role.USER, (Text("A step in your plan is due."),), _day(2),
                      Author.KADEN, hidden=True)
@@ -1130,7 +1130,7 @@ def test_a_divider_stands_only_over_something_shown():
 
 def test_a_message_sent_while_it_works_gets_its_days_divider():
     from kaden.api import MessageCommitted, MessageQueued
-    from kaden.frontends.desktop.viewmodel import DayItem
+    from kaden.frontends.viewmodel import DayItem
 
     model = ConversationModel(days=True)
     model.load(_snapshot(), [Message("u1", Role.USER, (Text("late"),), _day(1, 23))])
@@ -1143,7 +1143,7 @@ def test_a_message_sent_while_it_works_gets_its_days_divider():
 
 def test_a_step_the_provider_ran_has_its_time_too():
     from kaden.api import ServerToolUse
-    from kaden.frontends.desktop.viewmodel import ToolItem
+    from kaden.frontends.viewmodel import ToolItem
 
     use = ServerToolUse("s1", "web_search", {"query": "foxes"}, "Searched the web for foxes")
     model = ConversationModel(days=True)
@@ -1153,7 +1153,7 @@ def test_a_step_the_provider_ran_has_its_time_too():
 
 
 def test_a_later_wakes_thinking_stays_with_its_step():
-    from kaden.frontends.desktop.viewmodel import AssistantItem, ToolItem, step_segments
+    from kaden.frontends.viewmodel import AssistantItem, ToolItem, step_segments
 
     def step(n: int, at: float) -> ToolItem:
         item = ToolItem(f"c{n}", "BiliMessage", status=ToolStatus.OK)
@@ -1172,7 +1172,7 @@ def test_a_step_knows_its_tools_icon():
     from dataclasses import replace
 
     from kaden.api import ToolTitles
-    from kaden.frontends.desktop.viewmodel import ToolItem
+    from kaden.frontends.viewmodel import ToolItem
 
     history = [Message("a1", Role.ASSISTANT, (ToolCall("c1", "look", {}),), _day(0))]
     model = ConversationModel(days=True)
@@ -1184,7 +1184,7 @@ def test_a_step_knows_its_tools_icon():
 
 
 def test_a_failed_step_says_what_it_could_not_do():
-    from kaden.frontends.desktop.viewmodel import Phase, ToolItem
+    from kaden.frontends.viewmodel import Phase, ToolItem
 
     item = ToolItem("c1", "recall", '{"step_summary": "Check memory"}', phase=Phase.DONE,
                     status=ToolStatus.ERROR)

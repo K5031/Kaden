@@ -16,8 +16,8 @@ from typing import Protocol
 import numpy as np
 import sherpa_onnx
 
-from kaden.frontends.desktop.voice.download import PARAKEET
-from kaden.frontends.desktop.voice.mode import KOKORO_VOICES
+from kaden.frontends.voice.download import PARAKEET
+from kaden.frontends.voice.mode import KOKORO_VOICES
 
 RATE = 16000  # what the microphone is heard at
 VAD_FILE = "silero_vad.onnx"

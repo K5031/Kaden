@@ -15,7 +15,7 @@ from typing import Any
 from PySide6.QtCore import QObject
 from PySide6.QtWidgets import QApplication
 
-from kaden.frontends.desktop.loop import QtEventLoop
+from kaden.frontends.loop import QtEventLoop
 from tests.conftest import eventually
 
 

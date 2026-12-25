@@ -75,19 +75,7 @@ from kaden.frontends.common import (
 from kaden.frontends.desktop import theme
 from kaden.frontends.desktop.dialogs import MemoryDialog, SavedAnswers, confirm
 from kaden.frontends.desktop.frame import DragArea, RoundedCorners
-from kaden.frontends.desktop.mascot import MAX_SIZE as MASCOT_MAX_SIZE
-from kaden.frontends.desktop.mascot import MIN_SIZE as MASCOT_MIN_SIZE
-from kaden.frontends.desktop.mascot import MascotChoice
 from kaden.frontends.desktop.sidebar import RowDelegate
-from kaden.frontends.desktop.viewmodel import (
-    Controller,
-    SettingsForm,
-    settings_update,
-    tool_changes,
-    user_message,
-)
-from kaden.frontends.desktop.voice.mode import CHATTERBOX, KOKORO, KOKORO_VOICES, VoiceMode
-from kaden.frontends.desktop.voice.natural import RECORDING_TYPES
 from kaden.frontends.desktop.widgets import (
     PREVIEW_ROLE,
     Switch,
@@ -97,7 +85,19 @@ from kaden.frontends.desktop.widgets import (
     text_label,
 )
 from kaden.frontends.life import NAME
+from kaden.frontends.mascot import MAX_SIZE as MASCOT_MAX_SIZE
+from kaden.frontends.mascot import MIN_SIZE as MASCOT_MIN_SIZE
+from kaden.frontends.mascot import MascotChoice
 from kaden.frontends.sessions import SubSessions
+from kaden.frontends.viewmodel import (
+    Controller,
+    SettingsForm,
+    settings_update,
+    tool_changes,
+    user_message,
+)
+from kaden.frontends.voice.mode import CHATTERBOX, KOKORO, KOKORO_VOICES, VoiceMode
+from kaden.frontends.voice.natural import RECORDING_TYPES
 
 MODULE_HINTS = {"tools": "What Kaden can do on this computer."}
 

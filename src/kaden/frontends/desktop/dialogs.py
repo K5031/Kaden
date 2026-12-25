@@ -39,13 +39,6 @@ from kaden.api import (
 )
 from kaden.frontends.common import ITS_MEMORY_HINT, MEMORY_HINT
 from kaden.frontends.desktop.sidebar import RowDelegate
-from kaden.frontends.desktop.viewmodel import (
-    Controller,
-    clip,
-    limit_update,
-    memory_source,
-    user_message,
-)
 from kaden.frontends.desktop.widgets import (
     DOCS_URL,
     PREVIEW_ROLE,
@@ -55,6 +48,13 @@ from kaden.frontends.desktop.widgets import (
     text_label,
 )
 from kaden.frontends.life import NAME
+from kaden.frontends.viewmodel import (
+    Controller,
+    clip,
+    limit_update,
+    memory_source,
+    user_message,
+)
 
 KEY_PAGES = {
     "anthropic": "https://platform.claude.com/",

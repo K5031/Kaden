@@ -47,24 +47,25 @@ from kaden.api import (
     ToolStarted,
     ToolStatus,
 )
-from kaden.frontends.desktop import app_menu, theme
+from kaden.frontends import app_menu
 from kaden.frontends.desktop import composer as composer_module
 from kaden.frontends.desktop import messages as messages_module
+from kaden.frontends.desktop import theme
 from kaden.frontends.desktop import window as window_module
 from kaden.frontends.desktop.dialogs import WelcomeDialog
 from kaden.frontends.desktop.messages import AssistantBubble, StepGroup, ToolCard, UserBubble
 from kaden.frontends.desktop.panels import PanelSection
 from kaden.frontends.desktop.prompts import PermissionCard
 from kaden.frontends.desktop.settings import LifeSettings, SettingsDialog
-from kaden.frontends.desktop.viewmodel import (
+from kaden.frontends.desktop.widgets import DATE_ROLE, PREVIEW_ROLE
+from kaden.frontends.desktop.window import MainWindow
+from kaden.frontends.viewmodel import (
     AssistantItem,
     Controller,
     ConversationModel,
     NoticeItem,
     Updated,
 )
-from kaden.frontends.desktop.widgets import DATE_ROLE, PREVIEW_ROLE
-from kaden.frontends.desktop.window import MainWindow
 from kaden.runtime import ModuleState
 from kaden.runtime.config import RuntimeConfig
 from kaden.runtime.setup import SetupRuntime
@@ -2008,7 +2009,7 @@ async def test_the_folder_a_new_chat_starts_with_can_be_chosen_as_it_is(make, qa
 async def test_the_checklist_is_part_of_the_conversation(make, qapp):
     """It sits under the newest message while the agent works and is gone when it stops."""
     from kaden.frontends.desktop.messages import PlanCard
-    from kaden.frontends.desktop.viewmodel import ChecklistItem, Phase, ToolItem
+    from kaden.frontends.viewmodel import ChecklistItem, Phase, ToolItem
 
     h: Harness = await make()
     plan = [{"content": "Read the code", "activeForm": "Read the code", "status": "in_progress"}, {"status": "pending", "content": "Fix the bug", "activeForm": "Fix the bug"}]
@@ -2040,7 +2041,7 @@ async def test_dropped_files_wait_above_the_message_box_and_go_with_the_message(
     from PySide6.QtGui import QColor, QImage
 
     from kaden.api import File, Image
-    from kaden.frontends.desktop.viewmodel import UserItem
+    from kaden.frontends.viewmodel import UserItem
 
     picture = tmp_path / "shot.png"
     image = QImage(40, 30, QImage.Format.Format_RGB32)
@@ -2082,7 +2083,7 @@ async def test_dropped_files_wait_above_the_message_box_and_go_with_the_message(
 
 def test_a_sent_pdf_shows_by_its_name(qapp):
     from kaden.api import Document
-    from kaden.frontends.desktop.viewmodel import UserItem
+    from kaden.frontends.viewmodel import UserItem
 
     bubble = UserBubble(UserItem("summarize", "m1", attachments=(
         Document("/home/me/report.pdf", "JVBERi0=", "Sales rose", 2),)))
@@ -2109,7 +2110,7 @@ def test_a_reply_shows_copy_and_its_age_on_hover(qapp):
 
 
 def test_relative_age_reads_like_a_person_would_say_it():
-    from kaden.frontends.desktop.viewmodel import relative_age
+    from kaden.frontends.viewmodel import relative_age
 
     now = 1_000_000.0
     assert relative_age(now - 20, now) == "just now"
@@ -2142,7 +2143,7 @@ async def test_sidebar_tooltips_show_only_the_full_title(make, qapp, tmp_path):
 
 
 def test_a_long_message_wraps_inside_its_bubble(qapp):
-    from kaden.frontends.desktop.viewmodel import UserItem
+    from kaden.frontends.viewmodel import UserItem
 
     text = ("ayo i jus added a planning tool like u can make a roadmap while working on "
             "some task and it shows as a checklist")
@@ -2510,7 +2511,7 @@ async def test_suggestions_are_turned_on_in_settings(make, qapp):
 
 
 async def test_the_voice_is_chosen_in_settings(make, qapp):
-    from kaden.frontends.desktop.voice.mode import KOKORO_VOICES
+    from kaden.frontends.voice.mode import KOKORO_VOICES
 
     h: Harness = await make()
     await h.start()
@@ -2530,7 +2531,7 @@ async def test_the_voice_is_chosen_in_settings(make, qapp):
 
 
 async def test_a_voice_is_added_from_a_recording_in_settings(make, qapp, tmp_path):
-    from kaden.frontends.desktop.voice.mode import KOKORO, KOKORO_VOICES, NATURAL, VoiceMode
+    from kaden.frontends.voice.mode import KOKORO, KOKORO_VOICES, NATURAL, VoiceMode
     h: Harness = await make()
     await h.start()
     window, controller, _ = await open_window(h)
@@ -2577,8 +2578,8 @@ async def test_ambients_voice_is_beside_the_chats_on_the_voice_page(make, qapp, 
     """The provider and Load voice at start are the app's, shown once; Ambient's voice is
     its own, and a recording added there becomes its voice, the chats'
     staying theirs."""
-    from kaden.frontends.desktop.voice.mode import CHATTERBOX as NATURAL_PROVIDER
-    from kaden.frontends.desktop.voice.mode import KOKORO, KOKORO_VOICES, NATURAL, VoiceMode
+    from kaden.frontends.voice.mode import CHATTERBOX as NATURAL_PROVIDER
+    from kaden.frontends.voice.mode import KOKORO, KOKORO_VOICES, NATURAL, VoiceMode
 
     h: Harness = await make()
     await h.start()
@@ -3321,7 +3322,7 @@ def test_a_broken_picture_is_left_out_and_a_wide_one_fits(qapp):
 
     from kaden.api import Image
     from kaden.frontends.desktop.messages import PICTURE_HEIGHT, PICTURE_WIDTH
-    from kaden.frontends.desktop.viewmodel import ToolItem
+    from kaden.frontends.viewmodel import ToolItem
 
     wide = QImage(3000, 200, QImage.Format.Format_RGB32)
     wide.fill(QColor("white"))
@@ -3505,7 +3506,7 @@ async def test_the_mascot_shows_on_the_desktop_and_follows_kaden(make, qapp, tmp
     shows what the chats' agent does, and opens Kaden when clicked."""
     from PySide6.QtGui import QColor, QImage
 
-    from kaden.frontends.desktop.mascot import Mascot
+    from kaden.frontends.mascot import Mascot
 
     folder = tmp_path / "mascots" / "fox"
     folder.mkdir(parents=True)
@@ -4063,7 +4064,7 @@ async def test_the_mascot_is_chosen_in_the_lifes_settings_too(make, qapp, tmp_pa
     life, its own settings show it."""
     from PySide6.QtGui import QColor, QImage
 
-    from kaden.frontends.desktop import mascot as mascot_module
+    from kaden.frontends import mascot as mascot_module
 
     folder = tmp_path / "mascots" / "fox"
     folder.mkdir(parents=True)
@@ -4159,7 +4160,7 @@ async def test_the_last_mascot_chosen_is_the_one_shown(make, qapp, tmp_path, mon
 
     from PySide6.QtGui import QColor, QImage
 
-    from kaden.frontends.desktop import mascot as mascot_module
+    from kaden.frontends import mascot as mascot_module
 
     folder = tmp_path / "mascots" / "fox"
     folder.mkdir(parents=True)
@@ -4630,7 +4631,7 @@ async def test_the_window_paints_its_icons_only_when_they_change(make, qapp, mon
 
 
 async def test_in_the_lifes_view_a_change_updates_only_what_it_does(make, qapp, monkeypatch):
-    from kaden.frontends.desktop.viewmodel import PromptsChanged
+    from kaden.frontends.viewmodel import PromptsChanged
 
     h: Harness = await make()
     await h.start()
@@ -4645,7 +4646,7 @@ async def test_in_the_lifes_view_a_change_updates_only_what_it_does(make, qapp, 
 def test_a_steps_details_show_each_argument_with_its_real_lines(qapp):
     import json
 
-    from kaden.frontends.desktop.viewmodel import ToolItem
+    from kaden.frontends.viewmodel import ToolItem
 
     page = "<html>\n  <body>Hi</body>\n</html>"
     item = ToolItem("c", "Write", json.dumps({"file_path": "/tmp/a.html", "content": page}))
@@ -4767,7 +4768,7 @@ async def test_a_theme_change_restyles_only_when_the_chosen_theme_changed(
 def test_a_long_running_step_counts_its_seconds(qapp):
     """As Claude Code shows a long command's time: a step running more than a few seconds
     says how long, on its card and on its group's folded line, and stops when it ends."""
-    from kaden.frontends.desktop.viewmodel import Phase, ToolItem
+    from kaden.frontends.viewmodel import Phase, ToolItem
 
     item = ToolItem("c1", "Bash", '{"command": "pytest"}', phase=Phase.RUNNING,
                     running_since=time.time())

@@ -23,6 +23,7 @@ from PySide6.QtGui import (
     QMouseEvent,
     QPainter,
     QPaintEvent,
+    QPalette,
     QPen,
     QPixmap,
     QPolygon,
@@ -31,7 +32,20 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import QLabel, QLineEdit, QMenu, QWidget
 
 from kaden.api import AgentState
-from kaden.frontends.desktop import theme
+
+
+@dataclass(frozen=True)
+class _Colors:
+    bg: str
+    text: str
+    line: str
+
+
+def _colors() -> _Colors:
+    """The bubble's colours, from the application's palette: the frontend's theme sets it."""
+    palette, roles = QGuiApplication.palette(), QPalette.ColorRole
+    return _Colors(palette.color(roles.Window).name(), palette.color(roles.WindowText).name(),
+                   palette.color(roles.Mid).name())
 
 STATES = ("idle", "thinking", "working", "asking", "talking", "resting")
 BLINK, OPEN = "-blink", "talking-open"  # a state's eyes closed; talking's mouth open
@@ -170,7 +184,7 @@ class Bubble(QLabel):
         self.hide()
 
     def _restyle(self) -> None:
-        colors = theme.current()
+        colors = _colors()
         _style(self, f"QLabel#mascotBubble {{ background: {colors.bg}; color: {colors.text}; "
                      f"border: 1px solid {colors.line}; border-radius: 12px; "
                      f"padding: 10px 14px; }}")
@@ -184,7 +198,7 @@ class Bubble(QLabel):
         super().paintEvent(event)
         if self.tail_at is not None:  # its border open where the tail joins: one outline
             painter = QPainter(self)
-            painter.fillRect(0, self.tail_at - 7, 2, 15, QColor(theme.current().bg))
+            painter.fillRect(0, self.tail_at - 7, 2, 15, QColor(_colors().bg))
 
     def mousePressEvent(self, event: QMouseEvent) -> None:
         if event.button() == Qt.MouseButton.LeftButton:
@@ -309,7 +323,7 @@ class Mascot(QWidget):
         self._put_away()
 
     def _style_reply(self) -> None:
-        colors = theme.current()
+        colors = _colors()
         _style(self.reply, f"QLineEdit#mascotReply {{ background: {colors.bg}; "
                            f"color: {colors.text}; border: 1px solid {colors.line}; "
                            f"border-radius: 12px; padding: 6px 12px; }}")
@@ -494,7 +508,7 @@ class Mascot(QWidget):
         painter.drawPixmap(QRectF(0, self._headroom(), pixmap.width(), self._size),
                            pixmap, QRectF(pixmap.rect()))
         if self._tail is not None and self.bubble.isVisible():
-            colors = theme.current()
+            colors = _colors()
             painter.resetTransform()
             painter.setRenderHint(QPainter.RenderHint.Antialiasing)
             painter.setPen(QPen(QColor(colors.line), 1))

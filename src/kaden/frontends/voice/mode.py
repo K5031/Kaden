@@ -15,9 +15,9 @@ import numpy as np
 from PySide6.QtCore import QObject, Signal
 
 from kaden.api import MessageCommitted, Role, RuntimeEvent, StateChanged, Text, TextDelta
-from kaden.frontends.desktop.viewmodel import Controller
-from kaden.frontends.desktop.voice import download
-from kaden.frontends.desktop.voice.natural import (
+from kaden.frontends.viewmodel import Controller
+from kaden.frontends.voice import download
+from kaden.frontends.voice.natural import (
     NATURAL,
     RECORDING_TYPES,
     RECORDINGS_DIR,
@@ -25,7 +25,7 @@ from kaden.frontends.desktop.voice.natural import (
     prepare_recording,
     recording,
 )
-from kaden.frontends.desktop.voice.turns import Engine, Player, State, Voice
+from kaden.frontends.voice.turns import Engine, Player, State, Voice
 
 logger = logging.getLogger(__name__)
 
@@ -43,25 +43,25 @@ STATUS = {State.LISTENING: "Listening…", State.THINKING: "Thinking…",
 
 
 def _kokoro(folder: Path) -> Engine:
-    from kaden.frontends.desktop.voice.engine import Kokoro, Parakeet, SherpaEngine
+    from kaden.frontends.voice.engine import Kokoro, Parakeet, SherpaEngine
     return SherpaEngine(folder, Kokoro(folder), Parakeet(folder))
 
 
 def _chatterbox(folder: Path) -> Engine:
-    from kaden.frontends.desktop.voice.engine import SherpaEngine
-    from kaden.frontends.desktop.voice.natural import Chatterbox, Whisper
+    from kaden.frontends.voice.engine import SherpaEngine
+    from kaden.frontends.voice.natural import Chatterbox, Whisper
     with ThreadPoolExecutor(2) as pool:  # both load onto the GPU at once
         speech, listener = pool.submit(Chatterbox, folder), pool.submit(Whisper, folder)
         return SherpaEngine(folder, speech.result(), listener.result(), check=True)
 
 
 def _microphone(heard: Callable[[np.ndarray], object]) -> object:
-    from kaden.frontends.desktop.voice.audio import Microphone
+    from kaden.frontends.voice.audio import Microphone
     return Microphone(heard)
 
 
 def _speaker() -> Player:
-    from kaden.frontends.desktop.voice.audio import Speaker
+    from kaden.frontends.voice.audio import Speaker
     return Speaker()
 
 

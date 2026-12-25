@@ -46,17 +46,6 @@ from PySide6.QtWidgets import (
 from kaden.api import TOOL_ICONS, Image, ToolStatus
 from kaden.frontends.common import Card, duration
 from kaden.frontends.desktop import syntax, theme
-from kaden.frontends.desktop.viewmodel import (
-    AssistantItem,
-    ChecklistItem,
-    DayItem,
-    NoticeItem,
-    ShownItem,
-    ToolItem,
-    UserItem,
-    group_heading,
-    relative_age,
-)
 from kaden.frontends.desktop.widgets import (
     ElidedLabel,
     Spinner,
@@ -66,6 +55,17 @@ from kaden.frontends.desktop.widgets import (
     primary,
     restyled,
     text_label,
+)
+from kaden.frontends.viewmodel import (
+    AssistantItem,
+    ChecklistItem,
+    DayItem,
+    NoticeItem,
+    ShownItem,
+    ToolItem,
+    UserItem,
+    group_heading,
+    relative_age,
 )
 
 LINE_HEIGHT_PERCENT = 118  # reply text, of the font's line spacing (itself ~1.35 em)

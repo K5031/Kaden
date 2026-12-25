@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from kaden.frontends.desktop import app_menu
+from kaden.frontends import app_menu
 
 REAL_RELOAD_ICONS = app_menu._reload_icons
 

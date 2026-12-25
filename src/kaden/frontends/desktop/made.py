@@ -23,8 +23,8 @@ from PySide6.QtWidgets import (
 )
 
 from kaden.frontends.desktop import theme
-from kaden.frontends.desktop.viewmodel import relative_age
 from kaden.frontends.desktop.widgets import ElidedLabel, text_label
+from kaden.frontends.viewmodel import relative_age
 
 MADE_MAX = 30  # files listed, the most recently changed
 PANE_WIDTH = 300  # px

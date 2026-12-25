@@ -3,7 +3,7 @@ loaded over D-Bus (.agents/notes/implemented/2026-11-21-a-desktop-mascot.md)."""
 
 from __future__ import annotations
 
-from kaden.frontends.desktop import kwin
+from kaden.frontends import kwin
 
 
 class Calls:
@@ -41,7 +41,7 @@ async def test_only_on_kde_wayland(monkeypatch):
 
 def test_the_script_follows_the_mascots_title():
     """It keeps above the window whose title says so, and only Kaden's mascot."""
-    from kaden.frontends.desktop.mascot import ON_TOP, TITLE
+    from kaden.frontends.mascot import ON_TOP, TITLE
 
     script = kwin.SCRIPT.read_text()
     assert repr(TITLE)[1:-1] in script and ON_TOP in script

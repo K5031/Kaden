@@ -10,7 +10,7 @@ import numpy as np
 from PySide6.QtCore import QIODevice, QObject, QTimer
 from PySide6.QtMultimedia import QAudioDevice, QAudioFormat, QAudioSink, QAudioSource, QMediaDevices
 
-from kaden.frontends.desktop.voice.engine import RATE
+from kaden.frontends.voice.engine import RATE
 
 # Qt's audio enums are compared by name: PySide6 has them twice (QAudio and QtAudio), and
 # a value of one never equals the other's, so a device's NoError would look like an error.

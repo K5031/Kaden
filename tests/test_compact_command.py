@@ -66,7 +66,7 @@ async def test_slash_compact_in_the_message_box_compacts_and_sends_nothing(make:
     """/compact, or /compact and what to keep: the command, not a message to the agent."""
     import asyncio
 
-    from kaden.frontends.desktop.viewmodel import Controller, ConversationModel
+    from kaden.frontends.viewmodel import Controller, ConversationModel
 
     h: Harness = await make()
     await h.start()
@@ -128,7 +128,7 @@ async def test_a_new_chat_has_nothing_to_compact(make: Any) -> None:
 
 async def test_a_refused_slash_compact_keeps_its_text_and_takes_a_new_line(make: Any) -> None:
 
-    from kaden.frontends.desktop.viewmodel import Controller, ConversationModel
+    from kaden.frontends.viewmodel import Controller, ConversationModel
 
     h: Harness = await make()
     await h.start()
@@ -149,7 +149,7 @@ async def test_a_message_of_attachments_alone_is_sent(make: Any) -> None:
     """No text to read a /compact in: the files go as ever."""
     import asyncio
 
-    from kaden.frontends.desktop.viewmodel import Controller, ConversationModel
+    from kaden.frontends.viewmodel import Controller, ConversationModel
 
     h: Harness = await make()
     await h.start()

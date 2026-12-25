@@ -48,7 +48,7 @@ model, which the user makes.
 
 ### The window
 
-- `frontends/desktop/mascot.py`, `Mascot`: frameless, see-through, a tool window with no
+- `frontends/mascot.py`, `Mascot`: frameless, see-through, a tool window with no
   taskbar entry. It stays while Kaden's window is closed to the tray, and closes with
   Kaden.
 - **Keep mascot on top** (`desktop.json` `mascot_on_top`, on by default): the

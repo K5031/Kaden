@@ -19,7 +19,6 @@ from PySide6.QtWidgets import (
 )
 
 from kaden.frontends.desktop import theme
-from kaden.frontends.desktop.viewmodel import clip
 from kaden.frontends.desktop.widgets import (
     detach,
     discard,
@@ -28,6 +27,7 @@ from kaden.frontends.desktop.widgets import (
     restyled,
     text_label,
 )
+from kaden.frontends.viewmodel import clip
 
 THUMBNAIL = 56  # px: a picture waiting above the message box
 

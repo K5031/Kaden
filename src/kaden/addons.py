@@ -17,8 +17,10 @@ from dataclasses import dataclass
 from importlib.util import find_spec
 from pathlib import Path
 
-# Set when an add-on was installed or removed: the launcher starts Kaden again as a new
-# process once the app has closed, so what changed in its environment is what it loads.
+# Set when the next start needs a new process: an add-on was installed or removed (what
+# changed in Kaden's environment is what it loads), or the next window frontend sets Qt up
+# its own way (frontends/loop.prepare). The launcher starts Kaden again once the app has
+# closed.
 relaunch = False
 RECEIPT = "uv-receipt.toml"  # where uv keeps how a tool was installed, beside its packages
 BASE = "desktop"  # the extra the app needs, when no other one brings it

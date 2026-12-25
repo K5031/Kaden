@@ -8,7 +8,7 @@ from collections.abc import Callable
 from PySide6.QtGui import QAction, QIcon
 from PySide6.QtWidgets import QMenu, QSystemTrayIcon, QWidget
 
-from kaden.frontends.desktop import app_menu
+from kaden.frontends import app_menu
 
 
 class Tray(QSystemTrayIcon):

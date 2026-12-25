@@ -90,6 +90,8 @@ from kaden.api import (
     ToolValue,
     loosened,
 )
+from kaden.frontends import app_menu, kwin
+from kaden.frontends import mascot as mascot_module
 from kaden.frontends.common import (
     PERMISSION_LABELS,
     PERMISSION_SHORT,
@@ -102,9 +104,8 @@ from kaden.frontends.common import (
     prompt_summary,
     raises_limit,
 )
-from kaden.frontends.desktop import app_menu, kwin, theme
 from kaden.frontends.desktop import board as board_module
-from kaden.frontends.desktop import mascot as mascot_module
+from kaden.frontends.desktop import theme
 from kaden.frontends.desktop.composer import AttachmentStrip, MessageBox
 from kaden.frontends.desktop.conversation import ConversationView
 from kaden.frontends.desktop.dialogs import (
@@ -116,7 +117,6 @@ from kaden.frontends.desktop.dialogs import (
 )
 from kaden.frontends.desktop.frame import DragArea, RoundedCorners, WindowEdges
 from kaden.frontends.desktop.made import MadePanel
-from kaden.frontends.desktop.mascot import Mascot, MascotChoice, mascot_state
 from kaden.frontends.desktop.panels import PanelsPane
 from kaden.frontends.desktop.settings import (
     AddOnWork,
@@ -127,7 +127,26 @@ from kaden.frontends.desktop.settings import (
 )
 from kaden.frontends.desktop.sidebar import ConversationList, RowDelegate
 from kaden.frontends.desktop.tray import Tray
-from kaden.frontends.desktop.viewmodel import (
+from kaden.frontends.desktop.widgets import (
+    COLUMN_WIDTH,
+    DATE_ROLE,
+    DOCS_URL,
+    FLAGS_ROLE,
+    KIND_ROLE,
+    PREVIEW_ROLE,
+    TITLE_ROLE,
+    Backdrop,
+    ElidedLabel,
+    Switch,
+    Waking,
+    local_files,
+    text_label,
+)
+from kaden.frontends.life import Life
+from kaden.frontends.mascot import Mascot, MascotChoice, mascot_state
+from kaden.frontends.remote import RemoteRuntime
+from kaden.frontends.sessions import SubSession, SubSessions
+from kaden.frontends.viewmodel import (
     BUDGET_MESSAGE,
     Change,
     Controller,
@@ -145,25 +164,7 @@ from kaden.frontends.desktop.viewmodel import (
     relative_date,
     user_message,
 )
-from kaden.frontends.desktop.voice.mode import DEFAULT_VOICE, VoiceMode
-from kaden.frontends.desktop.widgets import (
-    COLUMN_WIDTH,
-    DATE_ROLE,
-    DOCS_URL,
-    FLAGS_ROLE,
-    KIND_ROLE,
-    PREVIEW_ROLE,
-    TITLE_ROLE,
-    Backdrop,
-    ElidedLabel,
-    Switch,
-    Waking,
-    local_files,
-    text_label,
-)
-from kaden.frontends.life import Life
-from kaden.frontends.remote import RemoteRuntime
-from kaden.frontends.sessions import SubSession, SubSessions
+from kaden.frontends.voice.mode import DEFAULT_VOICE, VoiceMode
 
 VOICE_DIR = "voice"  # the speech models, in the data folder
 MASCOTS_DIR = "mascots"  # the mascot packs, in the data folder

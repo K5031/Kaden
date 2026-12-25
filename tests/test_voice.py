@@ -1,4 +1,4 @@
-"""Voice conversation in the desktop app (frontends.desktop.voice): what is read aloud,
+"""Voice conversation in the desktop app (frontends.voice): what is read aloud,
 and who has the turn. No sound device and no speech model: the engine is scripted."""
 
 from __future__ import annotations
@@ -15,8 +15,8 @@ import pytest
 from PySide6.QtWidgets import QApplication
 
 from kaden.frontends.desktop import theme
-from kaden.frontends.desktop.voice.speech import Sentences, spoken
-from kaden.frontends.desktop.voice.turns import State, Voice
+from kaden.frontends.voice.speech import Sentences, spoken
+from kaden.frontends.voice.turns import State, Voice
 from tests.conftest import eventually, skip_windows_on_mac_ci
 
 
@@ -38,7 +38,7 @@ def test_only_words_are_read_aloud():
 def test_whispers_stock_phrases_alone_are_not_taken_as_speech():
     """On noise Whisper writes "Thank you." and the like with confidence; said by someone,
     they come with other words."""
-    from kaden.frontends.desktop.voice.natural import stock_phrase
+    from kaden.frontends.voice.natural import stock_phrase
 
     for heard in ("Thank you.", "thank you!", "Thanks for watching!", "you", "Bye."):
         assert stock_phrase(heard), heard
@@ -402,7 +402,7 @@ async def test_the_speech_models_are_downloaded_whole_or_not_at_all(tmp_path):
 
     import httpx2
 
-    from kaden.frontends.desktop.voice.download import Model, fetch, megabytes, missing
+    from kaden.frontends.voice.download import Model, fetch, megabytes, missing
 
     packed = io.BytesIO()
     with tarfile.open(fileobj=packed, mode="w:bz2") as archive:
@@ -445,8 +445,8 @@ async def test_the_speech_models_are_downloaded_whole_or_not_at_all(tmp_path):
 def test_microphone_sound_is_made_mono_at_the_engines_rate():
     from PySide6.QtMultimedia import QAudioFormat
 
-    from kaden.frontends.desktop.voice.audio import as_heard
-    from kaden.frontends.desktop.voice.engine import RATE
+    from kaden.frontends.voice.audio import as_heard
+    from kaden.frontends.voice.engine import RATE
 
     stereo = np.array([[16384, -16384]] * 4800 + [[16384, 16384]] * 4800, dtype=np.int16)
     heard = as_heard(stereo.tobytes() + b"\x01", 48000, 2, QAudioFormat.SampleFormat.Int16)
@@ -475,10 +475,10 @@ async def test_the_voice_button_starts_a_spoken_conversation(
     import httpx2
 
     from kaden.api import Role, Text
-    from kaden.frontends.desktop.viewmodel import Controller, ConversationModel
-    from kaden.frontends.desktop.voice.download import Model
-    from kaden.frontends.desktop.voice.mode import VoiceMode
     from kaden.frontends.desktop.window import MainWindow
+    from kaden.frontends.viewmodel import Controller, ConversationModel
+    from kaden.frontends.voice.download import Model
+    from kaden.frontends.voice.mode import VoiceMode
     from kaden.runtime.config import VOICE_ON_NOTICE
     from tests.fakes.core import Step
 
@@ -497,7 +497,7 @@ async def test_the_voice_button_starts_a_spoken_conversation(
         return microphones[-1]
 
     release = asyncio.Event()  # holds the download partway
-    monkeypatch.setattr("kaden.frontends.desktop.voice.download.CHUNK", 1)
+    monkeypatch.setattr("kaden.frontends.voice.download.CHUNK", 1)
 
     async def body():
         yield b"va"
@@ -568,9 +568,9 @@ async def test_the_microphone_alone_is_not_a_spoken_conversation(make, qapp, tmp
     """What is said is sent, and the reply is read on screen: the agent writes as for
     reading."""
     from kaden.api import Role
-    from kaden.frontends.desktop.viewmodel import Controller, ConversationModel
-    from kaden.frontends.desktop.voice.mode import VoiceMode
     from kaden.frontends.desktop.window import MainWindow
+    from kaden.frontends.viewmodel import Controller, ConversationModel
+    from kaden.frontends.voice.mode import VoiceMode
     from tests.fakes.core import Step
 
     h = await make()
@@ -604,9 +604,9 @@ async def test_the_microphone_alone_is_not_a_spoken_conversation(make, qapp, tmp
 
 async def test_the_speaker_alone_reads_the_reply_to_a_typed_message(make, qapp, tmp_path):
     from kaden.api import Role
-    from kaden.frontends.desktop.viewmodel import Controller, ConversationModel
-    from kaden.frontends.desktop.voice.mode import VoiceMode
     from kaden.frontends.desktop.window import MainWindow
+    from kaden.frontends.viewmodel import Controller, ConversationModel
+    from kaden.frontends.voice.mode import VoiceMode
     from tests.fakes.core import Step
 
     h = await make()
@@ -637,7 +637,7 @@ def test_a_microphone_that_reports_no_error_is_open(qapp, monkeypatch):
     from PySide6.QtCore import QBuffer, QIODevice
     from PySide6.QtMultimedia import QtAudio
 
-    from kaden.frontends.desktop.voice import audio
+    from kaden.frontends.voice import audio
 
     class Device:
         def isNull(self) -> bool:
@@ -675,7 +675,7 @@ def test_speech_is_played_on_both_channels():
     import numpy as np
     from PySide6.QtMultimedia import QAudioFormat
 
-    from kaden.frontends.desktop.voice.audio import as_played
+    from kaden.frontends.voice.audio import as_played
 
     sound, pcm = as_played(np.array([0.5, -0.25], np.float32), 22050)
     assert (sound.sampleRate(), sound.channelCount()) == (22050, 2)
@@ -688,7 +688,7 @@ def test_speech_without_a_sound_output_keeps_its_own_format(qapp):
     keeps its format (the stream then fails and is closed) rather than divide by it."""
     from PySide6.QtMultimedia import QAudioDevice
 
-    from kaden.frontends.desktop.voice.audio import as_played
+    from kaden.frontends.voice.audio import as_played
 
     sound, pcm = as_played(np.array([0.5], np.float32), 22050, QAudioDevice())
     assert (sound.sampleRate(), sound.channelCount()) == (22050, 2) and len(pcm) == 4
@@ -697,7 +697,7 @@ def test_speech_without_a_sound_output_keeps_its_own_format(qapp):
 def test_full_scale_speech_stays_full_scale_in_32_bits():
     from PySide6.QtMultimedia import QAudioFormat
 
-    from kaden.frontends.desktop.voice.audio import as_played
+    from kaden.frontends.voice.audio import as_played
 
     own = QAudioFormat()
     own.setSampleRate(22050)
@@ -720,7 +720,7 @@ async def test_speech_follows_the_default_sound_output(qapp, monkeypatch):
     output as it is then: switched from speakers to headphones, the next sound plays there."""
     from PySide6.QtCore import QBuffer, QIODevice
 
-    from kaden.frontends.desktop.voice import audio
+    from kaden.frontends.voice import audio
 
     class Device(str):
         def isFormatSupported(self, _format: object) -> bool:
@@ -783,7 +783,7 @@ async def test_speech_plays_on_an_output_that_takes_only_its_own_format(qapp, mo
     from PySide6.QtCore import QBuffer, QIODevice
     from PySide6.QtMultimedia import QAudioFormat
 
-    from kaden.frontends.desktop.voice import audio
+    from kaden.frontends.voice import audio
 
     headset = QAudioFormat()
     headset.setSampleRate(16000)
@@ -846,7 +846,7 @@ async def test_speech_plays_on_an_output_that_takes_only_its_own_format(qapp, mo
 async def test_the_voice_is_chosen_heard_and_used(tmp_path):
     """As in Claude's voice mode: a few named voices; Play speaks a sample in one; voice
     mode speaks in the one chosen."""
-    from kaden.frontends.desktop.voice.mode import DEFAULT_VOICE, KOKORO_VOICES, SAMPLE, VoiceMode
+    from kaden.frontends.voice.mode import DEFAULT_VOICE, KOKORO_VOICES, SAMPLE, VoiceMode
 
     engine, speaker = ScriptedEngine(), Speaker()
     mode = VoiceMode(Controller(), tmp_path, yes, engine=lambda _folder: engine,
@@ -888,7 +888,7 @@ async def test_with_the_natural_voice_installed_it_speaks_as_itself_or_a_recordi
     """Chatterbox: its own voice, and any copied from a recording the user adds; the
     recording is kept in the voice folder and listed the next time. Kokoro, light on the
     CPU, speaks until the user chooses the natural voice: a game keeps the GPU."""
-    from kaden.frontends.desktop.voice.mode import (
+    from kaden.frontends.voice.mode import (
         CHATTERBOX,
         DEFAULT_VOICE,
         KOKORO,
@@ -941,7 +941,7 @@ async def test_with_the_natural_voice_installed_it_speaks_as_itself_or_a_recordi
 
 
 async def test_the_voice_saved_is_restored_when_it_is_one_of_the_voices(tmp_path):
-    from kaden.frontends.desktop.voice.mode import DEFAULT_VOICE, VoiceMode
+    from kaden.frontends.voice.mode import DEFAULT_VOICE, VoiceMode
 
     mode = VoiceMode(Controller(), tmp_path, yes, models=(), natural=False)
     await mode.restore("Bella")
@@ -951,7 +951,7 @@ async def test_the_voice_saved_is_restored_when_it_is_one_of_the_voices(tmp_path
 
 
 def test_only_the_speech_models_in_use_are_fetched():
-    from kaden.frontends.desktop.voice import download
+    from kaden.frontends.voice import download
 
     natural = [m.name for m in download.models(natural=True)]
     kokoro = [m.name for m in download.models(natural=False)]
@@ -964,8 +964,8 @@ def test_only_the_speech_models_in_use_are_fetched():
 
 async def test_a_recording_is_found_by_its_whole_name_whatever_it_holds(tmp_path):
     """File names from the web hold brackets and the like; they are names, not patterns."""
-    from kaden.frontends.desktop.voice.mode import VoiceMode
-    from kaden.frontends.desktop.voice.natural import recording
+    from kaden.frontends.voice.mode import VoiceMode
+    from kaden.frontends.voice.natural import recording
 
     name = "Voice - Gwen [SUBBED] - English [DCbHTjR-jp4]"
     mode = VoiceMode(Controller(), tmp_path, yes, models=(), natural=True, prepare=prepared)
@@ -981,7 +981,7 @@ async def test_a_recording_is_found_by_its_whole_name_whatever_it_holds(tmp_path
 async def test_voice_mode_ends_and_says_why_when_speech_fails(tmp_path):
     from types import SimpleNamespace
 
-    from kaden.frontends.desktop.voice.mode import VoiceMode
+    from kaden.frontends.voice.mode import VoiceMode
 
     class Broken(ScriptedEngine):
         def speak(self, text: str, *, check: bool = True) -> tuple[np.ndarray, int]:
@@ -1003,7 +1003,7 @@ async def test_voice_mode_ends_and_says_why_when_speech_fails(tmp_path):
 def test_long_pauses_in_a_recording_are_shortened():
     """A clip of voice lines leaves silence between them; Chatterbox would copy it as
     the speaker's way of talking. Short pauses are part of speech and stay."""
-    from kaden.frontends.desktop.voice.natural import PAUSE_S, without_long_pauses
+    from kaden.frontends.voice.natural import PAUSE_S, without_long_pauses
 
     rate = 1000
     t = np.arange(rate) / rate
@@ -1026,7 +1026,7 @@ def test_long_pauses_in_a_recording_are_shortened():
 def test_a_sentence_said_with_repeats_is_told_from_one_said_right():
     """Whisper writes numbers as digits and may spell a name differently: neither is a
     flaw. A word or phrase said again, or words that were not meant, are."""
-    from kaden.frontends.desktop.voice.engine import flaws
+    from kaden.frontends.voice.engine import flaws
 
     meant = "I ran the tests, and all twelve hundred of them pass."
     assert flaws(meant, "I ran the tests and all 1,200 of them pass.") == 0
@@ -1041,7 +1041,7 @@ def test_a_sentence_said_with_repeats_is_told_from_one_said_right():
 
 
 def test_a_flawed_sentence_is_made_again_and_the_best_one_kept():
-    from kaden.frontends.desktop.voice.engine import checked
+    from kaden.frontends.voice.engine import checked
 
     takes = iter(["hi hi there", "hi there", "never asked for"])
     made: list[str] = []
@@ -1064,9 +1064,9 @@ def test_a_flawed_sentence_is_made_again_and_the_best_one_kept():
 async def test_talking_in_the_lifes_view_talks_with_the_life(make, qapp, tmp_path):
     """Voice follows the view: said to the life, and its reply read aloud."""
     from kaden.api import Role, Text
-    from kaden.frontends.desktop.viewmodel import Controller, ConversationModel
-    from kaden.frontends.desktop.voice.mode import VoiceMode
     from kaden.frontends.desktop.window import MainWindow
+    from kaden.frontends.viewmodel import Controller, ConversationModel
+    from kaden.frontends.voice.mode import VoiceMode
     from tests.fakes.core import Step
     from tests.test_desktop_window import FakeLife
 
@@ -1106,7 +1106,7 @@ async def test_voice_can_be_loaded_at_start_without_a_word(tmp_path):
     with nothing asked or shown; a click meanwhile waits for that load, not a second."""
     import threading
 
-    from kaden.frontends.desktop.voice.mode import VoiceMode
+    from kaden.frontends.voice.mode import VoiceMode
 
     engine, made, release = ScriptedEngine(), [], threading.Event()
 
@@ -1136,8 +1136,8 @@ async def test_voice_can_be_loaded_at_start_without_a_word(tmp_path):
 
 
 async def test_models_not_yet_downloaded_are_left_for_the_first_click(tmp_path):
-    from kaden.frontends.desktop.voice.download import Model
-    from kaden.frontends.desktop.voice.mode import VoiceMode
+    from kaden.frontends.voice.download import Model
+    from kaden.frontends.voice.mode import VoiceMode
 
     made: list[Path] = []
     asked: list[str] = []
@@ -1159,7 +1159,7 @@ async def test_a_download_that_does_not_match_its_checksum_is_not_kept(tmp_path)
 
     import httpx2
 
-    from kaden.frontends.desktop.voice.download import Model, fetch, missing
+    from kaden.frontends.voice.download import Model, fetch, missing
 
     def serve(request: httpx2.Request) -> httpx2.Response:
         return httpx2.Response(200, content=b"tampered")
@@ -1179,7 +1179,7 @@ async def test_a_download_that_does_not_match_its_checksum_is_not_kept(tmp_path)
 
 
 def test_every_speech_model_has_a_checksum():
-    from kaden.frontends.desktop.voice.download import models
+    from kaden.frontends.voice.download import models
 
     for model in (*models(natural=True), *models(natural=False)):
         kind, _, value = model.digest.partition(":")
@@ -1206,7 +1206,7 @@ def _controller(refuse: str) -> object:
 
 @pytest.mark.parametrize("refuse", ["now", "later"])
 async def test_a_message_that_is_not_taken_leaves_voice_listening(tmp_path, refuse):
-    from kaden.frontends.desktop.voice.mode import VoiceMode
+    from kaden.frontends.voice.mode import VoiceMode
 
     controller = _controller(refuse)
     microphones: list[FakeMicrophone] = []
@@ -1228,8 +1228,8 @@ async def test_a_message_that_is_not_taken_leaves_voice_listening(tmp_path, refu
 async def test_no_microphone_while_voice_reads_aloud_is_said_and_leaves_it_off(tmp_path):
     from types import SimpleNamespace
 
-    from kaden.frontends.desktop.voice.audio import NoMicrophone
-    from kaden.frontends.desktop.voice.mode import VoiceMode
+    from kaden.frontends.voice.audio import NoMicrophone
+    from kaden.frontends.voice.mode import VoiceMode
 
     notices: list[str] = []
     controller = SimpleNamespace(listeners=[], model=SimpleNamespace(
@@ -1252,7 +1252,7 @@ async def test_no_microphone_while_voice_reads_aloud_is_said_and_leaves_it_off(t
 async def test_a_second_preview_stops_the_first(tmp_path):
     from types import SimpleNamespace
 
-    from kaden.frontends.desktop.voice.mode import VoiceMode
+    from kaden.frontends.voice.mode import VoiceMode
 
     controller = SimpleNamespace(listeners=[], model=SimpleNamespace(busy=False))
     speakers: list[Speaker] = []
@@ -1276,7 +1276,7 @@ async def test_a_second_preview_stops_the_first(tmp_path):
 async def test_voice_turned_off_frees_its_models_and_loads_them_again_when_on(tmp_path):
     """The speech models leave the GPU (or memory) once the microphone and the speaker are
     both off; the next time voice is on they load again."""
-    from kaden.frontends.desktop.voice.mode import VoiceMode
+    from kaden.frontends.voice.mode import VoiceMode
 
     made: list[ScriptedEngine] = []
 
@@ -1298,7 +1298,7 @@ async def test_voice_turned_off_frees_its_models_and_loads_them_again_when_on(tm
 
 async def test_voice_loaded_at_start_stays_loaded_when_off(tmp_path):
     """The user chose a voice ready at once over the memory it holds."""
-    from kaden.frontends.desktop.voice.mode import VoiceMode
+    from kaden.frontends.voice.mode import VoiceMode
 
     engine = ScriptedEngine()
     mode = VoiceMode(Controller(), tmp_path, yes, engine=lambda _folder: engine,
@@ -1312,7 +1312,7 @@ async def test_voice_loaded_at_start_stays_loaded_when_off(tmp_path):
 
 
 async def test_a_close_that_fails_is_logged_and_voice_starts_again(tmp_path, caplog):
-    from kaden.frontends.desktop.voice.mode import VoiceMode
+    from kaden.frontends.voice.mode import VoiceMode
 
     made: list[ScriptedEngine] = []
 
@@ -1335,7 +1335,7 @@ async def test_a_close_that_fails_is_logged_and_voice_starts_again(tmp_path, cap
 
 
 async def test_turning_load_at_start_off_with_voice_off_frees_it(tmp_path):
-    from kaden.frontends.desktop.voice.mode import VoiceMode
+    from kaden.frontends.voice.mode import VoiceMode
 
     engine = ScriptedEngine()
     mode = VoiceMode(Controller(), tmp_path, yes, engine=lambda _folder: engine,
@@ -1349,7 +1349,7 @@ async def test_turning_load_at_start_off_with_voice_off_frees_it(tmp_path):
 
 async def test_voice_held_while_settings_are_open_is_freed_when_they_close(tmp_path):
     """Trying voice after voice with Play loads the models once, not each time."""
-    from kaden.frontends.desktop.voice.mode import VoiceMode
+    from kaden.frontends.voice.mode import VoiceMode
 
     made: list[ScriptedEngine] = []
 
@@ -1370,10 +1370,10 @@ async def test_voice_held_while_settings_are_open_is_freed_when_they_close(tmp_p
 async def test_the_voice_provider_is_chosen_apart_from_its_voices(tmp_path, monkeypatch):
     """Chatterbox (the natural voice, on the GPU) or Kokoro (light, on the CPU), each with
     its own voices; the provider picks the engine and the models it needs."""
-    from kaden.frontends.desktop.voice import download
-    from kaden.frontends.desktop.voice import mode as voice_mode
-    from kaden.frontends.desktop.voice.mode import CHATTERBOX, KOKORO, KOKORO_VOICES, VoiceMode
-    from kaden.frontends.desktop.voice.natural import NATURAL
+    from kaden.frontends.voice import download
+    from kaden.frontends.voice import mode as voice_mode
+    from kaden.frontends.voice.mode import CHATTERBOX, KOKORO, KOKORO_VOICES, VoiceMode
+    from kaden.frontends.voice.natural import NATURAL
 
     made: list[tuple[str, ScriptedEngine]] = []
 
@@ -1407,7 +1407,7 @@ async def test_the_voice_provider_is_chosen_apart_from_its_voices(tmp_path, monk
 
 
 def test_without_the_natural_voice_kokoro_is_the_one_provider(tmp_path):
-    from kaden.frontends.desktop.voice.mode import KOKORO, VoiceMode
+    from kaden.frontends.voice.mode import KOKORO, VoiceMode
 
     mode = VoiceMode(Controller(), tmp_path, yes, models=(), natural=False)
     assert mode.providers() == [KOKORO] and mode.provider == KOKORO
@@ -1416,9 +1416,9 @@ def test_without_the_natural_voice_kokoro_is_the_one_provider(tmp_path):
 
 
 async def test_switching_engine_with_voice_off_frees_the_one_loaded(tmp_path, monkeypatch):
-    from kaden.frontends.desktop.voice import download
-    from kaden.frontends.desktop.voice import mode as voice_mode
-    from kaden.frontends.desktop.voice.mode import NATURAL, VoiceMode
+    from kaden.frontends.voice import download
+    from kaden.frontends.voice import mode as voice_mode
+    from kaden.frontends.voice.mode import NATURAL, VoiceMode
 
     natural = ScriptedEngine()
     monkeypatch.setattr(voice_mode, "_chatterbox", lambda _folder: natural)
@@ -1438,8 +1438,8 @@ async def test_switching_engine_with_voice_off_frees_the_one_loaded(tmp_path, mo
 def kinds(monkeypatch, missing_for: str | None = None):
     """Patch both engines to record what was made; `missing_for`: that engine's models are
     not downloaded yet."""
-    from kaden.frontends.desktop.voice import download
-    from kaden.frontends.desktop.voice import mode as voice_mode
+    from kaden.frontends.voice import download
+    from kaden.frontends.voice import mode as voice_mode
 
     made: list[tuple[str, ScriptedEngine]] = []
 
@@ -1471,7 +1471,7 @@ async def _fetched(have: set[str], kind: str | None) -> None:
 async def test_a_voice_of_the_other_engine_chosen_while_one_loads_is_asked_for(
         tmp_path, monkeypatch):
     """Its models are asked for before it loads, as for the first."""
-    from kaden.frontends.desktop.voice.mode import VoiceMode
+    from kaden.frontends.voice.mode import VoiceMode
 
     made = kinds(monkeypatch, missing_for="kokoro")
     asked: list[str] = []
@@ -1492,7 +1492,7 @@ async def test_a_voice_of_the_other_engine_chosen_while_one_loads_is_asked_for(
 
 async def test_saying_no_to_the_other_engines_models_keeps_the_voice_speaking(
         tmp_path, monkeypatch):
-    from kaden.frontends.desktop.voice.mode import NATURAL, VoiceMode
+    from kaden.frontends.voice.mode import NATURAL, VoiceMode
 
     made = kinds(monkeypatch, missing_for="kokoro")
 
@@ -1511,7 +1511,7 @@ async def test_saying_no_to_the_other_engines_models_keeps_the_voice_speaking(
 
 
 async def test_a_recording_cannot_take_a_kokoro_voices_name(tmp_path):
-    from kaden.frontends.desktop.voice.mode import NATURAL, VoiceMode
+    from kaden.frontends.voice.mode import NATURAL, VoiceMode
 
     mode = VoiceMode(Controller(), tmp_path, yes, models=(), natural=True,
                      prepare=prepared)
@@ -1524,7 +1524,7 @@ async def test_a_recording_cannot_take_a_kokoro_voices_name(tmp_path):
 
 
 async def test_switching_engine_keeps_a_voice_loaded_at_start_loaded(tmp_path, monkeypatch):
-    from kaden.frontends.desktop.voice.mode import NATURAL, VoiceMode
+    from kaden.frontends.voice.mode import NATURAL, VoiceMode
 
     made = kinds(monkeypatch)
     mode = VoiceMode(Controller(), tmp_path, yes, microphone=FakeMicrophone, speaker=Speaker,
@@ -1539,7 +1539,7 @@ async def test_switching_engine_keeps_a_voice_loaded_at_start_loaded(tmp_path, m
 
 async def test_two_voices_chosen_while_asked_ask_once_and_a_no_keeps_what_speaks(
         tmp_path, monkeypatch):
-    from kaden.frontends.desktop.voice.mode import NATURAL, VoiceMode
+    from kaden.frontends.voice.mode import NATURAL, VoiceMode
 
     made = kinds(monkeypatch, missing_for="kokoro")
     asked: list[str] = []
@@ -1567,7 +1567,7 @@ async def test_two_voices_chosen_while_asked_ask_once_and_a_no_keeps_what_speaks
 
 async def test_a_preload_follows_a_voice_of_the_other_engine_chosen_meanwhile(
         tmp_path, monkeypatch):
-    from kaden.frontends.desktop.voice.mode import VoiceMode
+    from kaden.frontends.voice.mode import VoiceMode
 
     made = kinds(monkeypatch)
     mode = VoiceMode(Controller(), tmp_path, yes, microphone=FakeMicrophone, speaker=Speaker,
@@ -1583,7 +1583,7 @@ async def test_a_preload_follows_a_voice_of_the_other_engine_chosen_meanwhile(
 async def test_speaking_as_another_voice_sets_the_engines_voice_without_a_reload(tmp_path):
     """The life's voice, while its view shows: a voice of the provider in place of the one
     chosen, which stays the chosen one; one the provider lacks speaks as the chosen one."""
-    from kaden.frontends.desktop.voice.mode import VoiceMode
+    from kaden.frontends.voice.mode import VoiceMode
 
     made: list[ScriptedEngine] = []
 
@@ -1610,8 +1610,8 @@ async def test_speaking_as_another_voice_sets_the_engines_voice_without_a_reload
 
 
 async def test_a_removed_recording_spoken_as_falls_back_to_the_voice_chosen(tmp_path):
-    from kaden.frontends.desktop.voice.mode import VoiceMode
-    from kaden.frontends.desktop.voice.natural import NATURAL
+    from kaden.frontends.voice.mode import VoiceMode
+    from kaden.frontends.voice.natural import NATURAL
 
     engine = ScriptedEngine()
     mode = VoiceMode(Controller(), tmp_path, yes, engine=lambda _folder: engine,
@@ -1633,7 +1633,7 @@ async def test_saying_no_after_another_voice_of_the_engine_was_chosen_speaks_the
         tmp_path, monkeypatch):
     """What is chosen again on a no is what the engine speaks, not a voice chosen while
     it was asked."""
-    from kaden.frontends.desktop.voice.mode import NATURAL, VoiceMode
+    from kaden.frontends.voice.mode import NATURAL, VoiceMode
 
     made = kinds(monkeypatch, missing_for="kokoro")
     answer: asyncio.Future[bool] = asyncio.get_running_loop().create_future()

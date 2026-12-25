@@ -61,7 +61,7 @@ if os.environ.get("KADEN_TEST_LOOP") == "qasync":
         loop.QtEventLoop (qasync)."""
         from PySide6.QtWidgets import QApplication
 
-        from kaden.frontends.desktop.loop import QtEventLoop
+        from kaden.frontends.loop import QtEventLoop
 
         os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
         app = QApplication.instance() or QApplication([])

@@ -23,6 +23,7 @@ _ = concurrent.futures.ThreadPoolExecutor
 import qasync  # noqa: F401
 from PySide6 import QtWidgets  # noqa: F401
 
+from kaden.frontends import loop as qt_loop
 from kaden.frontends import single
 from kaden.frontends.desktop.loop import run_on_qt
 from kaden.frontends.life import Life
@@ -76,7 +77,6 @@ class DesktopFrontend(Frontend):
         from PySide6.QtWidgets import QApplication, QSystemTrayIcon
 
         from kaden.frontends.desktop import theme
-        from kaden.frontends.desktop.viewmodel import Controller, ConversationModel
         from kaden.frontends.desktop.window import (
             MainWindow,
             load_look,
@@ -90,12 +90,13 @@ class DesktopFrontend(Frontend):
             load_voice_at_start,
             save_look,
         )
+        from kaden.frontends.viewmodel import Controller, ConversationModel
 
         app = QApplication.instance()
         if app is None:
             raise RuntimeError("the desktop frontend runs on its own event loop (factory.event_loop)")
         if self.data_dir is not None and (await runtime.settings()).already_open:
-            await self._hand_over(self.data_dir)
+            await qt_loop.hand_over(self.data_dir)
             return
         if self.zoom_file is not None:
             await load_themes(self.zoom_file.parent / theme.THEMES_DIR)
@@ -159,17 +160,4 @@ class DesktopFrontend(Frontend):
                                 mascot_says=window.mascot_says,
                                 mascot_on_top=window.mascot_on_top)
 
-    async def _hand_over(self, data_dir: Path) -> None:
-        """Another Kaden has the data folder: bring its window forward, or, when none
-        answers (one with no window has it), say so once."""
-        from PySide6.QtWidgets import QMessageBox
 
-        if await single.show_other(data_dir):
-            return
-        box = QMessageBox(QMessageBox.Icon.Information, "Kaden",
-                          "Kaden is already running without a window, using the same "
-                          "data. Quit it, then open Kaden again.")
-        closed = asyncio.get_running_loop().create_future()
-        box.finished.connect(lambda _: closed.done() or closed.set_result(None))
-        box.open()
-        await closed

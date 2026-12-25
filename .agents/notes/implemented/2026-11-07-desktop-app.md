@@ -62,7 +62,8 @@ reads it with `frontend_loop`). The desktop factory's is `run_on_qt`.
 
 The app is an ordinary `Frontend` with `interactive_permissions=True`. It has two layers:
 
-- **A view model with no toolkit** (`viewmodel.py`): it turns `EventEnvelope`s into
+- **A view model with no toolkit** (`frontends/viewmodel.py`, shared with other window
+  frontends): it turns `EventEnvelope`s into
   conversation state (entries, the stream in progress, steps, prompts, status), and holds
   the recovery logic and the settings form. It is tested without a display, against the
   runtime with `ScriptedCore` and `FakeTools`, and is the part a web frontend could reuse.
@@ -71,7 +72,8 @@ The app is an ordinary `Frontend` with `interactive_permissions=True`. It has tw
 - **Qt widgets** render that state: `window.py` (the main window, load and save), with
   `widgets.py`, `sidebar.py`, `messages.py`, `prompts.py`, `frame.py`, `composer.py`,
   `conversation.py`, `dialogs.py` and `settings.py` beside it, and `theme.py` for the look;
-  among the rest, `loop.py`, `tray.py`, `app_menu.py`, `syntax.py` and `voice/`.
+  among the rest, `loop.py`, `tray.py`, `app_menu.py` and `syntax.py`; the voice
+  (`frontends/voice/`) and the mascot (`frontends/mascot.py`) sit in `frontends/`.
   `single.py` sits in `frontends/`, free of Qt, as the terminal's `kaden` asks it whether
   the app is up.
 

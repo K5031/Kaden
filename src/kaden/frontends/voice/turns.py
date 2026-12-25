@@ -10,7 +10,7 @@ from typing import Protocol
 
 import numpy as np
 
-from kaden.frontends.desktop.voice.speech import Sentences
+from kaden.frontends.voice.speech import Sentences
 
 
 class State(StrEnum):

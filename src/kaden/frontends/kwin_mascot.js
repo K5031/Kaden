@@ -1,6 +1,6 @@
 // Kaden's desktop mascot on KDE Wayland, where a window cannot keep itself above others or
 // choose where it opens: KWin does both for it. Loaded once a session by Kaden
-// (kaden.frontends.desktop.kwin). It keeps the window titled "Kaden mascot (on top)" above
+// (kaden.frontends.kwin). It keeps the window titled "Kaden mascot (on top)" above
 // the rest, follows the title as the user turns that on and off, and puts the mascot back
 // where the user last left it when it opens again, while the session lasts.
 

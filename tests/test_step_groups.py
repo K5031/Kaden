@@ -6,7 +6,7 @@ import json
 
 from kaden.api import ToolStatus
 from kaden.frontends.common import group_title, step_problems
-from kaden.frontends.desktop.viewmodel import (
+from kaden.frontends.viewmodel import (
     AssistantItem,
     NoticeItem,
     Phase,
