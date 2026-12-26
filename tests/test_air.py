@@ -13,7 +13,7 @@ from PySide6.QtWidgets import QApplication, QPushButton
 
 from kaden.api import PermissionPolicy
 from kaden.frontends.air.box import Box, reading_time
-from kaden.frontends.viewmodel import Controller, ConversationModel
+from kaden.frontends.viewmodel import AssistantItem, Controller, ConversationModel
 from tests.conftest import Harness, eventually, skip_windows_on_mac_ci
 from tests.fakes.core import Step, call
 
@@ -152,6 +152,100 @@ async def test_escape_hides_the_box_and_the_hotkey_brings_it_back(make, qapp):
     assert not box.isVisible()
     box.toggle()
     assert box.isVisible()
+
+
+def ctrl_h(box: Box) -> None:
+    QTest.keyClick(box.input, Qt.Key.Key_H, Qt.KeyboardModifier.ControlModifier)
+
+
+async def test_ctrl_h_unfolds_the_conversation_and_folds_it_back(make, qapp):
+    h: Harness = await make()
+    h.core.add(Step(text="Good to see you."))
+    await h.start()
+    box, controller = await open_box(h)
+    controller.send("hello")
+    await shown(lambda: box.reply.isVisibleTo(box))
+    assert not box.history.isVisibleTo(box)  # folded until asked for
+    ctrl_h(box)
+    assert box.history.isVisibleTo(box)
+    assert not box.reply.isVisibleTo(box)  # the reply is in it, not twice
+    text = box.history.toPlainText()
+    assert text.index("hello") < text.index("Good to see you.")
+    ctrl_h(box)
+    assert not box.history.isVisibleTo(box)
+
+
+async def test_escape_folds_the_history_before_it_hides_the_box(make, qapp):
+    h: Harness = await make()
+    await h.start()
+    box, _ = await open_box(h)
+    ctrl_h(box)
+    QTest.keyClick(box.input, Qt.Key.Key_Escape)
+    assert box.isVisible() and not box.history.isVisibleTo(box)
+    QTest.keyClick(box.input, Qt.Key.Key_Escape)
+    assert not box.isVisible()
+
+
+async def test_hiding_the_box_folds_the_history(make, qapp):
+    h: Harness = await make()
+    h.core.add(Step(text="First."), Step(text="Second."))
+    await h.start()
+    box, controller = await open_box(h)
+    controller.send("one")
+    await shown(lambda: box.reply.text() == "First.")
+    ctrl_h(box)
+    box.hide()  # the hotkey, or closing it
+    assert not box.history.isVisibleTo(box) and box.history.document().isEmpty()
+    controller.send("two")
+    await shown(lambda: box.reply.text() == "Second.")
+    box.show()
+    assert not box.history.isVisibleTo(box)
+    ctrl_h(box)
+    assert "Second." in box.history.toPlainText()
+
+
+async def test_the_history_folds_when_the_conversation_goes(make, qapp):
+    h: Harness = await make()
+    await h.start()
+    box, _ = await open_box(h)
+    ctrl_h(box)
+    box.detach("Not running.")
+    assert not box.history.isVisibleTo(box)
+    ctrl_h(box)  # nothing to show
+    assert not box.history.isVisibleTo(box)
+
+
+async def test_while_the_history_is_open_a_reply_joins_it_instead_of_fading(make, qapp):
+    h: Harness = await make()
+    h.core.add(Step(text="Still here."))
+    await h.start()
+    box, controller = await open_box(h)
+    ctrl_h(box)
+    controller.send("are you there")
+    await shown(lambda: "Still here." in box.history.toPlainText())
+    assert "are you there" in box.history.toPlainText()
+    assert not box.reply.isVisibleTo(box) and not box.idle_work()
+
+
+async def test_scrolled_up_the_history_stays_where_it_is_as_messages_come(make, qapp):
+    h: Harness = await make()
+    long = " ".join(["words"] * 120)
+    for _ in range(4):
+        h.core.add(Step(text=long))
+    h.core.add(Step(text="The newest."))
+    await h.start()
+    box, controller = await open_box(h)
+    for n in range(4):
+        controller.send(f"message {n}")
+        await shown(lambda n=n: sum(isinstance(i, AssistantItem) and i.final
+                                    for i in controller.model.items) == n + 1)
+    ctrl_h(box)
+    bar = box.history.verticalScrollBar()
+    assert bar.maximum() > 0 and bar.value() == bar.maximum()
+    bar.setValue(0)
+    controller.send("one more")
+    await shown(lambda: "The newest." in box.history.toPlainText())
+    assert bar.value() == 0
 
 
 class FakeLife:

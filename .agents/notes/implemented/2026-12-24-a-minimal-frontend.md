@@ -24,9 +24,9 @@ stays installed; Air's settings switch to it.
 
 - **Ambient only.** Air hosts the life (`frontends/life.Life`) as the desktop app does,
   and talks only to it, through a `Controller` on the life's runtime. There is no chat
-  list, no work chat and no history to browse. The instance's own runtime only hosts the
-  life and holds the settings. Air offers no tools to it (no sub-sessions: no work
-  chats use them).
+  list and no work chat; Ambient's own recent messages unfold on request (below). The
+  instance's own runtime only hosts the life and holds the settings. Air offers no tools
+  to it (no sub-sessions: no work chats use them).
 - **It follows the life's process.** A new `Controller` (and the voice, with
   `VoiceMode.use`) is made for each process the life runs in, once it has attached
   (`Air._follow_life`, on the life's listeners): after Restart now, the box talks to the
@@ -44,6 +44,15 @@ stays installed; Air's settings switch to it.
   Not yet), a proposal (Do it, Dismiss); any other kind is answered in words. A prompt
   shows the box without taking the keyboard (`WA_ShowWithoutActivating`; the hotkey
   activates it explicitly).
+- **History, on request.** Ctrl+H unfolds the conversation's messages under the box
+  (`Box.history`, a `QTextBrowser`): the user's in grey, the agent's written replies,
+  from the view model's items (the first `HISTORY_PAGE` and all since; no earlier pages
+  are loaded). While it is open a reply joins it instead of fading, and it stays where
+  the user scrolled unless at the newest. It is drawn again only for a written message,
+  not for each streamed piece. Escape folds it before it hides the box, and hiding the
+  box folds it. Folded, it is cleared, so nothing is kept or redrawn for it. The user
+  first chose Ambient only with no past conversation, then missed reading back; a key
+  keeps the box bare by default.
 - **A normal window and a hotkey.** It is not pinned and does not place itself. A second
   launch (`single.py`) calls `Box.toggle`: shown and focused, or hidden when in front. The
   user binds `kaden-desktop` to a global shortcut. Closing hides it; Kaden goes on in the

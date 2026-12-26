@@ -12,6 +12,12 @@ had time to read it: about four seconds, plus a second for every fifteen words. 
 the latest reply shows. Rest the pointer on a reply to keep it; it fades soon after you
 move away. Every word stays in Ambient's memory, even after it fades.
 
+To read back, press **Ctrl+H**: the conversation unfolds under the box, your messages in
+grey and Ambient's below them, with the newest at the bottom. It holds about a hundred
+messages from before Kaden started, and everything since. New replies join it instead of
+fading while it is open. Press **Ctrl+H** or **Escape** to fold it away; hiding the box
+folds it too.
+
 While Ambient works, a grey line under the box says what it is doing.
 
 When Ambient needs your answer, the question shows under the box until you answer it:
@@ -30,7 +36,8 @@ To a question or a plan, you can also answer in your own words.
 | Key | Does |
 |---|---|
 | **Enter** | Send |
-| **Escape** | Hide the box (Kaden keeps running) |
+| **Ctrl+H** | Show or fold away the conversation |
+| **Escape** | Fold away the conversation, or hide the box (Kaden keeps running) |
 | **Ctrl+,** | Open the settings |
 
 Drag the box by its empty space to move it.

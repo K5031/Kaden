@@ -65,6 +65,9 @@ QLabel#airReply {{ color: {c.text}; font-size: 14px; padding-top: 10px;
                    border-top: 1px solid {c.line}; }}
 QLabel#airPrompt {{ color: {c.text}; font-size: 14px; padding-top: 10px;
                     border-top: 1px solid {c.line}; }}
+QTextBrowser#airHistory {{ background: transparent; border: none;
+                           border-top: 1px solid {c.line}; color: {c.text}; font-size: 14px;
+                           padding-top: 6px; }}
 QPushButton#airChoice {{ background: transparent; border: none; color: {c.muted};
                          font-size: 13px; padding: 2px 0; }}
 QPushButton#airChoice:hover {{ color: {c.text}; text-decoration: underline; }}

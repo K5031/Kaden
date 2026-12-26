@@ -1,8 +1,11 @@
 """The box: one line of input. What the agent says shows under it and fades; what waits on
-the user (a permission, a question) shows under it until answered."""
+the user (a permission, a question) shows under it until answered. Ctrl+H unfolds the
+conversation under it."""
 
 from __future__ import annotations
 
+import html
+import math
 from collections.abc import Callable
 from typing import Any
 
@@ -16,13 +19,14 @@ from PySide6.QtCore import (
     QTimer,
     Signal,
 )
-from PySide6.QtGui import QCloseEvent, QKeyEvent, QMouseEvent
+from PySide6.QtGui import QCloseEvent, QHideEvent, QKeyEvent, QMouseEvent, QPalette
 from PySide6.QtWidgets import (
     QGraphicsOpacityEffect,
     QHBoxLayout,
     QLabel,
     QLineEdit,
     QPushButton,
+    QTextBrowser,
     QVBoxLayout,
     QWidget,
 )
@@ -38,17 +42,23 @@ from kaden.api import (
 )
 from kaden.frontends.common import life_status, prompt_summary, proposal_parts
 from kaden.frontends.viewmodel import (
+    AssistantItem,
     Change,
     Controller,
     Inserted,
     NoticeItem,
     PromptsChanged,
+    Removed,
+    Reset,
     StatusChanged,
     ToolItem,
+    Updated,
+    UserItem,
 )
 
 WIDTH = 560  # logical pixels
 FADE_MS = 700  # how long a reply takes to fade out, once read
+HISTORY_HEIGHT = 420  # at most, in logical pixels; it scrolls past that
 
 
 def reading_time(text: str) -> float:
@@ -60,7 +70,9 @@ class Box(QWidget):
     """A frameless window. Enter sends what was typed to `controller`'s conversation
     (given later with `attach`, while the agent's process starts); Escape hides it;
     `toggle` (the hotkey) shows or hides it. `settings_wanted` is emitted by Ctrl+, in
-    the box. With no controller (its process not running), Enter emits `start_wanted`
+    the box. Ctrl+H unfolds the conversation's messages under it, and folds them back;
+    hiding the box folds them. With no controller (its process not running), Enter emits
+    `start_wanted`
     with the text instead."""
 
     settings_wanted = Signal()
@@ -102,6 +114,12 @@ class Box(QWidget):
         self._fading.setEndValue(0.0)
         self._fading.finished.connect(self._faded)
 
+        self.history = QTextBrowser()
+        self.history.setObjectName("airHistory")
+        self.history.setFrameShape(QTextBrowser.Shape.NoFrame)
+        self.history.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.history.setFocusPolicy(Qt.FocusPolicy.NoFocus)  # typing stays in the box
+
         self.prompt = QWidget()
         self.prompt_text = QLabel()
         self.prompt_text.setObjectName("airPrompt")
@@ -118,9 +136,9 @@ class Box(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(20, 14, 20, 14)
         layout.setSpacing(10)
-        for widget in (self.input, self.status, self.reply, self.prompt):
+        for widget in (self.input, self.status, self.history, self.reply, self.prompt):
             layout.addWidget(widget)
-        for widget in (self.status, self.reply, self.prompt):
+        for widget in (self.status, self.history, self.reply, self.prompt):
             widget.hide()
 
         self.set_name(name)
@@ -148,6 +166,7 @@ class Box(QWidget):
         self._prompt_id, self._answers = None, {}
         self._clear_choices()
         self.prompt.hide()
+        self._fold()
         self.set_status(status)
 
     def set_status(self, text: str) -> None:
@@ -171,6 +190,11 @@ class Box(QWidget):
         self.activateWindow()
         self.input.setFocus()
 
+    def hideEvent(self, event: QHideEvent) -> None:
+        if not event.spontaneous():  # hidden by us, not minimized
+            self._fold()
+        super().hideEvent(event)
+
     def closeEvent(self, event: QCloseEvent) -> None:
         if self.hide_on_close:
             event.ignore()
@@ -179,11 +203,19 @@ class Box(QWidget):
             super().closeEvent(event)
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
+        ctrl = event.modifiers() & Qt.KeyboardModifier.ControlModifier
         if event.key() == Qt.Key.Key_Escape:
-            self.hide()
-        elif (event.key() == Qt.Key.Key_Comma
-              and event.modifiers() & Qt.KeyboardModifier.ControlModifier):
+            if self.history.isVisible():
+                self._fold()
+            else:
+                self.hide()
+        elif event.key() == Qt.Key.Key_Comma and ctrl:
             self.settings_wanted.emit()
+        elif event.key() == Qt.Key.Key_H and ctrl:
+            if self.history.isVisible():
+                self._fold()
+            else:
+                self._unfold()
         else:
             super().keyPressEvent(event)
 
@@ -192,6 +224,43 @@ class Box(QWidget):
         handle = self.windowHandle()
         if event.button() == Qt.MouseButton.LeftButton and handle is not None:
             handle.startSystemMove()
+
+    # ── history ───────────────────────────────────────────────────────────
+
+    def _unfold(self) -> None:
+        if self.controller is None:
+            return
+        self._put_away()  # its reply is the last line of the history
+        self.history.show()
+        self._show_history()
+
+    def _fold(self) -> None:
+        self.history.hide()
+        self.history.clear()  # nothing kept or redrawn while folded
+        self.adjustSize()
+
+    def _show_history(self) -> None:
+        """The messages, the user's in grey, each as written; it follows the newest unless
+        scrolled up."""
+        assert self.controller is not None
+        muted = self.palette().color(QPalette.ColorRole.PlaceholderText).name()
+        lines = []
+        for item in self.controller.model.items:
+            if isinstance(item, UserItem) and item.text:
+                lines.append(f'<p style="color:{muted}">{_html(item.text)}</p>')
+            elif isinstance(item, AssistantItem) and item.final and item.text:
+                lines.append(f"<p>{_html(item.text)}</p>")
+        bar = self.history.verticalScrollBar()
+        reading = self.history.document().isEmpty() or bar.value() >= bar.maximum()
+        kept = bar.value()
+        self.history.setHtml("".join(lines))
+        document = self.history.document()
+        document.setTextWidth(self.history.viewport().width() or WIDTH - 40)
+        margins = self.history.height() - self.history.viewport().height()  # padding, line
+        self.history.setFixedHeight(min(math.ceil(document.size().height()) + margins,
+                                        HISTORY_HEIGHT))
+        bar.setValue(bar.maximum() if reading else kept)  # scrolled up: left where it was
+        self.adjustSize()
 
     # ── sending ───────────────────────────────────────────────────────────
 
@@ -216,7 +285,8 @@ class Box(QWidget):
         if (isinstance(event, MessageCommitted) and event.message.role is Role.ASSISTANT
                 and not event.message.hidden
                 and (words := "".join(b.text for b in event.message.blocks
-                                      if isinstance(b, Text)).strip())):
+                                      if isinstance(b, Text)).strip())
+                and not self.history.isVisible()):  # there, it joins the history
             self.show_reply(words)
 
     def show_reply(self, text: str) -> None:
@@ -262,6 +332,8 @@ class Box(QWidget):
     # ── status and prompts ────────────────────────────────────────────────
 
     def _changed(self, change: Change) -> None:
+        if self.history.isVisible() and _in_history(change):
+            self._show_history()
         if isinstance(change, PromptsChanged):
             self._show_prompt()
         elif isinstance(change, StatusChanged):
@@ -362,3 +434,18 @@ class Box(QWidget):
             self._choice(label, lambda label=label: answer(label))
         self._choices.addStretch()
         self.adjustSize()
+
+
+def _html(text: str) -> str:
+    return html.escape(text).replace("\n", "<br>")
+
+
+def _in_history(change: Change) -> bool:
+    """Whether `change` alters what the history shows: a message, once written (not each
+    streamed piece of it), or a reset."""
+    match change:
+        case Inserted(item=item) | Updated(item=item) | Removed(item=item):
+            return isinstance(item, UserItem) or isinstance(item, AssistantItem) and item.final
+        case Reset():
+            return True
+    return False
