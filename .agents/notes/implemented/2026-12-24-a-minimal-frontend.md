@@ -6,7 +6,8 @@ Related: [desktop app](2026-11-07-desktop-app.md), [continuous](2026-11-23-conti
 [a floating bar](../rejected/2026-11-12-floating-bar.md),
 [one Settings window](2026-12-17-one-settings-window.md),
 [a desktop mascot](2026-11-21-a-desktop-mascot.md),
-[swappable modules](2026-11-08-swappable-modules-in-app.md)
+[swappable modules](2026-11-08-swappable-modules-in-app.md),
+[a global shortcut](2026-12-26-a-global-shortcut.md)
 
 ## Problem
 
@@ -36,33 +37,39 @@ stays installed; Air's settings switch to it.
   life; Escape hides; Ctrl+, opens the settings. Under the input, shown only when there
   is something to show: a grey status line (the running step, else `life_status`), the
   latest reply, and what waits on the user.
-- **Replies fade** after a reading time (`reading_time`: 4 s plus 1 s per 15 words),
-  over `FADE_MS`. The pointer on a reply holds it. Only the latest shows. While nothing
+- **Replies stream, then fade**: the reply shows as it is written (the view model's
+  streaming `AssistantItem`), and once committed fades after a reading time
+  (`reading_time`: 4 s plus 1 s per 15 words), over `FADE_MS`; a stopped reply fades with
+  what was written. The reply, like the history, is a `QTextBrowser` capped at
+  `TEXT_HEIGHT` that scrolls, and a streamed piece is appended, not the whole text laid
+  out again: a growing label resized the window for every piece, which froze a long
+  reply. The pointer on a reply holds it. Only the latest shows. While nothing
   shows, no timer or animation runs (`Box.idle_work`).
 - **Prompts** stay until answered: a permission (Allow, Always, Deny), questions one at a
   time with their options (the answers go together after the last), a plan (Go ahead,
   Not yet), a proposal (Do it, Dismiss); any other kind is answered in words. A prompt
   shows the box without taking the keyboard (`WA_ShowWithoutActivating`; the hotkey
   activates it explicitly).
-- **History, on request.** Ctrl+H unfolds the conversation's messages under the box
+- **History, on request.** Ctrl+H (by default) unfolds the conversation's messages under the box
   (`Box.history`, a `QTextBrowser`): the user's in grey, the agent's written replies,
   from the view model's items (the first `HISTORY_PAGE` and all since; no earlier pages
   are loaded). While it is open a reply joins it instead of fading, and it stays where
-  the user scrolled unless at the newest. It is drawn again only for a written message,
-  not for each streamed piece. Escape folds it before it hides the box, and hiding the
+  the user scrolled unless at the newest. It is drawn again for a written message; a
+  reply being written grows its own last paragraph in place (`Box._grow`), so streaming
+  does not rebuild the history or clear a selection in it. Escape folds it before it hides the box, and hiding the
   box folds it. Folded, it is cleared, so nothing is kept or redrawn for it. The user
   first chose Ambient only with no past conversation, then missed reading back; a key
   keeps the box bare by default.
-- **A normal window and a hotkey.** It is not pinned and does not place itself. A second
-  launch (`single.py`) calls `Box.toggle`: shown and focused, or hidden when in front. The
-  user binds `kaden-desktop` to a global shortcut. Closing hides it; Kaden goes on in the
+- **A normal window and a hotkey.** It is not pinned and does not place itself. The
+  global shortcut ([a global shortcut](2026-12-26-a-global-shortcut.md)) and a second
+  launch (`single.py`) call `Box.toggle`: shown and focused, or hidden when in front. Closing hides it; Kaden goes on in the
   tray, whose menu has Show, Settings… and Quit. A message while the box is hidden shows
   as a tray notification, unless the mascot says it.
 - **Settings** (`settings.SettingsWindow`): pages Ambient (name, who they are, model,
   daily amount), Permissions (the level, from Kaden's runtime, which the life takes at
   its start; and the life's own saved answers, read from and saved to its process),
-  Provider (AI provider, API key, model), Voice, Mascot, Kaden (Air or the desktop app).
-  Voice and Mascot apply at once; the rest on Save, which sends only what changed and
+  Provider (AI provider, API key, model), Voice, Mascot, Keys (the box's keys and the
+  global one), Kaden (Air or the desktop app). Voice, Mascot and Keys apply at once; the rest on Save, which sends only what changed and
   asks first about what loosens (`common.loosening`, a raised daily amount). Restart now
   restarts the life for a model or permission change and Kaden for a module change.
   When the life cannot start (no key), the status line says so and the settings open on

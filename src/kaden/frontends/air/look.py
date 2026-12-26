@@ -61,8 +61,8 @@ QWidget#airBox {{ background: {c.bg}; border: 1px solid {c.line}; }}
 QLineEdit#airInput {{ background: transparent; border: none; color: {c.text};
                       font-size: 17px; padding: 4px 0; }}
 QLabel#airStatus {{ color: {c.muted}; font-size: 12px; }}
-QLabel#airReply {{ color: {c.text}; font-size: 14px; padding-top: 10px;
-                   border-top: 1px solid {c.line}; }}
+QTextBrowser#airReply {{ background: transparent; border: none; color: {c.text};
+                         font-size: 14px; padding-top: 10px; border-top: 1px solid {c.line}; }}
 QLabel#airPrompt {{ color: {c.text}; font-size: 14px; padding-top: 10px;
                     border-top: 1px solid {c.line}; }}
 QTextBrowser#airHistory {{ background: transparent; border: none;

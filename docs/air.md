@@ -7,15 +7,16 @@ If you want your work chats and their full window, switch to the
 
 ## The box
 
-Type and press **Enter**. Ambient's reply shows under the box and fades once you have
-had time to read it: about four seconds, plus a second for every fifteen words. Only
-the latest reply shows. Rest the pointer on a reply to keep it; it fades soon after you
-move away. Every word stays in Ambient's memory, even after it fades.
+Type and press **Enter**. Ambient's reply shows under the box as they write it, and
+fades once it is complete and you have had time to read it: about four seconds, plus a
+second for every fifteen words. Only the latest reply shows; a long one scrolls,
+following the newest words. Rest the pointer on a reply to keep it; it fades soon after
+you move away. Every word stays in Ambient's memory, even after it fades.
 
 To read back, press **Ctrl+H**: the conversation unfolds under the box, your messages in
 grey and Ambient's below them, with the newest at the bottom. It holds about a hundred
-messages from before Kaden started, and everything since. New replies join it instead of
-fading while it is open. Press **Ctrl+H** or **Escape** to fold it away; hiding the box
+messages from before Kaden started, and everything since. New replies are written into it
+instead of fading while it is open. Press **Ctrl+H** or **Escape** to fold it away; hiding the box
 folds it too.
 
 While Ambient works, a grey line under the box says what it is doing.
@@ -40,14 +41,19 @@ To a question or a plan, you can also answer in your own words.
 | **Escape** | Fold away the conversation, or hide the box (Kaden keeps running) |
 | **Ctrl+,** | Open the settings |
 
-Drag the box by its empty space to move it.
+These are the defaults: change them in **Settings → Keys**. Drag the box by its empty
+space to move it.
 
 ## Showing and hiding it
 
-Run `kaden` again (or Kaden from your app menu) to show the box. If the box is already
-in front, this hides it instead. To bring it up with one key, give that command a
-global shortcut. In KDE: **System Settings → Keyboard → Shortcuts → Add New → Command
-or Script**, then enter `kaden-desktop` and choose a key.
+To bring the box up with one key from anywhere, even in a game, open **Settings → Keys**
+and choose **Change…** beside **Show or hide, anywhere**. Your desktop's shortcut dialog
+opens: pick a key there. Pressed again while the box has your keyboard, it hides the
+box. It works while Kaden runs.
+
+Running `kaden` again (or Kaden from your app menu) also shows the box, or hides it when
+it is in front. If your desktop does not offer global shortcuts, the Keys page says so:
+bind the command `kaden-desktop` to a key in your desktop's settings instead.
 
 Closing or hiding the box leaves Kaden running in the system tray. Ambient goes on
 living there. When the box is hidden, a message from Ambient shows as a notification
@@ -65,9 +71,10 @@ Open them with **Ctrl+,** in the box, or **Settings…** from the tray icon's me
 | **Provider** | The AI provider, its API key and the model. A change of provider or key applies after a restart. The model is Ambient's while **Ambient → Model** is **Same as Kaden's**, from Ambient's next start. |
 | **Voice** | Read replies aloud, listen instead of typing, and the voice. Speech runs on your computer. |
 | **Mascot** | A [mascot](desktop-app.md#a-mascot-on-your-desktop) on the desktop: which one, its height, whether it shows what Ambient says, and whether it stays above other windows. |
+| **Keys** | The key that shows or hides Kaden anywhere (set in your desktop's dialog), and the keys in the box. |
 | **Kaden** | Which window opens: Air or the desktop app. Applies after a restart. |
 
-Voice and Mascot apply at once. The other pages apply when you choose **Save**.
+Voice, Mascot and Keys apply at once. The other pages apply when you choose **Save**.
 **Restart now** shows when a saved change needs a restart.
 
 If Ambient cannot start, for example because no API key is set yet, the box says so and

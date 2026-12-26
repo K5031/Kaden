@@ -28,8 +28,10 @@ in the desktop's settings, and nothing new to keep in step.
 
 ## Consequences
 
-- No hotkey in Kaden itself: on Wayland an application cannot take a global one, so the
-  key is bound in the desktop's settings.
+- The key belongs to the desktop: Air binds a global shortcut through the desktop's
+  portal and the user chooses its key in the desktop's dialog
+  ([a global shortcut](../implemented/2026-12-26-a-global-shortcut.md)); without the
+  portal, a command is bound to a key in the desktop's settings.
 - Voice already covers use without reaching for the window.
 - The work goes to the user's direction: an agent that works unsupervised,
   not polish on the supervised side.

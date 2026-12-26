@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QKeySequence
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -22,6 +23,7 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QFormLayout,
     QHBoxLayout,
+    QKeySequenceEdit,
     QLabel,
     QLineEdit,
     QListWidget,
@@ -42,6 +44,7 @@ from kaden.api import (
     Settings,
     SettingsUpdate,
 )
+from kaden.frontends.air.box import ACTIONS
 from kaden.frontends.common import (
     PERMISSION_LABELS,
     loosening,
@@ -54,9 +57,23 @@ from kaden.frontends.mascot import MAX_SIZE, MIN_SIZE, MascotChoice
 from kaden.frontends.viewmodel import user_message
 from kaden.frontends.voice.mode import VoiceMode
 
-PAGES = ("Ambient", "Permissions", "Provider", "Voice", "Mascot", "Kaden")
+PAGES = ("Ambient", "Permissions", "Provider", "Voice", "Mascot", "Keys", "Kaden")
 FRONTENDS = (("Air: the box", "air"), ("Desktop app: chats and Ambient", "desktop"))
 SAME_MODEL = "Same as Kaden's"
+
+
+@dataclass
+class KeyChoice:
+    """What the settings show and change of the keys: the box's (`keys`, ACTIONS to their
+    keys as text, changed with `set_key`) and the global one, which the desktop keeps
+    (`global_key`, "" while it has none; None where there is none to have), changed in
+    the desktop's own dialog (`change_global`; None where the desktop has no such
+    dialog)."""
+
+    keys: dict[str, str]
+    set_key: Callable[[str, str], None]
+    global_key: str | None
+    change_global: Callable[[], None] | None
 
 
 class LifeLike(Protocol):
@@ -161,13 +178,14 @@ class SettingsWindow(QDialog):
 
     def __init__(self, runtime: RuntimeAPI, life: LifeLike, shown: Read, *,
                  voice: VoiceMode | None = None, mascot: MascotChoice | None = None,
+                 keys: KeyChoice | None = None,
                  ask: Callable[[str, str, str], Awaitable[bool]] | None = None) -> None:
         super().__init__(None)
         self.setObjectName("airSettings")
         self.setWindowTitle("Kaden settings")
         self.resize(820, 600)
         self.runtime, self.life, self.shown = runtime, life, shown
-        self.voice, self.mascot = voice, mascot
+        self.voice, self.mascot, self.keys = voice, mascot, keys
         self._ask = ask or (lambda text, details, agree: confirm(self, text, details, agree))
         # Ambient's saved answers: its own, kept in its folder.
         self._rules: list[PermissionRule] = list(
@@ -181,7 +199,8 @@ class SettingsWindow(QDialog):
         self.stack = QStackedWidget()
         for name, page in (("Ambient", self._ambient()), ("Permissions", self._permissions()),
                            ("Provider", self._provider()), ("Voice", self._voice()),
-                           ("Mascot", self._mascot()), ("Kaden", self._kaden())):
+                           ("Mascot", self._mascot()), ("Keys", self._keys()),
+                           ("Kaden", self._kaden())):
             self.pages.addItem(name)
             self.stack.addWidget(page)
         self._modules_shown = {"core": self.core.currentData(),
@@ -403,6 +422,52 @@ class SettingsWindow(QDialog):
             self.task = asyncio.create_task(imported(folder))
         dialog.fileSelected.connect(selected)
         dialog.open()
+
+    def _keys(self) -> QScrollArea:
+        choice = self.keys
+        self.key_edits: dict[str, QKeySequenceEdit] = {}
+        self.global_key = QLabel()
+        self.change_global = QPushButton("Change…")
+        self.change_global.clicked.connect(
+            lambda: choice and choice.change_global and choice.change_global())
+        if choice is None:
+            return _page("Keys", _hint("Keys are set while Kaden runs."))
+        self.show_global_key(choice.global_key)
+        row = QHBoxLayout()
+        row.setSpacing(16)
+        row.addWidget(self.global_key, 1)
+        row.addWidget(self.change_global)
+        showing = QWidget()
+        showing.setLayout(row)
+        form = _form()
+        form.addRow("Show or hide, anywhere", showing)
+        for action, label in ACTIONS.items():
+            edit = self.key_edits[action] = QKeySequenceEdit(QKeySequence(choice.keys[action]))
+            edit.setMaximumSequenceLength(1)
+            edit.setClearButtonEnabled(True)
+            def apply(action: str = action, edit: QKeySequenceEdit = edit) -> None:
+                choice.set_key(action, edit.keySequence().toString(
+                    QKeySequence.SequenceFormat.PortableText))
+            edit.editingFinished.connect(apply)
+            # Cleared (its button) ends no editing: applied as it changes to none.
+            edit.keySequenceChanged.connect(lambda key, apply=apply: key.isEmpty() and apply())
+            form.addRow(label, edit)
+        return _page("Keys", form, _hint(
+            "The keys in the box apply at once. The key that shows or hides Kaden anywhere, "
+            "even in a game, belongs to your desktop: Change… opens its dialog."))
+
+    def show_global_key(self, key: str | None) -> None:
+        """The global key as the desktop has it now (KeyChoice.global_key)."""
+        self.global_key.setWordWrap(key is None)
+        if key is None:
+            self.global_key.setText(
+                "No global shortcut: your desktop does not offer one, or it was not "
+                "allowed. Bind the command kaden-desktop to a key in your desktop's "
+                "settings instead.")
+        else:
+            self.global_key.setText(key or "Not set")
+        self.change_global.setVisible(
+            key is not None and self.keys is not None and self.keys.change_global is not None)
 
     def _kaden(self) -> QScrollArea:
         self.frontend = QComboBox()

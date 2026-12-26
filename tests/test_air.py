@@ -3,19 +3,23 @@
 from __future__ import annotations
 
 import asyncio
+import os
 from collections.abc import Iterator
 
 import pytest
 from PySide6.QtCore import QEvent, QPointF, Qt
-from PySide6.QtGui import QEnterEvent
+from PySide6.QtGui import QEnterEvent, QKeySequence
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QPushButton
 
 from kaden.api import PermissionPolicy
-from kaden.frontends.air.box import Box, reading_time
+from kaden.frontends.air.box import TEXT_HEIGHT, Box, reading_time
 from kaden.frontends.viewmodel import AssistantItem, Controller, ConversationModel
 from tests.conftest import Harness, eventually, skip_windows_on_mac_ci
 from tests.fakes.core import Step, call
+
+# Never on the real display: Air there would bind its shortcut in the user's desktop.
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 
 @pytest.fixture(scope="module")
@@ -79,7 +83,7 @@ async def test_a_message_goes_from_the_box_and_the_reply_shows_under_it(make, qa
     QTest.keyClick(box.input, Qt.Key.Key_Return)
     assert box.input.text() == ""
     await shown(lambda: box.reply.isVisibleTo(box))
-    assert box.reply.text() == "Good to see you."
+    assert box.reply.toPlainText() == "Good to see you."
     assert "hello" in str(h.core.requests[0].messages[-1])
 
 
@@ -123,7 +127,7 @@ async def test_a_permission_waits_under_the_box_until_answered(make, qapp):
     assert buttons(box) == ["Allow", "Always", "Deny"]
     click(box, "Allow")
     await shown(lambda: not box.prompt.isVisibleTo(box) and not controller.model.busy)
-    await shown(lambda: box.reply.text() == "done")
+    await shown(lambda: box.reply.toPlainText() == "done")
 
 
 async def test_a_question_is_answered_with_its_options(make, qapp):
@@ -140,7 +144,7 @@ async def test_a_question_is_answered_with_its_options(make, qapp):
     assert "Tea or coffee?" in box.prompt_text.text()
     assert buttons(box) == ["Tea", "Coffee"]
     click(box, "Tea")
-    await shown(lambda: box.reply.text() == "Tea it is.")
+    await shown(lambda: box.reply.toPlainText() == "Tea it is.")
     assert 'Tea' in h.core.requests[-1].messages[-1].blocks[0].content
 
 
@@ -152,6 +156,118 @@ async def test_escape_hides_the_box_and_the_hotkey_brings_it_back(make, qapp):
     assert not box.isVisible()
     box.toggle()
     assert box.isVisible()
+
+
+async def test_a_reply_shows_as_it_is_written_and_fades_only_once_complete(make, qapp):
+    h: Harness = await make()
+    h.core.add(Step(text="Hello there, friend.", chunks=3, hang=True))
+    await h.start()
+    box, controller = await open_box(h)
+    controller.send("hi")
+    await shown(lambda: box.reply.toPlainText() == "Hello there, friend.")
+    assert box.reply.isVisibleTo(box)
+    assert not box.idle_work()  # no fade timer while it is still being written
+
+
+async def test_a_long_reply_scrolls_within_the_box_as_it_is_written(make, qapp):
+    h: Harness = await make()
+    words = " ".join(f"word{n}" for n in range(3000))
+    h.core.add(Step(text=words, chunks=300, hang=True))
+    await h.start()
+    box, controller = await open_box(h)
+    controller.send("tell me everything")
+    sizes = set()
+    for _ in range(1000):
+        if box.reply.toPlainText() == words:
+            break
+        await asyncio.sleep(0.005)
+        QApplication.processEvents()
+        sizes.add(box.height())
+    assert box.reply.toPlainText() == words
+    assert max(sizes) <= TEXT_HEIGHT + 120  # the box stops growing: no resize per piece
+    bar = box.reply.verticalScrollBar()
+    assert bar.maximum() > 0 and bar.value() == bar.maximum()  # following the newest
+
+
+async def test_a_stopped_reply_fades_with_what_was_written(make, qapp, monkeypatch):
+    monkeypatch.setattr("kaden.frontends.air.box.reading_time", lambda text: 0.05)
+    monkeypatch.setattr("kaden.frontends.air.box.FADE_MS", 50)
+    h: Harness = await make()
+    h.core.add(Step(text="Half a", hang=True))
+    await h.start()
+    box, controller = await open_box(h)
+    controller.send("hi")
+    await shown(lambda: box.reply.toPlainText() == "Half a")
+    controller.stop()
+    await shown(lambda: not box.reply.isVisibleTo(box), timeout=3)
+
+
+async def test_a_reply_written_while_the_box_is_hidden_is_not_laid_out_again_each_piece(
+        make, qapp):
+    h: Harness = await make()
+    words = " ".join(f"word{n}" for n in range(200))
+    h.core.add(Step(text=words, chunks=20, hang=True))
+    await h.start()
+    box, controller = await open_box(h)
+    box.hide()  # in a game
+    clears = []
+    clear = box.reply.clear
+    box.reply.clear = lambda: (clears.append(True), clear())
+    controller.send("tell me")
+    await shown(lambda: box.reply.toPlainText() == words)
+    assert len(clears) <= 1
+
+
+async def test_a_reply_stopped_while_the_box_is_hidden_still_fades(make, qapp):
+    h: Harness = await make()
+    h.core.add(Step(text="Half a", hang=True))
+    await h.start()
+    box, controller = await open_box(h)
+    box.hide()
+    controller.send("hi")
+    await shown(lambda: box.reply.toPlainText() == "Half a")
+    controller.stop()
+    await shown(lambda: box.idle_work())  # its fade is timed
+
+
+def test_a_retried_reply_goes_from_the_box(qapp):
+    from kaden.frontends.viewmodel import Inserted, Removed
+
+    box = Box(name="Ahri")
+    box.controller = FakeController()
+    item = AssistantItem(text="A first try")
+    box.controller.model.items.append(item)
+    box._changed(Inserted(0, item))
+    assert box.reply.isVisibleTo(box)
+    box.controller.model.items.remove(item)
+    box._changed(Removed(item))  # the model is asked again
+    assert not box.reply.isVisibleTo(box)
+
+
+def test_thinking_does_not_redraw_the_open_history(qapp):
+    from kaden.frontends.viewmodel import Inserted, Updated, UserItem
+
+    box = Box(name="Ahri")
+    box.controller = FakeController([UserItem("hi")])
+    box.show()
+    box._unfold()
+    rebuilds = []
+    set_html = box.history.setHtml
+    box.history.setHtml = lambda html: (rebuilds.append(html), set_html(html))
+    thinking = AssistantItem(reasoning="hmm")
+    box.controller.model.items.append(thinking)
+    box._changed(Inserted(1, thinking))
+    for _ in range(5):
+        thinking.reasoning += " more"
+        box._changed(Updated(thinking))
+    assert rebuilds == []
+
+
+class FakeController:
+    def __init__(self, items=None) -> None:
+        self.model = ConversationModel()
+        self.model.items.extend(items or ())
+        self.listeners = []
 
 
 def ctrl_h(box: Box) -> None:
@@ -192,12 +308,12 @@ async def test_hiding_the_box_folds_the_history(make, qapp):
     await h.start()
     box, controller = await open_box(h)
     controller.send("one")
-    await shown(lambda: box.reply.text() == "First.")
+    await shown(lambda: box.reply.toPlainText() == "First.")
     ctrl_h(box)
     box.hide()  # the hotkey, or closing it
     assert not box.history.isVisibleTo(box) and box.history.document().isEmpty()
     controller.send("two")
-    await shown(lambda: box.reply.text() == "Second.")
+    await shown(lambda: box.reply.toPlainText() == "Second.")
     box.show()
     assert not box.history.isVisibleTo(box)
     ctrl_h(box)
@@ -227,6 +343,37 @@ async def test_while_the_history_is_open_a_reply_joins_it_instead_of_fading(make
     assert not box.reply.isVisibleTo(box) and not box.idle_work()
 
 
+async def test_the_open_history_grows_as_a_reply_is_written(make, qapp):
+    h: Harness = await make()
+    h.core.add(Step(text="First."), Step(text="Being written now.", chunks=3, hang=True))
+    await h.start()
+    box, controller = await open_box(h)
+    controller.send("one")
+    await shown(lambda: box.reply.toPlainText() == "First.")
+    ctrl_h(box)
+    rebuilds = []
+    monkeypatch_html = box.history.setHtml
+    box.history.setHtml = lambda html: (rebuilds.append(html), monkeypatch_html(html))
+    controller.send("two")
+    await shown(lambda: box.history.toPlainText().endswith("Being written now."))
+    assert len(rebuilds) <= 2  # the user's message, the reply's start: not each piece
+    assert box.history.toPlainText().count("First.") == 1
+    assert not box.reply.isVisibleTo(box)
+
+
+async def test_a_written_reply_is_in_the_open_history_once(make, qapp):
+    h: Harness = await make()
+    h.core.add(Step(text="All of it.", chunks=4, delay=0.02))
+    await h.start()
+    box, controller = await open_box(h)
+    ctrl_h(box)
+    controller.send("go")
+    await shown(lambda: any(isinstance(i, AssistantItem) and i.final
+                            for i in controller.model.items))
+    QApplication.processEvents()
+    assert box.history.toPlainText().count("All of it.") == 1
+
+
 async def test_scrolled_up_the_history_stays_where_it_is_as_messages_come(make, qapp):
     h: Harness = await make()
     long = " ".join(["words"] * 120)
@@ -246,6 +393,29 @@ async def test_scrolled_up_the_history_stays_where_it_is_as_messages_come(make, 
     controller.send("one more")
     await shown(lambda: "The newest." in box.history.toPlainText())
     assert bar.value() == 0
+
+
+async def test_the_box_keys_can_be_changed(make, qapp):
+    h: Harness = await make()
+    await h.start()
+    box, _ = await open_box(h)
+    box.set_key("history", QKeySequence("Ctrl+J"))
+    ctrl_h(box)
+    assert not box.history.isVisibleTo(box)  # the old key does nothing now
+    QTest.keyClick(box.input, Qt.Key.Key_J, Qt.KeyboardModifier.ControlModifier)
+    assert box.history.isVisibleTo(box)
+    box.set_key("hide", QKeySequence())  # none: Escape does nothing
+    QTest.keyClick(box.input, Qt.Key.Key_Escape)
+    assert box.isVisible()
+
+
+async def test_a_box_key_the_input_would_take_works_too(make, qapp):
+    h: Harness = await make()
+    await h.start()
+    box, _ = await open_box(h)
+    box.set_key("history", QKeySequence("Ctrl+A"))  # select all, in a line edit
+    QTest.keyClick(box.input, Qt.Key.Key_A, Qt.KeyboardModifier.ControlModifier)
+    assert box.history.isVisibleTo(box)
 
 
 class FakeLife:
@@ -278,6 +448,61 @@ async def open_settings(h: Harness, life: FakeLife, answers: list[bool] | None =
         return (answers or [True]).pop(0)
     window = SettingsWindow(h.runtime, life, await read(h.runtime), ask=ask)
     return window, asked
+
+
+async def test_the_keys_page_sets_the_box_keys_and_opens_the_desktops_shortcut(make, qapp):
+    from kaden.frontends.air.settings import KeyChoice, SettingsWindow, read
+
+    h: Harness = await make()
+    await h.start()
+    changed, opened = [], []
+    keys = KeyChoice({"history": "Ctrl+H", "settings": "Ctrl+,", "hide": "Esc"},
+                     set_key=lambda action, key: changed.append((action, key)),
+                     global_key="Meta+K", change_global=lambda: opened.append(True))
+    window = SettingsWindow(h.runtime, FakeLife(), await read(h.runtime), keys=keys)
+    window.show_page("Keys")
+    edit = window.key_edits["history"]
+    assert edit.keySequence().toString() == "Ctrl+H"
+    edit.setKeySequence(QKeySequence("Ctrl+J"))
+    edit.editingFinished.emit()
+    assert changed == [("history", "Ctrl+J")]  # applied at once, as Voice and Mascot
+    assert "Meta+K" in window.global_key.text()
+    window.change_global.click()
+    assert opened == [True]
+    window.show_global_key("")
+    assert "Not set" in window.global_key.text()
+    window.key_edits["hide"].clear()  # the clear button: no key for it
+    assert changed[-1] == ("hide", "")
+
+
+async def test_without_the_desktops_shortcuts_the_keys_page_says_what_to_do(make, qapp):
+    from kaden.frontends.air.settings import KeyChoice, SettingsWindow, read
+
+    h: Harness = await make()
+    await h.start()
+    keys = KeyChoice({"history": "Ctrl+H", "settings": "Ctrl+,", "hide": "Esc"},
+                     set_key=lambda action, key: None, global_key=None,
+                     change_global=lambda: None)
+    window = SettingsWindow(h.runtime, FakeLife(), await read(h.runtime), keys=keys)
+    window.show_page("Keys")
+    assert "kaden-desktop" in window.global_key.text()
+    assert not window.change_global.isVisibleTo(window)
+    window.show_global_key("Meta+K")  # bound after all, once the desktop answered
+    assert window.change_global.isVisibleTo(window)
+
+
+async def test_a_desktop_that_cannot_open_its_dialog_is_not_offered_change(make, qapp):
+    from kaden.frontends.air.settings import KeyChoice, SettingsWindow, read
+
+    h: Harness = await make()
+    await h.start()
+    keys = KeyChoice({"history": "Ctrl+H", "settings": "Ctrl+,", "hide": "Esc"},
+                     set_key=lambda action, key: None, global_key="Meta+K",
+                     change_global=None)
+    window = SettingsWindow(h.runtime, FakeLife(), await read(h.runtime), keys=keys)
+    window.show_page("Keys")
+    assert "Meta+K" in window.global_key.text()
+    assert not window.change_global.isVisibleTo(window)
 
 
 async def test_settings_change_who_ambient_is_and_its_daily_amount(make, qapp):
@@ -331,6 +556,38 @@ async def test_saving_sends_only_what_changed(make, qapp):
     assert window.update().modules == {"frontend": "desktop"}
 
 
+class FakeShortcut:
+    def __init__(self, trigger: str = "Meta+K", can_configure: bool = True) -> None:
+        self.trigger, self.can_configure, self.configured = trigger, can_configure, 0
+
+    async def configure(self) -> None:
+        self.configured += 1
+
+
+async def test_the_keys_page_follows_the_global_shortcut_as_it_is_bound(make, qapp, tmp_path):
+    from kaden.frontends.air import Air
+
+    h: Harness = await make()
+    await h.start()
+    air = Air(h.runtime, FakeLife(), tmp_path)
+    bound = asyncio.get_running_loop().create_future()
+
+    async def connecting() -> None:
+        await bound
+    air._connecting = asyncio.ensure_future(connecting())
+    keys = air._key_choice()
+    assert keys.global_key == ""  # the desktop may still be asking: not "none"
+    keys.change_global()  # waits for the bind, then opens the desktop's dialog
+    air.shortcut = shortcut = FakeShortcut()
+    bound.set_result(None)
+    await shown(lambda: shortcut.configured == 1)
+    assert air._key_choice().global_key == "Meta+K"
+    air.shortcut = FakeShortcut(can_configure=False)
+    assert air._key_choice().change_global is None
+    air.shortcut = None
+    assert air._key_choice().global_key is None  # bound to nothing: none to have
+
+
 async def test_air_talks_with_ambient_in_its_own_process(make, qapp, tmp_path, child_env,
                                                          socket_dir, monkeypatch):
     from kaden.frontends.air import AirFrontend
@@ -340,6 +597,7 @@ async def test_air_talks_with_ambient_in_its_own_process(make, qapp, tmp_path, c
     # Its first wake, then its answer to the user.
     data = home(tmp_path, [{"text": "I found an old map of Kyoto!"},
                            {"text": "Hi! Good to see you."}])
+    (data / "air.json").write_text('{"keys": {"history": "Ctrl+J"}}')  # a key of the user's
     h: Harness = await make(data_dir=data)
     await h.start()
     frontend = AirFrontend(data)
@@ -347,10 +605,12 @@ async def test_air_talks_with_ambient_in_its_own_process(make, qapp, tmp_path, c
     app = await shown(lambda: frontend.app, timeout=10)
     await shown(lambda: app.box.controller is not None, timeout=20)
     assert app.box.isVisible()
-    await shown(lambda: app.box.reply.text() == "I found an old map of Kyoto!", timeout=20)
+    assert app.box.keys["history"].toString() == "Ctrl+J"
+    assert app.shortcut is None  # offscreen: never bound in the desktop the tests run in
+    await shown(lambda: app.box.reply.toPlainText() == "I found an old map of Kyoto!", timeout=20)
     app.box.input.setText("hello")
     app.box.input.returnPressed.emit()
-    await shown(lambda: app.box.reply.text() == "Hi! Good to see you.", timeout=20)
+    await shown(lambda: app.box.reply.toPlainText() == "Hi! Good to see you.", timeout=20)
 
     # Restarted (a model or permission change), the box follows its new process, whose
     # scripted model starts over.
@@ -362,7 +622,7 @@ async def test_air_talks_with_ambient_in_its_own_process(make, qapp, tmp_path, c
     app.box.show_reply("")
     app.box.input.setText("hello again")
     app.box.input.returnPressed.emit()
-    await shown(lambda: app.box.reply.text() in ("I found an old map of Kyoto!",
+    await shown(lambda: app.box.reply.toPlainText() in ("I found an old map of Kyoto!",
                                                  "Hi! Good to see you."), timeout=20)
 
     app.voice.speaking = True  # what the user had on is kept, though quitting stops it
@@ -370,7 +630,9 @@ async def test_air_talks_with_ambient_in_its_own_process(make, qapp, tmp_path, c
     await asyncio.wait_for(running, 20)
     assert not frontend.life.running
     import json
-    assert json.loads((data / "air.json").read_text())["speaking"] is True
+    saved = json.loads((data / "air.json").read_text())
+    assert saved["speaking"] is True
+    assert saved["keys"] == {"history": "Ctrl+J", "settings": "Ctrl+,", "hide": "Esc"}
 
 
 async def test_when_ambients_process_ends_writing_starts_it_again(
@@ -385,7 +647,7 @@ async def test_when_ambients_process_ends_writing_starts_it_again(
     frontend = AirFrontend(data)
     running = asyncio.create_task(frontend.run(h.runtime))
     app = await shown(lambda: frontend.app, timeout=10)
-    await shown(lambda: app.box.reply.text() == "Morning.", timeout=20)
+    await shown(lambda: app.box.reply.toPlainText() == "Morning.", timeout=20)
     await frontend.life.aclose()  # as when its process ends by itself
     frontend.life._changed()
     await shown(lambda: app.box.controller is None, timeout=10)

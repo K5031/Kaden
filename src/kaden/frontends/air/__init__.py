@@ -12,6 +12,7 @@ import asyncio
 import concurrent.futures
 import json
 from collections.abc import Coroutine, Mapping, Sequence
+from contextlib import AsyncExitStack
 from pathlib import Path
 from typing import Any
 
@@ -32,6 +33,7 @@ _ = concurrent.futures.ThreadPoolExecutor
 
 import qasync  # noqa: F401
 from PySide6 import QtWidgets  # noqa: F401
+from PySide6.QtGui import QKeySequence
 
 from kaden.frontends import single
 from kaden.frontends.life import Life
@@ -144,6 +146,9 @@ class Air:
         self.settings: Any = None
         self._opening: asyncio.Task[None] | None = None  # the settings, while they open
         self._closing = False
+        self.shortcut: Any = None  # the global key, through the desktop's portal
+        self._connecting: asyncio.Future[None] | None = None  # its bind, while asked
+        self._portal = AsyncExitStack()
         self.tray = None
         if QSystemTrayIcon.isSystemTrayAvailable():
             tray = self.tray = QSystemTrayIcon(QIcon(str(app_menu.ICON)))
@@ -178,6 +183,7 @@ class Air:
         from kaden.runtime import backup
 
         preferences = await asyncio.to_thread(load_preferences, self.preferences_file)
+        self._use_keys(preferences.get("keys"))
         server = await single.listen(self.data_dir, self.box.toggle)
         self.box.toggle()
         ended = asyncio.create_task(self._until_the_stream_ends())
@@ -186,6 +192,8 @@ class Air:
             self.data_dir, failed=lambda why: self.box.show_reply(why)))
         try:
             self.command(self._start(preferences))
+            self._connecting = asyncio.ensure_future(self._connect_shortcut())
+            self.command(self._connecting)
             await asyncio.wait({ended, quit}, return_when=asyncio.FIRST_COMPLETED)
         finally:
             self._closing = True
@@ -205,6 +213,7 @@ class Air:
             self.box.deleteLater()
             if self.tray is not None:
                 self.tray.hide()
+            await self._portal.aclose()
             await self.life.aclose()
             await asyncio.to_thread(save_preferences, self.preferences_file, preferences)
 
@@ -220,8 +229,9 @@ class Air:
         except Exception as e:  # noqa: BLE001 - said in the box; the settings can fix it
             from kaden.frontends.viewmodel import user_message
 
-            self.box.set_status(f"{self.life.name} could not start: {user_message(e)} "
-                                "Ctrl+, opens the settings.")
+            key = self.box.keys["settings"].toString(QKeySequence.SequenceFormat.NativeText)
+            self.box.set_status(f"{self.life.name} could not start: {user_message(e)}"
+                                + (f" {key} opens the settings." if key else ""))
             self.open_settings("Provider")
             return
         self._follow_life()
@@ -234,8 +244,64 @@ class Air:
         self.mascot_on_top = bool(preferences.get("mascot_on_top", self.mascot_on_top))
         await self.use_mascot(preferences.get("mascot"))
 
+    def _use_keys(self, saved: Any) -> None:
+        from kaden.frontends.air.box import ACTIONS
+
+        if not isinstance(saved, dict):
+            return
+        for action in ACTIONS:
+            if isinstance(key := saved.get(action), str):
+                self.box.set_key(action, QKeySequence(key))
+
+    async def _connect_shortcut(self) -> None:
+        """The global key, on a real display (not in tests, which run offscreen: they
+        would bind it in the user's desktop)."""
+        from PySide6.QtGui import QGuiApplication
+
+        from kaden.frontends.air import shortcut
+
+        if QGuiApplication.platformName() == "offscreen":
+            return
+        self.shortcut = await shortcut.connect(
+            self._portal, on_activated=self.box.toggle, on_changed=self._shortcut_changed)
+        self._shortcut_changed()
+
+    def _shortcut_changed(self) -> None:
+        if self.settings is not None:
+            self.settings.show_global_key(self._global_key())
+
+    def _global_key(self) -> str | None:
+        """Its key; "" while it has none, or is still being bound (the desktop may be
+        asking the user); None where there is none to have."""
+        if self.shortcut is not None:
+            return self.shortcut.trigger
+        return "" if self._connecting is not None and not self._connecting.done() else None
+
+    def _key_choice(self) -> Any:
+        """What the settings show and change of the keys."""
+        from kaden.frontends.air.settings import KeyChoice
+
+        def set_key(action: str, key: str) -> None:
+            self.box.set_key(action, QKeySequence(key))
+
+        async def configure() -> None:
+            if self._connecting is not None:
+                await self._connecting  # bound first
+            if self.shortcut is not None and self.shortcut.can_configure:
+                await self.shortcut.configure()
+
+        def change_global() -> None:
+            self.command(configure())
+
+        portable = QKeySequence.SequenceFormat.PortableText
+        no_dialog = self.shortcut is not None and not self.shortcut.can_configure
+        return KeyChoice({action: key.toString(portable) for action, key in self.box.keys.items()},
+                         set_key, self._global_key(), None if no_dialog else change_global)
+
     def _preferences(self) -> dict[str, Any]:
-        return {"voice": self.voice.voice if self.voice is not None else None,
+        portable = QKeySequence.SequenceFormat.PortableText
+        return {"keys": {action: key.toString(portable) for action, key in self.box.keys.items()},
+                "voice": self.voice.voice if self.voice is not None else None,
                 "speaking": bool(self.voice is not None and self.voice.speaking),
                 "mascot": self.mascot_name, "mascot_size": self.mascot_size,
                 "mascot_says": self.mascot_says, "mascot_on_top": self.mascot_on_top}
@@ -430,7 +496,7 @@ class Air:
         choice = self._mascot_choice(packs)
         window = self.settings = SettingsWindow(
             self.runtime, self.life, await read(self.runtime, self.life), voice=self.voice,
-            mascot=choice)
+            mascot=choice, keys=self._key_choice())
         window.finished.connect(lambda _: self.box.set_name(self.life.name))
         if page is not None:
             window.show_page(page)

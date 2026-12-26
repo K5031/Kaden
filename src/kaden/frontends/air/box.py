@@ -6,7 +6,8 @@ from __future__ import annotations
 
 import html
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from typing import Any
 
 from PySide6.QtCore import (
@@ -19,7 +20,15 @@ from PySide6.QtCore import (
     QTimer,
     Signal,
 )
-from PySide6.QtGui import QCloseEvent, QHideEvent, QKeyEvent, QMouseEvent, QPalette
+from PySide6.QtGui import (
+    QCloseEvent,
+    QHideEvent,
+    QKeyEvent,
+    QKeySequence,
+    QMouseEvent,
+    QPalette,
+    QTextCursor,
+)
 from PySide6.QtWidgets import (
     QGraphicsOpacityEffect,
     QHBoxLayout,
@@ -58,7 +67,11 @@ from kaden.frontends.viewmodel import (
 
 WIDTH = 560  # logical pixels
 FADE_MS = 700  # how long a reply takes to fade out, once read
-HISTORY_HEIGHT = 420  # at most, in logical pixels; it scrolls past that
+# What a key in the box does, and the key it has until the user gives it another.
+ACTIONS = {"history": "Show or fold away the conversation", "settings": "Open the settings",
+           "hide": "Fold away the conversation, or hide the box"}
+DEFAULT_KEYS = {"history": "Ctrl+H", "settings": "Ctrl+,", "hide": "Esc"}
+TEXT_HEIGHT = 420  # the reply's and the history's, at most, in logical pixels; they scroll past it
 
 
 def reading_time(text: str) -> float:
@@ -90,16 +103,15 @@ class Box(QWidget):
         self.hide_on_close = False  # closing hides it instead (the app goes on in the tray)
         self._prompt_id: str | None = None
         self._answers: dict[str, Any] = {}  # a question's answers so far
+        self.keys = {action: QKeySequence(key) for action, key in DEFAULT_KEYS.items()}
 
         self.input = QLineEdit()
         self.input.setObjectName("airInput")
         self.input.returnPressed.connect(self._send)
+        self.input.installEventFilter(self)
         self.status = QLabel()
         self.status.setObjectName("airStatus")
-        self.reply = QLabel()
-        self.reply.setObjectName("airReply")
-        self.reply.setWordWrap(True)
-        self.reply.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.reply = _text_view("airReply")
         self.reply.installEventFilter(self)
         self._opacity = QGraphicsOpacityEffect(self.reply)
         self._opacity.setOpacity(1.0)
@@ -114,11 +126,8 @@ class Box(QWidget):
         self._fading.setEndValue(0.0)
         self._fading.finished.connect(self._faded)
 
-        self.history = QTextBrowser()
-        self.history.setObjectName("airHistory")
-        self.history.setFrameShape(QTextBrowser.Shape.NoFrame)
-        self.history.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.history.setFocusPolicy(Qt.FocusPolicy.NoFocus)  # typing stays in the box
+        self.history = _text_view("airHistory")
+        self._writing: AssistantItem | None = None  # the history's last paragraph, growing
 
         self.prompt = QWidget()
         self.prompt_text = QLabel()
@@ -202,22 +211,32 @@ class Box(QWidget):
         else:
             super().closeEvent(event)
 
+    def set_key(self, action: str, key: QKeySequence) -> None:
+        """`action` (of ACTIONS) on `key` from now on; an empty one: on none."""
+        self.keys[action] = key
+
     def keyPressEvent(self, event: QKeyEvent) -> None:
-        ctrl = event.modifiers() & Qt.KeyboardModifier.ControlModifier
-        if event.key() == Qt.Key.Key_Escape:
+        if not self._key(event):
+            super().keyPressEvent(event)
+
+    def _key(self, event: QKeyEvent) -> bool:
+        """Do what `event`'s key is set to, if anything (True)."""
+        pressed = QKeySequence(event.keyCombination())
+        action = next((a for a, key in self.keys.items() if not key.isEmpty() and key == pressed),
+                      None)
+        if action == "hide":
             if self.history.isVisible():
                 self._fold()
             else:
                 self.hide()
-        elif event.key() == Qt.Key.Key_Comma and ctrl:
+        elif action == "settings":
             self.settings_wanted.emit()
-        elif event.key() == Qt.Key.Key_H and ctrl:
+        elif action == "history":
             if self.history.isVisible():
                 self._fold()
             else:
                 self._unfold()
-        else:
-            super().keyPressEvent(event)
+        return action is not None
 
     def mousePressEvent(self, event: QMouseEvent) -> None:
         """Dragged by its empty parts (Wayland moves it for us)."""
@@ -240,27 +259,60 @@ class Box(QWidget):
         self.adjustSize()
 
     def _show_history(self) -> None:
-        """The messages, the user's in grey, each as written; it follows the newest unless
-        scrolled up."""
+        """The messages, the user's in grey, each as written, and the reply being written
+        last; it follows the newest unless scrolled up."""
         assert self.controller is not None
         muted = self.palette().color(QPalette.ColorRole.PlaceholderText).name()
         lines = []
+        self._writing = None
         for item in self.controller.model.items:
             if isinstance(item, UserItem) and item.text:
                 lines.append(f'<p style="color:{muted}">{_html(item.text)}</p>')
-            elif isinstance(item, AssistantItem) and item.final and item.text:
+            elif isinstance(item, AssistantItem) and not item.hidden and item.text:
                 lines.append(f"<p>{_html(item.text)}</p>")
-        bar = self.history.verticalScrollBar()
-        reading = self.history.document().isEmpty() or bar.value() >= bar.maximum()
+                if not item.final and not item.interrupted:
+                    self._writing = item
+        if self._writing is not None and self._writing is not self.controller.model.items[-1]:
+            self._writing = None  # only the last paragraph is grown in place
+        with self._following(self.history):
+            self.history.setHtml("".join(lines))
+
+    def _grow(self, item: AssistantItem) -> None:
+        """The reply being written, `item`, as far as it has come: its paragraph alone is
+        rewritten, not the whole history (nor a selection in it)."""
+        if item is not self._writing:
+            self._show_history()
+            return
+        with self._following(self.history):
+            cursor = QTextCursor(self.history.document())
+            cursor.movePosition(QTextCursor.MoveOperation.End)
+            cursor.movePosition(QTextCursor.MoveOperation.StartOfBlock,
+                                QTextCursor.MoveMode.KeepAnchor)
+            shown = cursor.selectedText()  # line breaks as \u2028, in one block
+            text = item.text.replace("\n", "\u2028")
+            if text.startswith(shown):  # only what is new is laid out
+                cursor.clearSelection()
+                text = text[len(shown):]
+            cursor.insertText(text)
+
+    @contextmanager
+    def _following(self, view: QTextBrowser) -> Iterator[None]:
+        """Around a change to `view`'s text: fitted to it, up to TEXT_HEIGHT, and
+        following the newest unless scrolled up. The window is resized only while it
+        grows to that."""
+        bar = view.verticalScrollBar()
+        reading = view.document().isEmpty() or bar.value() >= bar.maximum()
         kept = bar.value()
-        self.history.setHtml("".join(lines))
-        document = self.history.document()
-        document.setTextWidth(self.history.viewport().width() or WIDTH - 40)
-        margins = self.history.height() - self.history.viewport().height()  # padding, line
-        self.history.setFixedHeight(min(math.ceil(document.size().height()) + margins,
-                                        HISTORY_HEIGHT))
+        yield
+        document = view.document()
+        if document.textWidth() != (width := view.viewport().width() or WIDTH - 40):
+            document.setTextWidth(width)
+        margins = view.height() - view.viewport().height()  # padding, line
+        height = min(math.ceil(document.size().height()) + margins, TEXT_HEIGHT)
+        if height != view.height():
+            view.setFixedHeight(height)
+            self.adjustSize()
         bar.setValue(bar.maximum() if reading else kept)  # scrolled up: left where it was
-        self.adjustSize()
 
     # ── sending ───────────────────────────────────────────────────────────
 
@@ -289,14 +341,47 @@ class Box(QWidget):
                 and not self.history.isVisible()):  # there, it joins the history
             self.show_reply(words)
 
-    def show_reply(self, text: str) -> None:
-        """`text` under the box, the latest only, until read; then it fades."""
+    def show_reply(self, text: str, *, complete: bool = True) -> None:
+        """`text` under the box, the latest only, until read; then it fades. While it is
+        still being written (not `complete`), it waits."""
         self._fading.stop()
+        self._hold.stop()
         self._opacity.setOpacity(1.0)
-        self.reply.setText(text)
-        self.reply.show()
-        self._hold.start(int(reading_time(text) * 1000))
-        self.adjustSize()
+        if self.reply.isHidden():  # not shown: a new reply (the box may be hidden)
+            self.reply.clear()
+            self.reply.show()
+        shown = self.reply.toPlainText()
+        with self._following(self.reply):
+            if text.startswith(shown):  # the same reply, further on: only what is new
+                cursor = QTextCursor(self.reply.document())
+                cursor.movePosition(QTextCursor.MoveOperation.End)
+                cursor.insertText(text[len(shown):])
+            else:
+                self.reply.setPlainText(text)
+        if complete:
+            self._hold.start(int(reading_time(text) * 1000))
+
+    def _written(self, item: AssistantItem) -> None:
+        """A reply being written, or stopped before it was complete. Thinking, with no
+        text yet, shows nowhere."""
+        if not item.text or item.hidden:
+            return
+        if self.history.isVisible():
+            if not item.interrupted:
+                self._grow(item)
+        elif item.interrupted:
+            if not self.reply.isHidden() and not self._hold.isActive():
+                self.show_reply(self.reply.toPlainText())  # what came of it fades
+        else:
+            self.show_reply(item.text, complete=False)
+
+    def _dropped(self, item: AssistantItem) -> None:
+        """A reply being written, dropped: the model is asked again, or its message
+        replaces it (and is shown next)."""
+        if self.history.isVisible():
+            self._show_history()
+        elif not self._hold.isActive() and self.reply.toPlainText() == item.text:
+            self._put_away()
 
     def opacity(self) -> float:
         return self._opacity.opacity()
@@ -307,13 +392,16 @@ class Box(QWidget):
                 or self._fading.state() is QAbstractAnimation.State.Running)
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        if (watched is self.input and event.type() == QEvent.Type.KeyPress
+                and isinstance(event, QKeyEvent) and self._key(event)):
+            return True  # before the input takes it (Ctrl+A, a letter)
         if watched is self.reply:
             if event.type() == QEvent.Type.Enter:  # being read: held
                 self._hold.stop()
                 self._fading.stop()
                 self._opacity.setOpacity(1.0)
-            elif event.type() == QEvent.Type.Leave and self.reply.isVisible():
-                self._hold.start(int(reading_time(self.reply.text()) * 1000 / 2))
+            elif event.type() == QEvent.Type.Leave and not self.reply.isHidden():
+                self._hold.start(int(reading_time(self.reply.toPlainText()) * 1000 / 2))
         return super().eventFilter(watched, event)
 
     def _fade(self) -> None:
@@ -334,6 +422,12 @@ class Box(QWidget):
     def _changed(self, change: Change) -> None:
         if self.history.isVisible() and _in_history(change):
             self._show_history()
+        match change:
+            case (Inserted(item=AssistantItem(final=False) as item)
+                  | Updated(item=AssistantItem(final=False) as item)):
+                self._written(item)
+            case Removed(item=AssistantItem(final=False) as item):
+                self._dropped(item)
         if isinstance(change, PromptsChanged):
             self._show_prompt()
         elif isinstance(change, StatusChanged):
@@ -441,11 +535,22 @@ def _html(text: str) -> str:
 
 
 def _in_history(change: Change) -> bool:
-    """Whether `change` alters what the history shows: a message, once written (not each
-    streamed piece of it), or a reset."""
+    """Whether `change` alters the history as a whole: a message, once written or stopped
+    (each piece of one being written grows its paragraph instead), or a reset."""
     match change:
         case Inserted(item=item) | Updated(item=item) | Removed(item=item):
-            return isinstance(item, UserItem) or isinstance(item, AssistantItem) and item.final
+            return isinstance(item, UserItem) or (isinstance(item, AssistantItem)
+                                                  and (item.final or item.interrupted))
         case Reset():
             return True
     return False
+
+
+def _text_view(name: str) -> QTextBrowser:
+    """Read-only text that scrolls; typing stays in the box."""
+    view = QTextBrowser()
+    view.setObjectName(name)
+    view.setFrameShape(QTextBrowser.Shape.NoFrame)
+    view.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+    view.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+    return view
