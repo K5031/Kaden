@@ -1393,7 +1393,7 @@ class MainWindow(QMainWindow):
         shown.show()
         if not self._kwin_asked:
             self._kwin_asked = True
-            self.home.command(kwin.keep_mascot(QApplication.platformName()))
+            self.home.command(kwin.keep_above(QApplication.platformName()))
 
     def set_mascot_on_top(self, on: bool) -> None:
         self.mascot_on_top = on

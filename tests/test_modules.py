@@ -416,7 +416,7 @@ def test_the_terminal_hands_over_to_the_desktop_app(tmp_path, monkeypatch, capsy
     assert command == [sys.executable, "-m", "kaden.window",
                        "--data-dir", str(tmp_path), "--conversation", seen["conversation"]]
     assert kw["start_new_session"] and kw["stdin"] == subprocess.DEVNULL
-    assert "continues in the desktop app" in capsys.readouterr().out
+    assert "continues in Desktop app" in capsys.readouterr().out
     # The window launcher then runs the desktop app on that conversation.
     desktop_args = window_launcher.parse_args(command[3:])
     config = launcher.load_config(desktop_args, launcher=WINDOW)
@@ -458,7 +458,7 @@ def test_kaden_returns_once_the_app_is_up(tmp_path, monkeypatch, capsys):
                         lambda *a, **kw: spawned.append(real(*a, **kw)) or spawned[-1])
     launcher.hand_over(args(tmp_path), Restart("desktop", WINDOW, None))
     assert up == [tmp_path, tmp_path] and spawned[0].poll() is None  # still running
-    assert "desktop app" in capsys.readouterr().out
+    assert "Desktop app" in capsys.readouterr().out
     spawned[0].kill()
     spawned[0].wait()
 
@@ -585,7 +585,7 @@ def test_kaden_opens_the_saved_window_frontend(tmp_path, monkeypatch, capsys):
     from kaden import window
     opened = window.parse_args(command[3:])
     assert (opened.model, opened.permissions, opened.conversation) == ("f-2", "ask", "c1")
-    assert capsys.readouterr().out == "Kaden opens in the desktop app.\n"
+    assert capsys.readouterr().out == "Kaden opens in Desktop app.\n"
 
 
 def test_kaden_without_a_display_says_so_and_opens_nothing(tmp_path, monkeypatch, capsys):
@@ -671,3 +671,24 @@ def test_a_compact_window_below_claude_codes_floor_or_not_a_number_is_refused(tm
     settings_file(tmp_path, f"compact_window = {value}\n")
     with pytest.raises(SystemExit, match="compact_window"):
         launcher.load_config(args(tmp_path))
+
+
+def test_the_launcher_names_a_window_by_its_factory():
+    assert launcher.window_name("air") == "Air"
+    assert launcher.window_name("desktop") == "Desktop app"
+    assert launcher.window_name("nothing-installed") == "its window"
+
+
+def test_kadens_own_windows_are_those_it_ships():
+    """Its own say when they are up (frontends/single.py): the window frontends in
+    kaden.frontends, whatever their ids."""
+    assert launcher.own_window("air") and launcher.own_window("desktop")
+    assert not launcher.own_window("nothing-installed")
+    assert not launcher.own_window(None)
+
+
+def test_an_own_window_that_cannot_be_imported_is_still_watched(monkeypatch):
+    """The launcher waits for it and shows why it did not start: it is Kaden's own by
+    where its entry point is, read without importing it."""
+    monkeypatch.setattr(launcher, "find", lambda kind, module_id: None)  # broken import
+    assert launcher.own_window("air")

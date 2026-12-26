@@ -42,7 +42,8 @@ version 2 on Plasma 6.8).
   it in the desktop of the computer running it. Where the portal is missing, the Keys
   page says to bind `kaden-desktop` in the desktop's settings, which still works: a
   second launch toggles the box.
-- **The keys in the box** (`box.ACTIONS`, `box.DEFAULT_KEYS`: Ctrl+H, Ctrl+, and Esc)
+- **The keys in the box** (`box.ACTIONS`, `box.DEFAULT_KEYS`: Ctrl+H, Ctrl+, Esc, and Ctrl+P
+  for keeping the box above)
   are set on the Keys page with a key field each, apply at once as Voice and Mascot do,
   and are kept in `air.json` as Qt's portable text. An empty one (the field's clear
   button) leaves the action on no key. They are caught before the input line, so a key it

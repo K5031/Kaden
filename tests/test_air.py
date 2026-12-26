@@ -418,6 +418,46 @@ async def test_a_box_key_the_input_would_take_works_too(make, qapp):
     assert box.history.isVisibleTo(box)
 
 
+def test_the_box_kept_on_top_says_so_in_its_title(qapp):
+    """Its title, which KWin's script follows on Wayland; elsewhere (here, offscreen) the
+    stay-on-top hint too."""
+    box = Box(name="Ahri")
+    box.set_on_top(True)
+    assert box.windowTitle() == "Kaden (on top)"
+    assert box.windowFlags() & Qt.WindowType.WindowStaysOnTopHint
+    box.set_on_top(False)
+    assert box.windowTitle() == "Kaden"
+    assert not box.windowFlags() & Qt.WindowType.WindowStaysOnTopHint
+
+
+def test_keeping_the_box_on_top_leaves_the_history_and_the_keyboard_where_they_were(qapp):
+    """Off Wayland the stay-on-top hint is changed, which hides the window a moment: the
+    history stays open, and the box, active before, asks to be active again (shown again,
+    it would not take the keyboard by itself). The offscreen platform does not activate a
+    window anew, so the asking is what is checked."""
+    box = Box(name="Ahri")
+    box.controller = FakeController()
+    box.toggle()
+    box._unfold()
+    QApplication.processEvents()
+    assert box.isActiveWindow()
+    asked = []
+    box.activateWindow = lambda: asked.append(True)
+    box.set_on_top(True)
+    QApplication.processEvents()
+    assert box.history.isVisibleTo(box)
+    assert asked == [True]
+
+
+def test_ctrl_p_asks_to_keep_the_box_on_top_or_not(qapp):
+    box = Box(name="Ahri")
+    box.show()
+    asked = []
+    box.on_top_wanted.connect(lambda: asked.append(True))
+    QTest.keyClick(box.input, Qt.Key.Key_P, Qt.KeyboardModifier.ControlModifier)
+    assert asked == [True]
+
+
 class FakeLife:
     def __init__(self) -> None:
         self.name, self.about, self.daily_usd, self.model = "Kaden", "", 1.0, None
@@ -456,7 +496,7 @@ async def test_the_keys_page_sets_the_box_keys_and_opens_the_desktops_shortcut(m
     h: Harness = await make()
     await h.start()
     changed, opened = [], []
-    keys = KeyChoice({"history": "Ctrl+H", "settings": "Ctrl+,", "hide": "Esc"},
+    keys = KeyChoice({"history": "Ctrl+H", "settings": "Ctrl+,", "hide": "Esc", "on_top": "Ctrl+P"},
                      set_key=lambda action, key: changed.append((action, key)),
                      global_key="Meta+K", change_global=lambda: opened.append(True))
     window = SettingsWindow(h.runtime, FakeLife(), await read(h.runtime), keys=keys)
@@ -475,12 +515,25 @@ async def test_the_keys_page_sets_the_box_keys_and_opens_the_desktops_shortcut(m
     assert changed[-1] == ("hide", "")
 
 
+async def test_the_box_can_be_kept_above_other_windows_from_the_settings(make, qapp):
+    from kaden.frontends.air.settings import BoxChoice, SettingsWindow, read
+
+    h: Harness = await make()
+    await h.start()
+    set_to = []
+    box = BoxChoice(on_top=False, set_on_top=set_to.append)
+    window = SettingsWindow(h.runtime, FakeLife(), await read(h.runtime), box=box)
+    assert not window.box_on_top.isChecked()
+    window.box_on_top.setChecked(True)
+    assert set_to == [True]  # at once, as the mascot's
+
+
 async def test_without_the_desktops_shortcuts_the_keys_page_says_what_to_do(make, qapp):
     from kaden.frontends.air.settings import KeyChoice, SettingsWindow, read
 
     h: Harness = await make()
     await h.start()
-    keys = KeyChoice({"history": "Ctrl+H", "settings": "Ctrl+,", "hide": "Esc"},
+    keys = KeyChoice({"history": "Ctrl+H", "settings": "Ctrl+,", "hide": "Esc", "on_top": "Ctrl+P"},
                      set_key=lambda action, key: None, global_key=None,
                      change_global=lambda: None)
     window = SettingsWindow(h.runtime, FakeLife(), await read(h.runtime), keys=keys)
@@ -496,13 +549,34 @@ async def test_a_desktop_that_cannot_open_its_dialog_is_not_offered_change(make,
 
     h: Harness = await make()
     await h.start()
-    keys = KeyChoice({"history": "Ctrl+H", "settings": "Ctrl+,", "hide": "Esc"},
+    keys = KeyChoice({"history": "Ctrl+H", "settings": "Ctrl+,", "hide": "Esc", "on_top": "Ctrl+P"},
                      set_key=lambda action, key: None, global_key="Meta+K",
                      change_global=None)
     window = SettingsWindow(h.runtime, FakeLife(), await read(h.runtime), keys=keys)
     window.show_page("Keys")
     assert "Meta+K" in window.global_key.text()
     assert not window.change_global.isVisibleTo(window)
+
+
+async def test_the_window_choice_lists_the_installed_windows(make, qapp):
+    from dataclasses import replace
+
+    from kaden.api import ModuleChoice, ModuleInfo
+    from kaden.frontends.air.settings import SettingsWindow, read
+
+    h: Harness = await make()
+    await h.start()
+    shown = await read(h.runtime)
+    frontends = ModuleChoice("air", "air", [
+        ModuleInfo("air", "Air", kind="window"), ModuleInfo("tui", "Terminal", kind="terminal"),
+        ModuleInfo("glass", "Glass", kind="window")])
+    shown = replace(shown, settings=replace(
+        shown.settings, modules={**shown.settings.modules, "frontend": frontends}))
+    window = SettingsWindow(h.runtime, FakeLife(), shown)
+    choices = [(window.frontend.itemText(i), window.frontend.itemData(i))
+               for i in range(window.frontend.count())]
+    assert choices == [("Air", "air"), ("Glass", "glass")]  # windows only, as installed
+    assert window.frontend.currentData() == "air"
 
 
 async def test_settings_change_who_ambient_is_and_its_daily_amount(make, qapp):
@@ -597,7 +671,7 @@ async def test_air_talks_with_ambient_in_its_own_process(make, qapp, tmp_path, c
     # Its first wake, then its answer to the user.
     data = home(tmp_path, [{"text": "I found an old map of Kyoto!"},
                            {"text": "Hi! Good to see you."}])
-    (data / "air.json").write_text('{"keys": {"history": "Ctrl+J"}}')  # a key of the user's
+    (data / "air.json").write_text('{"keys": {"history": "Ctrl+J"}, "box_on_top": true}')
     h: Harness = await make(data_dir=data)
     await h.start()
     frontend = AirFrontend(data)
@@ -606,6 +680,11 @@ async def test_air_talks_with_ambient_in_its_own_process(make, qapp, tmp_path, c
     await shown(lambda: app.box.controller is not None, timeout=20)
     assert app.box.isVisible()
     assert app.box.keys["history"].toString() == "Ctrl+J"
+    assert app.box.windowTitle() == "Kaden (on top)"
+    QTest.keyClick(app.box.input, Qt.Key.Key_P, Qt.KeyboardModifier.ControlModifier)
+    assert app.box.windowTitle() == "Kaden" and not app.box_on_top  # its key: off again
+    QTest.keyClick(app.box.input, Qt.Key.Key_P, Qt.KeyboardModifier.ControlModifier)
+    assert app.box_on_top
     assert app.shortcut is None  # offscreen: never bound in the desktop the tests run in
     await shown(lambda: app.box.reply.toPlainText() == "I found an old map of Kyoto!", timeout=20)
     app.box.input.setText("hello")
@@ -631,8 +710,9 @@ async def test_air_talks_with_ambient_in_its_own_process(make, qapp, tmp_path, c
     assert not frontend.life.running
     import json
     saved = json.loads((data / "air.json").read_text())
-    assert saved["speaking"] is True
-    assert saved["keys"] == {"history": "Ctrl+J", "settings": "Ctrl+,", "hide": "Esc"}
+    assert saved["speaking"] is True and saved["box_on_top"] is True
+    assert saved["keys"] == {"history": "Ctrl+J", "settings": "Ctrl+,", "hide": "Esc",
+                             "on_top": "Ctrl+P"}
 
 
 async def test_when_ambients_process_ends_writing_starts_it_again(

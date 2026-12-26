@@ -84,8 +84,8 @@ MIN_COMPACT_WINDOW = 100_000  # Claude Code's floor for its auto-compact window
 SECRET_WORDS = ("key", "token", "secret", "password")
 # The frontend each launcher falls back to: its own kind's built-in one.
 LAUNCHER_FRONTENDS = {WINDOW: "air"}
-# Kaden's own window frontends: they say when they are up (frontends/single.py).
-OWN_WINDOWS = frozenset({"air", "desktop"})
+# Where Kaden's own frontends are: its windows say when they are up (frontends/single.py).
+OWN_PACKAGE = "kaden.frontends."
 # Not an installed frontend: a person never chooses it in Settings; --headless runs it.
 HEADLESS_FACTORY = "kaden.frontends.headless:factory"
 SAVED_KEYS = ("modules", "model", "maintenance_model", "permissions",
@@ -534,8 +534,17 @@ def window_command(args: Launch, restart: Restart) -> list[str]:
 
 
 def window_name(frontend: str | None) -> str:
-    """A window frontend as a sentence names it."""
-    return {"air": "Air", "desktop": "the desktop app"}.get(frontend or "", "its window")
+    """A window frontend as a sentence names it: its display name."""
+    info = find("frontend", frontend)
+    return info.name if info is not None and info.kind == WINDOW else "its window"
+
+
+def own_window(frontend: str | None) -> bool:
+    """Whether `frontend` is one of Kaden's own window frontends, which say when they are
+    up (frontends/single.py): by where its entry point is, read without importing it, so
+    one that cannot be imported is still watched and its error shown."""
+    target = targets("frontend").get(frontend or "")
+    return target is not None and target.startswith(OWN_PACKAGE)
 
 
 def hand_over(args: Launch, restart: Restart, *, message: str | None = None) -> None:
@@ -548,7 +557,7 @@ def hand_over(args: Launch, restart: Restart, *, message: str | None = None) -> 
     data_dir.mkdir(parents=True, exist_ok=True)
     # Kaden's own app says when it is up; with one open already, the new launch only
     # brings it forward, so what counts is whether that launch ended well.
-    watched = restart.frontend in OWN_WINDOWS
+    watched = own_window(restart.frontend)
     open_already = watched and single.listening(data_dir)
     log = data_dir / APP_LOG
     with log.open("ab") as errors:  # appended to: an open app may still write to it

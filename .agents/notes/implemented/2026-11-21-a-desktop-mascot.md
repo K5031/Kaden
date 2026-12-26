@@ -53,16 +53,16 @@ model, which the user makes.
   Kaden.
 - **Keep mascot on top** (`desktop.json` `mascot_on_top`, on by default): the
   stay-on-top hint, which X11 and macOS go by, and its title, "Kaden mascot (on top)" or
-  "Kaden mascot" (`TITLE`, `ON_TOP`). On Wayland a window cannot keep itself above others
-  or choose where it opens, so on KDE (`kwin.on_kwin_wayland`: Qt on Wayland in a KDE
-  session) Kaden loads a KWin script over D-Bus once a session (`kwin.keep_mascot`,
-  `kwin_mascot.js`, named after a hash of its content, so a changed script is loaded
-  anew; KWin given `TIMEOUT_S` 5 s to answer): it keeps the window above while its title
-  asks for it, follows the title as the setting changes (on Wayland only the title
-  changes: changing the hint there would open the window anew, elsewhere), and puts the
-  mascot back where it was last dropped when it opens again, on top or not. Nothing is
-  written to KWin's settings; the script, and where the mascot was, go with the session.
-  Other Wayland desktops (GNOME) cannot keep it on top.
+  "Kaden mascot" (`TITLE`, `ON_TOP`). On Wayland a window cannot keep itself above
+  others or choose where it opens, so on KDE (`kwin.on_kwin_wayland`: Qt on Wayland in a
+  KDE session) Kaden loads a KWin script over D-Bus once a session (`kwin.keep_above`,
+  `kwin_windows.js`, which Air's box uses too, named after a hash of its content, so a
+  changed script is loaded anew; KWin given `TIMEOUT_S` 5 s to answer): it keeps the
+  window above while its title asks for it, follows the title as the setting changes (on
+  Wayland only the title changes: changing the hint there would open the window anew,
+  elsewhere), and puts the mascot back where it was last dropped when it opens again, on
+  top or not. Nothing is written to KWin's settings; the script, and where the mascot
+  was, go with the session. Other Wayland desktops (GNOME) cannot keep it on top.
 - **Interaction:** a drag of more than a few pixels moves it (`startSystemMove`); a click
   opens the field to type in (`Mascot.talk`, as **Talk to <name>**), and puts an empty
   one away again, so Kaden's window is not pulled over what the user works on; a right

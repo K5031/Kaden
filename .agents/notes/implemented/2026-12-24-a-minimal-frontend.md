@@ -60,20 +60,25 @@ stays installed; Air's settings switch to it.
   box folds it. Folded, it is cleared, so nothing is kept or redrawn for it. The user
   first chose Ambient only with no past conversation, then missed reading back; a key
   keeps the box bare by default.
-- **A normal window and a hotkey.** It is not pinned and does not place itself. The
-  global shortcut ([a global shortcut](2026-12-26-a-global-shortcut.md)) and a second
-  launch (`single.py`) call `Box.toggle`: shown and focused, or hidden when in front. Closing hides it; Kaden goes on in the
-  tray, whose menu has Show, Settings… and Quit. A message while the box is hidden shows
+- **A normal window and a hotkey.** It does not place itself, and it stays above other
+  windows only when the user turns that on (Ctrl+P, or **Settings → Kaden**; `air.json`
+  `box_on_top`, off by default): its title becomes "Kaden (on top)", which the mascot's
+  KWin script follows on KDE Wayland (`kwin_windows.js`; the script follows a window only
+  once its title says on top, so the desktop app's window, also titled "Kaden", is left
+  alone), and elsewhere the stay-on-top hint. The global shortcut
+  ([a global shortcut](2026-12-26-a-global-shortcut.md)) and a second launch
+  (`single.py`) call `Box.toggle`: shown and focused, or hidden when in front. Closing
+  hides it; Kaden goes on in the tray, whose menu has Show, Settings… and Quit. A message while the box is hidden shows
   as a tray notification, unless the mascot says it.
 - **Settings** (`settings.SettingsWindow`): pages Ambient (name, who they are, model,
   daily amount), Permissions (the level, from Kaden's runtime, which the life takes at
   its start; and the life's own saved answers, read from and saved to its process),
   Provider (AI provider, API key, model), Voice, Mascot, Keys (the box's keys and the
-  global one), Kaden (Air or the desktop app). Voice, Mascot and Keys apply at once; the rest on Save, which sends only what changed and
-  asks first about what loosens (`common.loosening`, a raised daily amount). Restart now
-  restarts the life for a model or permission change and Kaden for a module change.
-  When the life cannot start (no key), the status line says so and the settings open on
-  Provider.
+  global one), Kaden (the installed window frontends, by display name). Voice, Mascot
+  and Keys apply at once; the rest on Save, which sends only what changed and asks first
+  about what loosens (`common.loosening`, a raised daily amount). Restart now restarts
+  the life for a model or permission change and Kaden for a module change. When the life
+  cannot start (no key), the status line says so and the settings open on Provider.
 - **Look** (`look.py`): two colours and a grey per scheme, following the system's light
   or dark; hairlines, no cards, bubbles or icons.
 - **Shared with the desktop app**, moved to the `frontends/` kind folder as the layout
@@ -112,8 +117,8 @@ ordinary window, brought up by a launch.
 - **Reusing the desktop app's Settings window**: its Chats pages have nothing to change
   here, and the user wanted the settings to match the new look. Voice and mascot were
   reused instead of rewritten: they carry most of the logic.
-- **Always on top**: would need a KWin rule or script, as the mascot has; the hotkey
-  covers bringing it up.
+- **Always on top, with no choice**: a box over a game all the time would be in its way;
+  the hotkey brings it up, and keeping it above is the user's switch.
 
 ## Consequences
 

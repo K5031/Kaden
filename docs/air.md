@@ -40,6 +40,7 @@ To a question or a plan, you can also answer in your own words.
 | **Ctrl+H** | Show or fold away the conversation |
 | **Escape** | Fold away the conversation, or hide the box (Kaden keeps running) |
 | **Ctrl+,** | Open the settings |
+| **Ctrl+P** | Keep the box above other windows, or stop |
 
 These are the defaults: change them in **Settings → Keys**. Drag the box by its empty
 space to move it.
@@ -54,6 +55,10 @@ box. It works while Kaden runs.
 Running `kaden` again (or Kaden from your app menu) also shows the box, or hides it when
 it is in front. If your desktop does not offer global shortcuts, the Keys page says so:
 bind the command `kaden-desktop` to a key in your desktop's settings instead.
+
+To keep the box above your other windows, press **Ctrl+P** in the box (again to stop),
+or turn on **Settings → Kaden → Keep the box above other windows**. On KDE this works on
+Wayland too; on other Wayland desktops (GNOME) a window cannot be kept above.
 
 Closing or hiding the box leaves Kaden running in the system tray. Ambient goes on
 living there. When the box is hidden, a message from Ambient shows as a notification
@@ -72,9 +77,9 @@ Open them with **Ctrl+,** in the box, or **Settings…** from the tray icon's me
 | **Voice** | Read replies aloud, listen instead of typing, and the voice. Speech runs on your computer. |
 | **Mascot** | A [mascot](desktop-app.md#a-mascot-on-your-desktop) on the desktop: which one, its height, whether it shows what Ambient says, and whether it stays above other windows. |
 | **Keys** | The key that shows or hides Kaden anywhere (set in your desktop's dialog), and the keys in the box. |
-| **Kaden** | Which window opens: Air or the desktop app. Applies after a restart. |
+| **Kaden** | Which window opens: Air, the desktop app, or another window you installed (applies after a restart), and whether the box stays above other windows (at once). |
 
-Voice, Mascot and Keys apply at once. The other pages apply when you choose **Save**.
+Voice, Mascot, Keys and keeping the box above apply at once. The other pages apply when you choose **Save**.
 **Restart now** shows when a saved change needs a restart.
 
 If Ambient cannot start, for example because no API key is set yet, the box says so and

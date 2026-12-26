@@ -131,6 +131,7 @@ class Air:
         self.tasks: set[asyncio.Task[Any]] = set()
         self.box = Box(name=life.name)
         self.box.settings_wanted.connect(lambda: self.open_settings())
+        self.box.on_top_wanted.connect(lambda: self.set_box_on_top(not self.box_on_top))
         self.box.start_wanted.connect(lambda text: self.command(self._start_and_send(text)))
         self.box.hide_on_close = True  # closed by the window manager: hidden, Kaden goes on
         self.controller: Any = None
@@ -140,6 +141,7 @@ class Air:
         self.mascot_size = 200
         self.mascot_says = False
         self.mascot_on_top = True
+        self.box_on_top = False
         self._mascot_chosen = 0
         self._kwin_asked = False
         self._said_seen = 0
@@ -184,6 +186,7 @@ class Air:
 
         preferences = await asyncio.to_thread(load_preferences, self.preferences_file)
         self._use_keys(preferences.get("keys"))
+        self.set_box_on_top(bool(preferences.get("box_on_top", False)))
         server = await single.listen(self.data_dir, self.box.toggle)
         self.box.toggle()
         ended = asyncio.create_task(self._until_the_stream_ends())
@@ -304,7 +307,8 @@ class Air:
                 "voice": self.voice.voice if self.voice is not None else None,
                 "speaking": bool(self.voice is not None and self.voice.speaking),
                 "mascot": self.mascot_name, "mascot_size": self.mascot_size,
-                "mascot_says": self.mascot_says, "mascot_on_top": self.mascot_on_top}
+                "mascot_says": self.mascot_says, "mascot_on_top": self.mascot_on_top,
+                "box_on_top": self.box_on_top}
 
     def _ask(self, text: str, details: str) -> asyncio.Future[bool]:
         from kaden.frontends.air.settings import confirm
@@ -393,9 +397,6 @@ class Air:
 
     async def use_mascot(self, name: str | None) -> None:
         """Show the pack `name` (None: none); the last chosen wins over one loading."""
-        from PySide6.QtWidgets import QApplication
-
-        from kaden.frontends import kwin
         from kaden.frontends import mascot as mascot_module
 
         self._mascot_chosen += 1
@@ -425,9 +426,26 @@ class Air:
         shown.hidden.connect(lambda: self.command(self.use_mascot(None)))
         self._follow()
         shown.show()
+        self._keep_above()
+
+    def set_box_on_top(self, on: bool) -> None:
+        self.box_on_top = on
+        self.box.set_on_top(on)
+        if self.settings is not None:  # its switch, from the key
+            self.settings.box_on_top.setChecked(on)
+        if on:
+            self._keep_above()
+
+    def _keep_above(self) -> None:
+        """KWin's script, which keeps Kaden's windows above on KDE Wayland: asked once a
+        run, when one first wants it."""
+        from PySide6.QtWidgets import QApplication
+
+        from kaden.frontends import kwin
+
         if not self._kwin_asked:
             self._kwin_asked = True
-            self.command(kwin.keep_mascot(QApplication.platformName()))
+            self.command(kwin.keep_above(QApplication.platformName()))
 
     def _mascot_said(self, text: str) -> None:
         shown = self.mascot
@@ -490,13 +508,14 @@ class Air:
 
     async def _open_settings(self, page: str | None) -> None:
         from kaden.frontends import mascot as mascot_module
-        from kaden.frontends.air.settings import SettingsWindow, read
+        from kaden.frontends.air.settings import BoxChoice, SettingsWindow, read
 
         packs = await asyncio.to_thread(mascot_module.packs, self.data_dir / MASCOTS_DIR)
         choice = self._mascot_choice(packs)
         window = self.settings = SettingsWindow(
             self.runtime, self.life, await read(self.runtime, self.life), voice=self.voice,
-            mascot=choice, keys=self._key_choice())
+            mascot=choice, keys=self._key_choice(),
+            box=BoxChoice(self.box_on_top, self.set_box_on_top))
         window.finished.connect(lambda _: self.box.set_name(self.life.name))
         if page is not None:
             window.show_page(page)

@@ -58,7 +58,6 @@ from kaden.frontends.viewmodel import user_message
 from kaden.frontends.voice.mode import VoiceMode
 
 PAGES = ("Ambient", "Permissions", "Provider", "Voice", "Mascot", "Keys", "Kaden")
-FRONTENDS = (("Air: the box", "air"), ("Desktop app: chats and Ambient", "desktop"))
 SAME_MODEL = "Same as Kaden's"
 
 
@@ -74,6 +73,15 @@ class KeyChoice:
     set_key: Callable[[str, str], None]
     global_key: str | None
     change_global: Callable[[], None] | None
+
+
+@dataclass
+class BoxChoice:
+    """What the settings show and change of the box: whether it stays above other windows
+    (`set_on_top` applies it at once)."""
+
+    on_top: bool
+    set_on_top: Callable[[bool], None]
 
 
 class LifeLike(Protocol):
@@ -178,14 +186,14 @@ class SettingsWindow(QDialog):
 
     def __init__(self, runtime: RuntimeAPI, life: LifeLike, shown: Read, *,
                  voice: VoiceMode | None = None, mascot: MascotChoice | None = None,
-                 keys: KeyChoice | None = None,
+                 keys: KeyChoice | None = None, box: BoxChoice | None = None,
                  ask: Callable[[str, str, str], Awaitable[bool]] | None = None) -> None:
         super().__init__(None)
         self.setObjectName("airSettings")
         self.setWindowTitle("Kaden settings")
         self.resize(820, 600)
         self.runtime, self.life, self.shown = runtime, life, shown
-        self.voice, self.mascot, self.keys = voice, mascot, keys
+        self.voice, self.mascot, self.keys, self.box = voice, mascot, keys, box
         self._ask = ask or (lambda text, details, agree: confirm(self, text, details, agree))
         # Ambient's saved answers: its own, kept in its folder.
         self._rules: list[PermissionRule] = list(
@@ -471,13 +479,20 @@ class SettingsWindow(QDialog):
 
     def _kaden(self) -> QScrollArea:
         self.frontend = QComboBox()
-        for label, module_id in FRONTENDS:
-            self.frontend.addItem(label, module_id)
         frontend = self.shown.settings.modules.get("frontend")
-        _choose(self.frontend, frontend.chosen if frontend is not None else "air")
+        for module in frontend.installed if frontend is not None else ():
+            if module.kind == "window":  # a terminal one is not opened by the launchers
+                self.frontend.addItem(module.name, module.id)
+        _choose(self.frontend, frontend.chosen if frontend is not None else None)
         form = _form()
         form.addRow("Opens as", self.frontend)
-        return _page("Kaden", form, _hint(
+        self.box_on_top = QCheckBox("Keep the box above other windows")
+        if self.box is not None:
+            self.box_on_top.setChecked(self.box.on_top)
+            self.box_on_top.toggled.connect(self.box.set_on_top)
+        else:
+            self.box_on_top.hide()
+        return _page("Kaden", form, self.box_on_top, _hint(
             "The desktop app has your work chats beside Ambient. The change applies "
             "after a restart."))
 

@@ -22,6 +22,7 @@ from PySide6.QtCore import (
 )
 from PySide6.QtGui import (
     QCloseEvent,
+    QGuiApplication,
     QHideEvent,
     QKeyEvent,
     QKeySequence,
@@ -50,6 +51,7 @@ from kaden.api import (
     Text,
 )
 from kaden.frontends.common import life_status, prompt_summary, proposal_parts
+from kaden.frontends.mascot import ON_TOP
 from kaden.frontends.viewmodel import (
     AssistantItem,
     Change,
@@ -66,11 +68,14 @@ from kaden.frontends.viewmodel import (
 )
 
 WIDTH = 560  # logical pixels
+TITLE = "Kaden"  # its window's title, which KWin's script reads (kwin_windows.js)
 FADE_MS = 700  # how long a reply takes to fade out, once read
 # What a key in the box does, and the key it has until the user gives it another.
 ACTIONS = {"history": "Show or fold away the conversation", "settings": "Open the settings",
-           "hide": "Fold away the conversation, or hide the box"}
-DEFAULT_KEYS = {"history": "Ctrl+H", "settings": "Ctrl+,", "hide": "Esc"}
+           "hide": "Fold away the conversation, or hide the box",
+           "on_top": "Keep the box above other windows, or not"}
+DEFAULT_KEYS = {"history": "Ctrl+H", "settings": "Ctrl+,", "hide": "Esc",
+                "on_top": "Ctrl+P"}
 TEXT_HEIGHT = 420  # the reply's and the history's, at most, in logical pixels; they scroll past it
 
 
@@ -89,6 +94,7 @@ class Box(QWidget):
     with the text instead."""
 
     settings_wanted = Signal()
+    on_top_wanted = Signal()  # its key: kept above other windows, or no longer
     start_wanted = Signal(str)
 
     def __init__(self, controller: Controller | None = None, name: str = "Kaden") -> None:
@@ -97,13 +103,14 @@ class Box(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)  # its hairline border
         # Shown by a prompt without taking the keyboard from a game; toggle activates it.
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
-        self.setWindowTitle("Kaden")
+        self.setWindowTitle(TITLE)
         self.setFixedWidth(WIDTH)
         self.controller: Controller | None = None
         self.hide_on_close = False  # closing hides it instead (the app goes on in the tray)
         self._prompt_id: str | None = None
         self._answers: dict[str, Any] = {}  # a question's answers so far
         self.keys = {action: QKeySequence(key) for action, key in DEFAULT_KEYS.items()}
+        self._reflagging = False  # set_on_top changing the window's flags
 
         self.input = QLineEdit()
         self.input.setObjectName("airInput")
@@ -184,6 +191,26 @@ class Box(QWidget):
         self.status.setVisible(bool(text))
         self.adjustSize()
 
+    def set_on_top(self, on: bool) -> None:
+        """Keep above other windows, or not: the title, which KWin's script follows on
+        Wayland, and elsewhere the stay-on-top hint, which X11 and macOS go by (as the
+        mascot's `set_on_top`)."""
+        self.setWindowTitle(TITLE + ON_TOP if on else TITLE)
+        if QGuiApplication.platformName() == "wayland":
+            return
+        shown, active = self.isVisible(), self.isActiveWindow()
+        self._reflagging = True  # a changed flag hides the window: not the user hiding it
+        try:
+            self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, on)
+        finally:
+            self._reflagging = False
+        if shown:
+            self.show()
+        if active:  # shown again without the keyboard (WA_ShowWithoutActivating)
+            self.raise_()
+            self.activateWindow()
+            self.input.setFocus()
+
     def set_name(self, name: str) -> None:
         self.input.setPlaceholderText(f"Talk to {name}")
 
@@ -200,7 +227,7 @@ class Box(QWidget):
         self.input.setFocus()
 
     def hideEvent(self, event: QHideEvent) -> None:
-        if not event.spontaneous():  # hidden by us, not minimized
+        if not event.spontaneous() and not self._reflagging:  # hidden by us, not minimized
             self._fold()
         super().hideEvent(event)
 
@@ -231,6 +258,8 @@ class Box(QWidget):
                 self.hide()
         elif action == "settings":
             self.settings_wanted.emit()
+        elif action == "on_top":
+            self.on_top_wanted.emit()
         elif action == "history":
             if self.history.isVisible():
                 self._fold()

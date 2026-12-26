@@ -1,6 +1,6 @@
 """KDE's window manager, KWin, on Wayland: what a window there cannot do itself (keep
-above the rest, open where it was) KWin does for the desktop mascot, by a script Kaden
-loads into it over D-Bus once a session (kwin_mascot.js). Nothing is written to KWin's
+above the rest, open where it was) KWin does for Kaden's windows (the mascot, Air's box),
+by a script Kaden loads into it over D-Bus once a session (kwin_windows.js). Nothing is written to KWin's
 settings; the script is gone when the session ends. See
 .agents/notes/implemented/2026-11-21-a-desktop-mascot.md."""
 
@@ -18,14 +18,14 @@ from jeepney.io.asyncio import open_dbus_router
 
 logger = logging.getLogger(__name__)
 
-SCRIPT = Path(__file__).with_name("kwin_mascot.js")
+SCRIPT = Path(__file__).with_name("kwin_windows.js")
 TIMEOUT_S = 5.0  # for KWin to answer: it may be busy as the session starts
 
 
 def plugin_name(script: str) -> str:
     """The script's name in KWin, after its content: KWin keeps a loaded script for the
     session, so another version is loaded beside it, not taken for it."""
-    return "kaden-mascot-" + hashlib.sha256(script.encode()).hexdigest()[:12]
+    return "kaden-windows-" + hashlib.sha256(script.encode()).hexdigest()[:12]
 
 
 PLUGIN = plugin_name(SCRIPT.read_text(encoding="utf-8"))
@@ -56,14 +56,15 @@ async def load_in_time(call: Call) -> bool:
     try:
         return await asyncio.wait_for(load(call), TIMEOUT_S)
     except TimeoutError:
-        logger.warning("KWin did not answer within %gs: the mascot is not kept on top",
+        logger.warning("KWin did not answer within %gs: Kaden's windows are not kept on top",
                        TIMEOUT_S)
         return False
 
 
-async def keep_mascot(platform: str) -> bool:
-    """On KDE Wayland, have KWin keep the mascot above and where it was left; False where
-    it does not apply or KWin cannot be reached (logged: the mascot shows all the same)."""
+async def keep_above(platform: str) -> bool:
+    """On KDE Wayland, have KWin keep Kaden's windows above while their titles say so (and
+    the mascot where it was left); False where it does not apply or KWin cannot be reached
+    (logged: the windows show all the same)."""
     if not on_kwin_wayland(platform):
         return False
     try:
@@ -76,5 +77,5 @@ async def keep_mascot(platform: str) -> bool:
                 return reply.body
             return await load_in_time(call)
     except (OSError, ValueError, KeyError):
-        logger.warning("KWin could not keep the mascot on top", exc_info=True)
+        logger.warning("KWin could not keep Kaden's windows on top", exc_info=True)
         return False
