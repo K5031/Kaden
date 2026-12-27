@@ -7,6 +7,8 @@
   is not supported.
 - An API key from one provider: [Anthropic](https://platform.claude.com/) (Claude),
   [DeepSeek](https://platform.deepseek.com/) or [OpenAI](https://platform.openai.com/).
+  Or no key, with a model on your own computer: see
+  [A model on your computer](settings.md#a-model-on-your-computer).
 
 ## Install
 

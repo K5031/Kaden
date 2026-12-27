@@ -8,8 +8,8 @@ Change what you need and choose **Save**; only what you changed is saved.
 
 | Setting | Notes | Applies |
 |---|---|---|
-| AI provider | Claude, DeepSeek, OpenAI, or another one you installed. | At restart |
-| API key | Stored in your system's keychain, never in a file. Leave empty to keep the current one. | At restart |
+| AI provider | Claude, DeepSeek, OpenAI, **Local model** (one running on your computer, see [A model on your computer](#a-model-on-your-computer)), or another one you installed. | At restart |
+| API key | Stored in your system's keychain, never in a file. Leave empty to keep the current one. **Local model** needs none. | At restart |
 | Model | The list shows each model's price per million tokens. | At the next step |
 | Model for memory upkeep | A cheaper model for summarizing long conversations. | At the next step |
 | Suggest my next message | Off by default. After a reply in a chat, a guess at what you will send next shows grey in the message box; **Tab** takes it, typing drops it. One small call to the memory upkeep model each time; never in the Ambient view. Kept in `desktop.json`. | At the next reply |
@@ -185,6 +185,52 @@ providers' list prices. When it is reached, Kaden stops the current step and ref
 ones until you raise the limit. The settings screen shows what has been spent so far.
 
 ## Where settings live
+## A model on your computer
+
+**Local model** uses a model served on your own computer, so nothing you write leaves it
+and nothing is charged: its price shows as $0, and spending limits never stop it. Kaden
+talks to [llama.cpp](https://github.com/ggml-org/llama.cpp)'s `llama-server` at
+`http://localhost:8080`, its default address. You start the server yourself, before
+Kaden, and it holds the model in memory until you stop it.
+
+For example, Qwen4-35B-A3B on a computer with 8 GB of graphics memory and 32 GB of RAM.
+It is a mixture of experts: only about 3B of its 35B parameters work on each token, so
+the rest can sit in RAM and it still answers at a usable speed:
+
+```bash
+llama-server -hf unsloth/Qwen4-35B-A3B-GGUF:UD-Q3_K_XL --jinja -c 65536 --n-cpu-moe 99
+```
+
+- `UD-Q3_K_XL` is the 3-bit version, about 31 GB to download; part of it stays on disk
+  and is read as needed. With more memory, `UD-Q4_K_XL` (36 GB) is a little better.
+- `-c` is how much of a conversation the model reads at once. Kaden reads it from the
+  server and summarizes a conversation before it is reached. More takes more memory.
+- `--n-cpu-moe` keeps the experts of that many layers in RAM (99: all of them). Lowering it
+  puts more on the graphics card, which is faster, as long as they fit there.
+- `--jinja` lets the model use tools. Pictures (screenshots, attachments) work when the
+  server has the model's vision file, which `-hf` downloads with it; without it, Kaden
+  sends pictures as a line of text.
+
+Then choose **Local model** under **AI provider** and **Restart now**. The model is the
+one the server runs.
+
+Another server that speaks the OpenAI API (Ollama, LM Studio, vLLM) works too: set its
+address in [`config.toml`](#configtoml). Only `llama-server` tells Kaden how much the model
+reads at once, so give that for others:
+
+```toml
+[core]
+factory = "kaden.core.openai_compat:local_factory"
+
+[core.options]
+base_url = "http://localhost:11434/v1"   # Ollama; LM Studio: http://localhost:1234/v1
+
+[core.options.models."qwen4:35b-a3b"]    # the model's name as the server lists it
+context_window = 65536
+```
+
+If the server asks for a key (`llama-server --api-key`), set `LLAMA_API_KEY`.
+
 
 Everything is in Kaden's data folder, `~/.kaden` (or `--data-dir`, or `$KADEN_DATA_DIR`):
 
@@ -317,6 +363,6 @@ cache_control = { type = "ephemeral", ttl = "1h" }
 ## API keys
 
 Kaden looks for a key in the environment first (`ANTHROPIC_API_KEY`, `DEEPSEEK_API_KEY`,
-`OPENAI_API_KEY`), then in the keychain where the settings screen stores it. Keys never go
+`OPENAI_API_KEY`, `LLAMA_API_KEY`), then in the keychain where the settings screen stores it. Keys never go
 into Kaden's files or logs. Variables of tool servers are kept in the keychain too, as
 `mcp/<server>/<NAME>`.

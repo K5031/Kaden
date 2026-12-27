@@ -44,6 +44,7 @@ kaden-desktop = "kaden.window:main"  # the desktop app (needs the desktop extra)
 [project.entry-points."kaden.cores"]
 anthropic = "kaden.core.anthropic:factory"
 deepseek = "kaden.core.openai_compat:deepseek_factory"
+local = "kaden.core.openai_compat:local_factory"
 openai = "kaden.core.openai_compat:openai_factory"
 
 [project.entry-points."kaden.memories"]

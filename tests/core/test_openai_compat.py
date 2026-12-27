@@ -655,3 +655,116 @@ class TestDeepSeekLive(CoreSuite):
         driver = DeepSeekLiveDriver()
         yield driver
         await driver.core.aclose()
+
+
+# ── Local profile (llama.cpp's llama-server) ─────────────────────────────
+
+QWEN = "unsloth/Qwen4-35B-A3B-GGUF:UD-Q3_K_XL"  # the id llama-server gives a model from -hf
+
+
+def llama_server(stub: StubProvider, *, vision: bool = True, props: bool = True) -> None:
+    """What llama-server answers: /v1/models with only the training context, under `meta`,
+    and /props with what it serves."""
+    stub.routes["/v1/models"] = lambda r: httpx2.Response(200, json={"object": "list", "data": [
+        {"id": QWEN, "object": "model", "created": 1, "owned_by": "llamacpp",
+         "meta": {"n_ctx_train": 1_048_576, "n_params": 35_000_000_000}}]})
+    if props:
+        serve_props(stub, vision=vision)
+    else:
+        stub.routes["/props"] = lambda r: httpx2.Response(404, json={"error": "not found"})
+
+
+def serve_props(stub: StubProvider, *, vision: bool = True) -> None:
+    stub.routes["/props"] = lambda r: httpx2.Response(200, json={
+        "default_generation_settings": {"n_ctx": 32_768, "params": {}},
+        "total_slots": 1, "model_path": "/models/qwen4.gguf",
+        "modalities": {"vision": vision, "audio": False}})
+
+
+class LocalDriver(DeepSeekDriver):
+    def __init__(self, **config) -> None:
+        OpenAIDriver.__init__(self, profile="local", **config)
+        serve_props(self.stub)
+
+    def queue_context_overflow(self):
+        # llama-server's wording: an exceed_context_size_error, with the counts.
+        self.stub.queue(Reply(status=400, json_body={"error": {
+            "code": 400, "message": "request (40000 tokens) exceeds the available context "
+                                    "size (32768 tokens), try increasing it",
+            "type": "exceed_context_size_error", "n_prompt_tokens": 40000, "n_ctx": 32768}}))
+
+
+class TestLocalConformance(CoreSuite):
+    @pytest.fixture
+    async def driver(self):
+        driver = LocalDriver()
+        yield driver
+        await driver.core.aclose()
+
+
+@pytest.fixture
+async def local():
+    driver = LocalDriver()
+    yield driver
+    await driver.core.aclose()
+
+
+async def test_local_models_have_the_served_context_and_no_price(local: LocalDriver) -> None:
+    llama_server(local.stub)
+    [qwen] = await local.core.list_models()
+    assert qwen.id == QWEN and qwen.context_window == 32_768  # served, not trained on
+    assert (qwen.input_usd_per_mtok, qwen.output_usd_per_mtok,
+            qwen.cached_input_usd_per_mtok) == (0, 0, 0)
+    assert qwen.sees_images
+
+
+async def test_local_model_without_vision_gets_pictures_as_text(local: LocalDriver) -> None:
+    llama_server(local.stub, vision=False)
+    [qwen] = await local.core.list_models()
+    assert not qwen.sees_images
+    picture = Image("aGk=", "image/png", path="/tmp/shot.png")
+    local.queue_text()
+    await collect(local.core, InferenceRequest(QWEN, "", [Message(
+        "u", Role.USER, (Text("look"), picture), time.time())], []))
+    assert isinstance(local.stub.bodies[-1]["messages"][-1]["content"], str)
+
+
+async def test_a_local_server_without_props(local: LocalDriver) -> None:
+    """Ollama and LM Studio have no /props: the models still list, the context window comes
+    from the configuration."""
+    llama_server(local.stub, props=False)
+    [qwen] = await local.core.list_models()
+    assert qwen.context_window is None and qwen.sees_images
+    configured = LocalDriver(models={QWEN: {"context_window": 8192, "input_usd_per_mtok": 1.0,
+                                            "output_usd_per_mtok": 2.0}})
+    llama_server(configured.stub)
+    [qwen] = await configured.core.list_models()
+    assert qwen.context_window == 8192  # the configuration wins over /props
+    assert (qwen.input_usd_per_mtok, qwen.output_usd_per_mtok) == (1.0, 2.0)
+    await configured.core.aclose()
+
+
+async def test_local_replays_reasoning_and_thinks_less_for_maintenance(
+        local: LocalDriver) -> None:
+    [sent] = await sent_assistants(local, [
+        user("q"), assistant(Reasoning("because", model=MODEL), Text("a")), user("again")])
+    assert sent["reasoning_content"] == "because"
+    assert "chat_template_kwargs" not in local.stub.bodies[-1]
+    await sent_assistants(local, [user("summarize")], maintenance=True)
+    assert local.stub.bodies[-1]["chat_template_kwargs"] == {"enable_thinking": False}
+
+
+async def test_local_factory(tmp_path, monkeypatch) -> None:
+    from kaden.core.openai_compat import local_factory
+
+    monkeypatch.delenv("LLAMA_API_KEY", raising=False)
+    monkeypatch.setenv("OPENAI_API_KEY", "sentinel-openai-key")
+    monkeypatch.setenv("OPENAI_BASE_URL", "https://api.openai.com/v1")
+    core = local_factory({}, InstancePaths(tmp_path))
+    assert str(core._client.base_url) == "http://localhost:8080/v1/"
+    assert core._client.api_key != "sentinel-openai-key"
+    assert getattr(local_factory, "key_name", None) is None  # Settings asks for no key
+    await core.aclose()
+    core = local_factory({"base_url": "http://localhost:11434/v1"}, InstancePaths(tmp_path))
+    assert str(core._client.base_url) == "http://localhost:11434/v1/"
+    await core.aclose()

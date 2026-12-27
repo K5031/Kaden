@@ -73,7 +73,7 @@ Open them with **Ctrl+,** in the box, or **Settings…** from the tray icon's me
 |---|---|
 | **Ambient** | Their name, who they are, their model, and the daily amount their own time may cost. A model change applies when Ambient restarts. |
 | **Permissions** | What Ambient may do without asking (applies when it restarts), and the answers it has kept (**Always** and **Never**). Loosening either asks you first. |
-| **Provider** | The AI provider, its API key and the model. A change of provider or key applies after a restart. The model is Ambient's while **Ambient → Model** is **Same as Kaden's**, from Ambient's next start. |
+| **Provider** | The AI provider, its API key (none for **Local model**, see [A model on your computer](settings.md#a-model-on-your-computer)) and the model. A change of provider or key applies after a restart. The model is Ambient's while **Ambient → Model** is **Same as Kaden's**, from Ambient's next start. |
 | **Voice** | Read replies aloud, listen instead of typing, and the voice. Speech runs on your computer. |
 | **Mascot** | A [mascot](desktop-app.md#a-mascot-on-your-desktop) on the desktop: which one, its height, whether it shows what Ambient says, and whether it stays above other windows. |
 | **Keys** | The key that shows or hides Kaden anywhere (set in your desktop's dialog), and the keys in the box. |

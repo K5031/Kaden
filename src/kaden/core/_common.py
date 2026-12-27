@@ -28,7 +28,8 @@ from kaden.api import (
 ERROR_STATUSES = frozenset(ToolStatus) - {ToolStatus.OK, ToolStatus.BACKGROUNDED}
 # What providers say when a request is longer than the model takes; there is no common code.
 _OVERFLOW_MESSAGES = ("maximum context length", "context length", "context window",
-                      "too many tokens", "prompt is too long", "exceed context limit")
+                      "too many tokens", "prompt is too long", "exceed context limit",
+                      "available context size")  # llama.cpp
 
 
 @dataclass(frozen=True, slots=True)

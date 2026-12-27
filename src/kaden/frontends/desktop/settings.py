@@ -61,6 +61,7 @@ from kaden.frontends.common import (
     MODULE_LABELS,
     PERMISSION_LABELS,
     UNCHANGED,
+    asks_for_key,
     dollars,
     loosening,
     mcp_server,
@@ -1002,7 +1003,7 @@ class SettingsDialog(QDialog):
                         if kind in settings.modules}
         self.modules["core"].currentIndexChanged.connect(self._core_changed)
         self.api_key = QLineEdit(echoMode=QLineEdit.EchoMode.Password)
-        self.api_key.setPlaceholderText("Leave empty to keep the current key")
+        self._key_needed()
         self.model = QComboBox()
         self.light = QComboBox()
         self.light.addItem("Same as the main model", None)
@@ -1217,6 +1218,13 @@ class SettingsDialog(QDialog):
         self.model.setEnabled(not switching and self.has_models)
         self.light.setEnabled(not switching and self.has_models)
         self.model_note.setVisible(switching)
+        self._key_needed()
+
+    def _key_needed(self) -> None:
+        needed = asks_for_key(self.settings.modules["core"], self.modules["core"].currentData())
+        self.api_key.setEnabled(needed)
+        self.api_key.setPlaceholderText("Leave empty to keep the current key" if needed
+                                        else "Not needed")
 
     def form(self) -> SettingsForm:
         return SettingsForm(

@@ -79,7 +79,8 @@ def scripted(monkeypatch: pytest.MonkeyPatch, *scripts: Any) -> None:
 
 def test_installed_modules_are_the_entry_points_that_load():
     cores = {m.id: m for m in installed("core")}
-    assert {"anthropic", "deepseek", "openai", "first", "second", "keyless"} == set(cores)
+    assert {"anthropic", "deepseek", "local", "openai", "first", "second", "keyless"} == set(cores)
+    assert (cores["local"].name, cores["local"].key_name) == ("Local model", None)
     assert (cores["first"].name, cores["first"].key_name) == ("First AI", "FIRST_API_KEY")
     assert (cores["keyless"].name, cores["keyless"].key_name) == ("keyless", None)
     frontends = {m.id: m.kind for m in installed("frontend")}

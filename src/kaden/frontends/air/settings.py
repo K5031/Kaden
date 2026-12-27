@@ -38,6 +38,7 @@ from PySide6.QtWidgets import (
 )
 
 from kaden.api import (
+    ModuleChoice,
     PermissionPolicy,
     PermissionRule,
     RuntimeAPI,
@@ -47,6 +48,7 @@ from kaden.api import (
 from kaden.frontends.air.box import ACTIONS
 from kaden.frontends.common import (
     PERMISSION_LABELS,
+    asks_for_key,
     loosening,
     model_label,
     module_options,
@@ -333,6 +335,9 @@ class SettingsWindow(QDialog):
             self.model.addItem(settings.model, settings.model)
         _choose(self.model, settings.model)
         form = _form()
+        if core is not None:
+            self.core.currentIndexChanged.connect(lambda: self._key_needed(core))
+            self._key_needed(core)
         form.addRow("AI provider", self.core)
         form.addRow("API key", self.api_key)
         form.addRow("Model", self.model)
@@ -343,6 +348,11 @@ class SettingsWindow(QDialog):
             "The provider and the key apply after a restart. The model is Ambient's while "
             "it has none of its own, from its next start. The key is kept in your "
             "system's keychain."))
+
+    def _key_needed(self, core: ModuleChoice) -> None:
+        needed = asks_for_key(core, self.core.currentData())
+        self.api_key.setEnabled(needed)
+        self.api_key.setPlaceholderText("Unchanged" if needed else "Not needed")
 
     def _voice(self) -> QScrollArea:
         voice = self.voice

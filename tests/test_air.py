@@ -825,3 +825,26 @@ def test_qt_is_set_up_once_per_process_by_one_frontend(qapp, monkeypatch):
         assert addons.relaunch
     finally:
         qapp.setProperty(loop.LOOK, previous)
+
+
+async def test_a_provider_without_a_key_asks_for_none(make, qapp):
+    """A local model needs no key: the field is off while it is the chosen provider."""
+    from dataclasses import replace
+
+    from kaden.api import ModuleChoice, ModuleInfo
+    from kaden.frontends.air.settings import SettingsWindow, read
+
+    h: Harness = await make()
+    await h.start()
+    shown = await read(h.runtime)
+    cores = ModuleChoice("claude", "claude", [
+        ModuleInfo("claude", "Claude", "ANTHROPIC_API_KEY", True),
+        ModuleInfo("local", "Local model")])
+    shown = replace(shown, settings=replace(
+        shown.settings, modules={**shown.settings.modules, "core": cores}))
+    window = SettingsWindow(h.runtime, FakeLife(), shown)
+    assert window.api_key.isEnabled()
+    window.core.setCurrentIndex(window.core.findData("local"))
+    assert not window.api_key.isEnabled()
+    window.core.setCurrentIndex(window.core.findData("claude"))
+    assert window.api_key.isEnabled()

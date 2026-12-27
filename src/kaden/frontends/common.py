@@ -406,6 +406,11 @@ def module_options(choice: ModuleChoice) -> list[tuple[str, str]]:
     return options
 
 
+def asks_for_key(choice: ModuleChoice, module_id: str | None) -> bool:
+    """Whether the Core `module_id` takes a key (a local model takes none)."""
+    return next((m.key_name is not None for m in choice.installed if m.id == module_id), True)
+
+
 def module_name(choice: ModuleChoice, module_id: str | None) -> str:
     return next((m.name for m in choice.installed if m.id == module_id), module_id or "custom")
 

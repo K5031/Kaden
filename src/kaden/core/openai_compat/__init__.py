@@ -6,7 +6,7 @@ import json
 import math
 import uuid
 from collections.abc import AsyncIterator, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 import httpx2
@@ -87,6 +87,10 @@ class Profile:
     reasoning_input_field: str | None = None  # assistant field that replays reasoning
     images: bool = True  # its models take images; False: an attached one goes as a line
     maintenance_options: Mapping[str, Any] = field(default_factory=dict)  # under `options`
+    free: bool = False  # its models cost nothing unless `models` gives them prices
+    # Path at the server's root describing what it serves (llama.cpp's /props): the context
+    # window one request may use and whether the model sees pictures.
+    server_props: str | None = None
 
 
 # Prices are the peak rates of 2026-10-30: off-peak is half, and ModelInfo holds one price.
@@ -109,6 +113,15 @@ _PROFILES = {
         images=False,
         maintenance_options={"thinking": {"type": "disabled"}},
     ),
+    # llama.cpp's llama-server on its default port; Qwen's templates take enable_thinking.
+    "local": Profile(
+        base_url="http://localhost:8080/v1",
+        api_key_env="LLAMA_API_KEY",
+        reasoning_input_field="reasoning_content",
+        maintenance_options={"chat_template_kwargs": {"enable_thinking": False}},
+        free=True,
+        server_props="/props",
+    ),
 }
 
 
@@ -128,10 +141,16 @@ def openai_factory(options: dict[str, Any], paths: InstancePaths) -> OpenAICompa
     return OpenAICompatCore(**{"profile": "openai", **options})
 
 
+def local_factory(options: dict[str, Any], paths: InstancePaths) -> OpenAICompatCore:
+    """A model served on this computer (the local profile); options as for factory."""
+    return OpenAICompatCore(**{"profile": "local", **options})
+
+
 deepseek_factory.display_name = "DeepSeek"  # type: ignore[attr-defined]
 deepseek_factory.key_name = "DEEPSEEK_API_KEY"  # type: ignore[attr-defined]
 openai_factory.display_name = "OpenAI"  # type: ignore[attr-defined]
 openai_factory.key_name = "OPENAI_API_KEY"  # type: ignore[attr-defined]
+local_factory.display_name = "Local model"  # type: ignore[attr-defined]
 
 
 class OpenAICompatCore(Core):
@@ -163,17 +182,37 @@ class OpenAICompatCore(Core):
         self._models = merged_configs(self._profile.models, model_configs(models))
         self._max_tokens_param = max_tokens_param
         self._stream_usage = stream_usage
+        self._images = self._profile.images  # narrowed by what the server says it serves
 
     async def list_models(self) -> Sequence[ModelInfo]:
         try:
             models = [m async for m in self._client.models.list()]
         except (openai.APIError, httpx2.TransportError) as e:
             raise _map_error(e) from e
-        return [configured(ModelInfo(id=m.id, name=m.id, context_window=_extra_int(
-                               m, _CONTEXT_WINDOW_FIELDS), max_output_tokens=_extra_int(
-                               m, _MAX_OUTPUT_FIELDS), sees_images=self._profile.images),
-                           self._models.get(m.id))
-                for m in models]
+        props = await self._server_props()
+        served = props.get("default_generation_settings", {}).get("n_ctx")
+        vision = props.get("modalities", {}).get("vision")
+        if isinstance(vision, bool):
+            self._images = self._profile.images and vision
+        infos = [configured(ModelInfo(
+                     id=m.id, name=m.id,
+                     context_window=served if isinstance(served, int) else _extra_int(
+                         m, _CONTEXT_WINDOW_FIELDS),
+                     max_output_tokens=_extra_int(m, _MAX_OUTPUT_FIELDS),
+                     sees_images=self._images), self._models.get(m.id))
+                 for m in models]
+        return [_free(info) for info in infos] if self._profile.free else infos
+
+    async def _server_props(self) -> dict[str, Any]:
+        """The profile's server_props, or {} where the server has none (Ollama, LM Studio)."""
+        if self._profile.server_props is None:
+            return {}
+        root = str(self._client.base_url).rstrip("/").removesuffix("/v1")
+        try:
+            props = await self._client.get(root + self._profile.server_props, cast_to=object)
+        except (openai.APIError, httpx2.TransportError):
+            return {}
+        return props if isinstance(props, dict) else {}
 
     async def stream(self, request: InferenceRequest) -> AsyncIterator[CoreEvent]:
         options = self._options
@@ -183,7 +222,7 @@ class OpenAICompatCore(Core):
             "model": request.model,
             "messages": to_messages(request.system, request.messages,
                                     reasoning_field=self._profile.reasoning_input_field,
-                                    model=request.model, images=self._profile.images),
+                                    model=request.model, images=self._images),
             "extra_body": request_options(options, self._models.get(request.model)),
         }
         if request.tools:
@@ -229,6 +268,13 @@ def _client(profile: Profile, api_key: str | None, base_url: str | None) -> open
     return openai.AsyncOpenAI(
         api_key=api_key, base_url=base_url or profile.base_url,
         default_headers={"OpenAI-Organization": openai.Omit(), "OpenAI-Project": openai.Omit()})
+
+
+def _free(info: ModelInfo) -> ModelInfo:
+    """`info` with a price of 0 wherever none is configured."""
+    return replace(info, **{name: 0.0 for name in (
+        "input_usd_per_mtok", "output_usd_per_mtok", "cached_input_usd_per_mtok")
+        if getattr(info, name) is None})
 
 
 def _extra_int(model: Any, names: Sequence[str]) -> int | None:

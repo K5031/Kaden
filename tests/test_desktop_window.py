@@ -71,6 +71,7 @@ from kaden.runtime.config import RuntimeConfig
 from kaden.runtime.setup import SetupRuntime
 from tests.conftest import Harness, eventually, skip_windows_on_mac_ci
 from tests.fakes.core import Step, call
+from tests.fakes.settings import settings as fake_settings
 from tests.fakes.tools import FakeTools
 
 RUNNING = {"core": "first", "memory": "fake-memory", "tools": "fake-tools",
@@ -1659,6 +1660,17 @@ async def test_deleting_a_conversation_deletes_its_sub_sessions(make, qapp, tmp_
     delete.click()
     await eventually(lambda: not sessions.sessions, timeout=20)
     assert not child.data_dir.exists()
+
+
+async def test_settings_ask_no_key_for_a_provider_without_one(make, qapp):
+    """A local model needs no key: the field is off while it is the chosen provider."""
+    h: Harness = await make()
+    await h.start()
+    window, controller, _ = await open_window(h)
+    dialog = SettingsDialog(window, h.runtime, controller, fake_settings(), [], 0.0)
+    assert dialog.api_key.isEnabled()  # Claude
+    dialog.modules["core"].setCurrentIndex(dialog.modules["core"].findData("local"))
+    assert not dialog.api_key.isEnabled()
 
 
 async def test_settings_has_sections_with_memory_and_tool_servers(make, qapp):
