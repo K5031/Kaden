@@ -96,7 +96,7 @@ class CompactionConfig:
 
     trigger_fraction: float = 0.9  # compact once summary + active verbatim context exceed this
     # Share of active tokens moved into the summary: all but the newest tenth, which stays
-    # word for word (.agents/notes/implemented/2026-12-02-summaries-that-resume-the-work.md).
+    # word for word (.agents/notes/compaction.md#summaries-that-resume-the-work).
     remove_fraction: float = 0.9
     summary_fraction: float = 0.05  # rolling-summary budget
     long_term_fraction: float = 0.05  # budget for the profile and the notes' index

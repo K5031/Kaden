@@ -1,5 +1,5 @@
 """The agent's expressions: a tool whose calls a frontend drawing the agent shows
-(.agents/notes/implemented/2026-11-30-the-lifes-expressions.md)."""
+(.agents/notes/the-life.md#the-lifes-expressions)."""
 
 from __future__ import annotations
 

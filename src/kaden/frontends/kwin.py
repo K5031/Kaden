@@ -2,7 +2,7 @@
 above the rest, open where it was) KWin does for Kaden's windows (the mascot, Air's box),
 by a script Kaden loads into it over D-Bus once a session (kwin_windows.js). Nothing is written to KWin's
 settings; the script is gone when the session ends. See
-.agents/notes/implemented/2026-11-21-a-desktop-mascot.md."""
+.agents/notes/mascot.md#a-desktop-mascot."""
 
 from __future__ import annotations
 

@@ -1,7 +1,7 @@
 """The agent's expression, for the built-in Tools: a call names one of EXPRESSIONS, which a
 frontend that draws the agent (the desktop mascot) shows for a moment. The tool only
 answers; the frontend follows its calls (ToolSpec.expression). See
-.agents/notes/implemented/2026-11-30-the-lifes-expressions.md."""
+.agents/notes/the-life.md#the-lifes-expressions."""
 
 from __future__ import annotations
 

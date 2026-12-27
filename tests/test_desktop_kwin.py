@@ -1,6 +1,6 @@
 """Keeping Kaden's windows on top on KDE Wayland (the mascot, Air's box), and the mascot
 where it was left: a KWin script loaded over D-Bus
-(.agents/notes/implemented/2026-11-21-a-desktop-mascot.md)."""
+(.agents/notes/mascot.md#a-desktop-mascot)."""
 
 from __future__ import annotations
 

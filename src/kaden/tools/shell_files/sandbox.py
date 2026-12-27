@@ -1,6 +1,6 @@
 """The sandbox a shell command runs in without asking: bubblewrap on Linux, Seatbelt
 (`sandbox-exec`) on macOS, behind one interface. What it lets a command reach is the
-table in .agents/notes/implemented/2026-11-26-a-sandbox-on-each-system.md: the work
+table in .agents/notes/permissions.md#a-sandbox-on-each-system: the work
 folder (read and write), its own temporary folder, the files the user attached (read),
 the system (read) and the network; not the home folders, /tmp, the login session's
 services (the keychain among them) or the local services' sockets."""

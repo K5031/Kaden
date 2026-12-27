@@ -1,5 +1,5 @@
 """Suggested next messages: the maintenance model's guess at what the user will send next,
-for a frontend to offer (.agents/notes/implemented/2026-11-29-suggested-next-messages.md)."""
+for a frontend to offer (.agents/notes/asking-the-user.md#suggested-next-messages)."""
 
 from __future__ import annotations
 

@@ -2,8 +2,8 @@
 switch `spectator`), a life keeps watching their screen. It looks every LOOK_S and gives
 the screen once it changed and then settled, compared with the last one it gave, so slow
 change adds up; the life decides itself what to make of it. See
-.agents/notes/implemented/2026-11-23-spectator.md and
-.agents/notes/implemented/2026-11-30-the-life-judges-the-screen-itself.md."""
+.agents/notes/spectator.md#watching-the-users-screen and
+.agents/notes/the-life.md#the-life-judges-the-screen-itself."""
 
 from __future__ import annotations
 

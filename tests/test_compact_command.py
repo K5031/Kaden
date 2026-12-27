@@ -1,5 +1,5 @@
 """/compact: the user compacts the conversation now, saying what to keep, as in Claude Code
-(.agents/notes/implemented/2026-12-02-compaction-as-claude-codes.md)."""
+(.agents/notes/compaction.md#compaction-as-claude-codes)."""
 
 from __future__ import annotations
 

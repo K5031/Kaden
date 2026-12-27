@@ -19,13 +19,13 @@ Python 3.14 (`requires-python >= 3.12`), asyncio, uv, pytest + pytest-asyncio, r
 - Each instance writes a JSONL event log of runtime decisions (state changes, tool starts, stops, budget checks).
 
 ## Ambiguity
-If the spec or `api.py` is ambiguous, contradictory or wrong, do not silently work around it. Record it as a proposed Agent Note (what, where, proposed fix) and continue with the most reasonable reading.
+If the spec or `api.py` is ambiguous, contradictory or wrong, do not silently work around it. Record it as a proposed decision in the Agent Note of its feature (what, where, proposed fix) and continue with the most reasonable reading.
 
 ## Documentation
 `docs/` is the user wiki: concise, plain language, organized by what a reader wants to do. When a change alters user-facing behavior (commands, keys, settings, defaults, limits), update the affected page in the same change. Working records go in `.agents/`, never in `docs/`.
 
 ## Agent Notes
-Design decisions live in `.agents/notes/` as **Agent Notes**: the why and what was given up, which code and docs can't carry. Read `.agents/notes/README.md` before writing or changing one. Before changing architecture, adding a dependency or switching approach, search the notes; if the change contradicts an accepted decision, flag it and ask.
+Design decisions live in `.agents/notes/` as **Agent Notes**, one per feature (`air.md`, `voice.md`): the why and what was given up, which code and docs can't carry. Read `.agents/notes/README.md` before writing or changing one. Before changing architecture, adding a dependency or switching approach, read the note of the feature; if the change contradicts an implemented decision, flag it and ask.
 
 `.agents/` holds only the notes, `skills/` (workflows, also at `.claude/skills/`) and `todo.md` (what is wanted and not started). No running logs: a choice that needs its reason kept goes in the note of its feature.
 
@@ -36,7 +36,7 @@ Each module is a folder named after it in the folder for its kind (`src/kaden/<k
 Professional, typed, concise. Comments only where needed to understand the code.
 
 ## Committing
-Follow the `kaden-commit` skill (`.agents/skills/kaden-commit/SKILL.md`): a fresh subagent reviews the diff first, then the checks (the full suite and ruff; only the notes test for a Markdown-only change), then the commit. In your summary, name findings you did not fix and why.
+Follow the `kaden-commit` skill (`.agents/skills/kaden-commit/SKILL.md`): a fresh subagent reviews when the change is large or every tenth commit, then the checks (the full suite and ruff; only the notes test for a Markdown-only change), then the commit. In your summary, name findings you did not fix and why.
 
 ## Commands
 - `uv run pytest`

@@ -1,6 +1,6 @@
 """Idle compaction: a long conversation left idle is compacted just before the provider's
 prompt cache expires, by a request that continues the conversation's own (see
-.agents/notes/implemented/2026-11-28-claude-code-style-idle-compaction.md)."""
+.agents/notes/compaction.md#claude-code-style-idle-compaction)."""
 
 from __future__ import annotations
 

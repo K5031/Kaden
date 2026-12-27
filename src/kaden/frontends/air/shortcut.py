@@ -3,7 +3,7 @@ portal (org.freedesktop.portal.GlobalShortcuts). The desktop owns the key: Kaden
 shortcut with none of its own, and the user chooses the key in the desktop's dialog
 (`GlobalShortcut.configure`). KDE keeps the key it was first given, so a key proposed by
 Kaden could not be changed from Kaden later. See
-.agents/notes/implemented/2026-12-24-a-minimal-frontend.md."""
+.agents/notes/air.md#a-global-shortcut."""
 
 from __future__ import annotations
 

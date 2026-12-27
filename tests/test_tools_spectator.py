@@ -1,6 +1,6 @@
 """Spectator's screen watch: it looks every few seconds and gives the screen once it changed
 and settled, compared with the last one it gave
-(.agents/notes/implemented/2026-11-23-spectator.md)."""
+(.agents/notes/spectator.md#watching-the-users-screen)."""
 
 from __future__ import annotations
 

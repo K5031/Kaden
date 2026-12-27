@@ -2440,7 +2440,7 @@ def suggested(h: Harness) -> int:
 
 
 async def test_a_chat_suggests_the_next_message_when_asked_to_and_tab_takes_it(make, qapp):
-    """(.agents/notes/implemented/2026-11-29-suggested-next-messages.md)"""
+    """(.agents/notes/asking-the-user.md#suggested-next-messages)"""
     h: Harness = await make()
     h.core.maintenance = guessing("Run the tests")
     h.core.add(Step(text="Fixed. Shall I run the tests?"), Step(text="Fine."))
@@ -5194,7 +5194,7 @@ async def test_made_while_it_wakes_waits_for_it(make, qapp, tmp_path):
 
 
 async def test_the_tools_pane_lists_its_watches(make, qapp):
-    """(.agents/notes/implemented/2026-11-29-watches-the-user-sees.md)"""
+    """(.agents/notes/watches.md#watches-the-user-sees)"""
     from kaden.api import ToolOutput, ToolSpec
 
     news: asyncio.Queue[str] = asyncio.Queue()

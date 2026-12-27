@@ -1,6 +1,6 @@
 """The desktop mascot: a small character in a window of its own on the desktop, showing
 what Kaden is doing, from a mascot pack the user chose (a folder of pictures). See
-.agents/notes/implemented/2026-11-21-a-desktop-mascot.md."""
+.agents/notes/mascot.md#a-desktop-mascot."""
 
 from __future__ import annotations
 

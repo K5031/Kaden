@@ -1,6 +1,6 @@
 """Air: Kaden as one input box, for Ambient only. What Ambient says shows under the box
 and fades; everything else is in its settings. See
-.agents/notes/implemented/2026-12-24-a-minimal-frontend.md.
+.agents/notes/air.md.
 
 It hosts the life (frontends/life.py) as the desktop app does; the instance's own runtime
 only hosts it and holds the settings. Its factory names the event loop it runs on (`run`

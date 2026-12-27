@@ -1,5 +1,5 @@
 """Panels a Tools module declares: what it keeps, shown beside the conversation, read-only
-(.agents/notes/implemented/2026-11-27-panels-tools-modules-declare.md)."""
+(.agents/notes/modules.md#panels-a-tools-module-declares)."""
 
 from __future__ import annotations
 

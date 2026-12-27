@@ -1,5 +1,5 @@
 """What Continuous made: a pane beside its view of the files in its folder. See
-.agents/notes/implemented/2026-11-29-what-it-made.md."""
+.agents/notes/progress.md#what-it-made."""
 
 from __future__ import annotations
 

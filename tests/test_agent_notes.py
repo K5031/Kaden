@@ -1,5 +1,6 @@
-"""Agent Notes keep the format .agents/notes/README.md gives them: the header, the status
-their folder says, the sections of that folder, and links that resolve."""
+"""Agent Notes keep the format .agents/notes/README.md gives them: one note per feature,
+each decision with its status and the sections that status needs, and links that
+resolve."""
 
 from __future__ import annotations
 
@@ -21,26 +22,41 @@ NOT_IN_IMPLEMENTED = ("Proposal", "Acceptance criteria", "Risks", "Plan",
 LINK = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
 
 
-def notes() -> list[Path]:
-    return sorted(p for p in NOTES.rglob("*.md") if p != NOTES / "README.md")
+def feature_notes() -> list[Path]:
+    return sorted(p for p in NOTES.glob("*.md") if p != NOTES / "README.md")
 
 
-def headings(text: str) -> list[str]:
-    return [line[3:].strip() for line in text.splitlines() if line.startswith("## ")]
+def decisions(text: str) -> list[tuple[str, list[str]]]:
+    """Each `##` section: its title and its lines."""
+    found: list[tuple[str, list[str]]] = []
+    for line in re.sub(r"```.*?```", "", text, flags=re.DOTALL).splitlines():
+        if line.startswith("## "):
+            found.append((line[3:].strip(), []))
+        elif found:
+            found[-1][1].append(line)
+    return found
 
 
-@pytest.mark.parametrize("note", notes(), ids=lambda p: f"{p.parent.name}/{p.name}")
-def test_a_note_has_its_folders_header_and_sections(note: Path) -> None:
-    folder, text = note.parent.name, note.read_text()
-    assert note.parent.parent == NOTES and folder in SECTIONS, "not in a status folder"
-    assert re.fullmatch(r"\d{4}-\d{2}-\d{2}-[a-z0-9-]+\.md", note.name)
-    lines = text.splitlines()
-    assert lines[0].startswith("# Agent Note: ")
-    assert lines[2].startswith(f"Status: {folder} — ")
-    assert lines[2].removeprefix(f"Status: {folder} — ").strip(), "no reason given"
-    found = headings(text)
-    assert [h for h in found if h in SECTIONS[folder]] == list(SECTIONS[folder])
-    if folder == "implemented":
+@pytest.mark.parametrize("note", feature_notes(), ids=lambda p: p.name)
+def test_a_feature_note_has_a_title_and_decisions(note: Path) -> None:
+    assert re.fullmatch(r"[a-z0-9-]+\.md", note.name)
+    text = note.read_text()
+    assert re.match(r"# [^#\s]", text), "no title"
+    assert decisions(text), "no decision"
+
+
+@pytest.mark.parametrize("decision", [
+    pytest.param(d, id=f"{note.name}#{d[0]}")
+    for note in feature_notes() for d in decisions(note.read_text())])
+def test_a_decision_has_its_status_and_sections(decision: tuple[str, list[str]]) -> None:
+    _, lines = decision
+    first = next((line for line in lines if line.strip()), "")
+    status = re.fullmatch(r"Status: (\w+) — (.+)", first)
+    assert status and status.group(1) in SECTIONS, "no status line first"
+    found = [line[4:].strip() for line in lines if line.startswith("### ")]
+    assert [h for h in found if h in SECTIONS[status.group(1)]] == list(
+        SECTIONS[status.group(1)])
+    if status.group(1) == "implemented":
         assert not set(found) & set(NOT_IN_IMPLEMENTED)
 
 
@@ -79,4 +95,20 @@ def test_every_relative_link_resolves(document: Path) -> None:
         if not linked.exists() or (anchor and linked.suffix == ".md"
                                    and anchor not in anchors(linked)):
             broken.append(target)
+    assert not broken
+
+
+NOTE_PATH = re.compile(r"\.agents/notes/([\w/-]+\.md)(?:#([\w-]+))?")
+
+
+def code() -> list[Path]:
+    return sorted([*(ROOT / "src").rglob("*.py"), *(ROOT / "src").rglob("*.js"),
+                   *(ROOT / "tests").rglob("*.py")])
+
+
+@pytest.mark.parametrize("file", code(), ids=lambda p: str(p.relative_to(ROOT)))
+def test_every_note_named_in_code_exists(file: Path) -> None:
+    broken = [match.group(0) for match in NOTE_PATH.finditer(file.read_text())
+              if not (NOTES / match.group(1)).exists()
+              or (match.group(2) and match.group(2) not in anchors(NOTES / match.group(1)))]
     assert not broken

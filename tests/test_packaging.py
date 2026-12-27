@@ -1,5 +1,5 @@
 """What is published to PyPI: the package page and the packages
-(.agents/notes/proposed/2026-11-27-homebrew-and-pypi.md)."""
+(.agents/notes/releases.md#homebrew-and-pypi)."""
 
 from __future__ import annotations
 

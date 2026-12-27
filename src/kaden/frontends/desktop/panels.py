@@ -1,7 +1,7 @@
 """What the Tools modules keep and what the conversation watches, beside it: one pane, a
 collapsible section per panel (api.Panel, Tools.panels) under one for the watches
-(api.WatchInfo). See .agents/notes/implemented/2026-11-27-panels-tools-modules-declare.md
-and .agents/notes/implemented/2026-11-29-watches-the-user-sees.md."""
+(api.WatchInfo). See .agents/notes/modules.md#panels-a-tools-module-declares
+and .agents/notes/watches.md#watches-the-user-sees."""
 
 from __future__ import annotations
 

@@ -538,7 +538,7 @@ async def test_a_released_firing_never_comes_in(make):
 
 
 async def test_a_frontend_sees_the_conversations_watches_and_how_often_they_fired(make):
-    """(.agents/notes/implemented/2026-11-29-watches-the-user-sees.md)"""
+    """(.agents/notes/watches.md#watches-the-user-sees)"""
     from kaden.api import WatchesChanged
 
     source, tools = Source(), FakeTools()

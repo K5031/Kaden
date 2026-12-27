@@ -1,7 +1,7 @@
 # To do
 
-What is wanted and not started, for Kaden. A line each; when one is taken up it gets an
-Agent Note (`notes/proposed/`) and leaves this list.
+What is wanted and not started, for Kaden. A line each; when one is taken up it becomes a
+proposed decision in the note of its feature and leaves this list.
 
 ## Found while working
 
@@ -22,7 +22,7 @@ Agent Note (`notes/proposed/`) and leaves this list.
   Check first which firmware it runs and how it is reached (Wi-Fi API, serial,
   Bluetooth), and how this meets the avatar item below (both show Kaden's state).
 - **The mascot, later levels** (2026-11-28), after [the desktop
-  mascot](notes/implemented/2026-11-21-a-desktop-mascot.md): parts as layers (tail, ears and hair
+  mascot](notes/mascot.md#a-desktop-mascot): parts as layers (tail, ears and hair
   moving on their own); a rigged 2D model (Live2D-style: physics, lip sync with the voice,
   eyes on the cursor); live generated video from a reference image (heavy on the GPU,
   drifts over long sessions; models to check when taken up). A scene around it,
@@ -33,13 +33,13 @@ Agent Note (`notes/proposed/`) and leaves this list.
   drives and injected memories), and look first at why it stays quiet today (its prompt,
   its pace, what wakes it, its daily amount). Diagnosed 2026-11-29: a step that fell due
   while Kaden was closed was lost (fixed: [wakes Kaden was closed
-  for](notes/implemented/2026-11-29-wakes-kaden-was-closed-for.md)). Open: it chose a
+  for](notes/continuous.md#wakes-kaden-was-closed-for)). Open: it chose a
   routine of two messages a day itself (its memory note "reach out to K5", "about once or
   twice a day") and gives each wake about ten seconds; whether and how to change that
   without overriding its judgment is a question of philosophy, left for later.
 - **Following more kinds of things, the rest** (2026-11-24), for Ambient. Built-in
   watches on web pages, feeds and repositories were declined as too noisy; it writes its
-  own ([watches it writes itself](notes/implemented/2026-11-29-watches-it-writes-itself.md)).
+  own ([watches it writes itself](notes/watches.md#watches-it-writes-itself)).
   Spectator covers the screen. Plain facts
   about the world (time, weather) may come with a wake; what the user is doing does not,
   unless they turn Spectator on. Declined: a quota on its messages to the user, forced
