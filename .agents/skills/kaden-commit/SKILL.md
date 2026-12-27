@@ -24,12 +24,14 @@ description: Commit or push a change to Kaden. Use before every commit and every
 
 Push to `origin main` only when the user says so, and review first:
 
-1. **Review.** A fresh subagent reviews everything the push would send
-   (`git diff origin/main`, with `git log origin/main..` for the commits), given the diff
-   alone, not your conclusions (`/code-review`, or an agent), for bugs, redundant or dead
-   code, patches that work around a problem instead of fixing it, and breaks of the rules
-   in `AGENTS.md`. Text-only changes too. Keep it scoped to what changed.
+1. **Review.** `git fetch`, then a fresh subagent reviews what the push sends:
+   `git diff origin/main...HEAD`, with `git log origin/main..HEAD` for the commits
+   (`/code-review origin/main`, or an agent given that diff alone, not your conclusions),
+   for bugs, redundant or dead code, patches that work around a problem instead of fixing
+   it, and breaks of the rules in `AGENTS.md`. Text-only changes too. Keep it scoped to
+   what changed.
 2. **Fix what holds up.** Check each finding against the code before acting on it; a
    finding about behavior gets a test that fails without the fix. The fixes are a commit
-   of their own, made as above, before the push.
+   of their own, with the checks above; the user's go-ahead to push covers it, and it is
+   not reviewed again.
 3. **Push**, then the summary: name the review's findings you did not fix, and why.

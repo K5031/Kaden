@@ -35,7 +35,7 @@ Each module is a folder named after it in the folder for its kind (`src/kaden/<k
 ## Code style
 Professional, typed, concise. Comments only where needed to understand the code.
 
-## Committing
+## Committing and pushing
 Follow the `kaden-commit` skill (`.agents/skills/kaden-commit/SKILL.md`): before a commit, the checks (the full suite and ruff; only the notes test for a Markdown-only change); before a push, a fresh subagent reviews everything not yet pushed. In your summary after a push, name findings you did not fix and why.
 
 ## Commands
