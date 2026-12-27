@@ -355,4 +355,5 @@ Steps:
 
 - Is the scene right, or should it show something else (Continuous, voice, memory)?
 - Should the Ambient switch be in it (about 8 s more)?
+- The desktop app, or Air, which `kaden-desktop` opens by default ([one box for Ambient](air.md#one-box-for-ambient))?
 - GIF in the README with the MP4 linked, or the MP4 embedded with the GIF as fallback?

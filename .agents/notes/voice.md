@@ -89,8 +89,9 @@ connects it to the window, the controller's events, the microphone and the downl
   as it starts and reopens there if it changed: a switch is heard from the next sentence.
 - While Kaden speaks, the microphone is not listened to: without echo cancellation it
   would hear itself. Esc stops the speech and listens; what is left of that reply stays
-  unread, whoever set the agent going. With nothing being read, Esc stops the agent as
-  before.
+  unread, whoever set the agent going. With nothing being read, Esc stops the agent.
+  That is the desktop app's Esc; in Air, Esc folds the conversation or hides the box and
+  leaves the speech alone ([a global shortcut](air.md#a-global-shortcut)).
 - Tool steps and permission prompts work as in a typed conversation; a prompt waits for
   a click. With the speaker on, a typed message is answered aloud too.
 
@@ -230,7 +231,7 @@ models at speaking speed.
   desktop app, Voice → Add…, kept in the voice folder under the file's name); Kokoro's five named voices,
   light on the CPU. The provider picks the engine: another one frees the loaded engine
   and loads its own, at once while voice is on. Without the natural voice, Kokoro alone,
-  and no provider row. The life's own voice is one of the provider's: see [the life's
+  and in the desktop app no provider row (Air always shows it). The life's own voice is one of the provider's: see [the life's
   own voice](the-life.md#the-lifes-own-voice).
 - On an RTX 5060, it makes speech about twice as fast as it plays, in 3.7 GB of GPU
   memory; as each sentence is made while the one before plays, only the first of a reply

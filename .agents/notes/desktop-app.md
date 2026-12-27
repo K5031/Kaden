@@ -28,8 +28,9 @@ and raising or removing the spending limit need the user's confirmation first.
 
 #### Toolkit: PySide6 Qt Widgets on a qasync loop
 
-The app (`kaden.frontends.desktop`) is built on PySide6 (LGPL-3.0) Qt Widgets, without
-QtWebEngine. The asyncio loop is qasync's `QEventLoop`, so Qt and the runtime share one
+The app (`kaden.frontends.desktop`) is built on PySide6 (LGPL-3.0) Qt Widgets; its
+conversation needs no QtWebEngine, which only the board loads (the optional `board`
+extra, set up before the application in `desktop/loop.py`). The asyncio loop is qasync's `QEventLoop`, so Qt and the runtime share one
 loop on the main thread.
 
 - **One loop, no threads.** The desktop app's `run_on_qt` (`desktop/loop.py`) sets up the
@@ -44,10 +45,10 @@ loop on the main thread.
   timers killed on close); its docstring says why each is needed. Without the one on
   close, the test suite crashed about one full run in three.
 - **Rich text without a web engine.** `QTextBrowser.setMarkdown` renders Markdown, tables
-  and code blocks included, so no QtWebEngine is needed.
+  and code blocks included, so the conversation needs no web engine.
 - **Dependencies:** the `desktop` extra in `pyproject.toml`: PySide6 (essentials, and
-  addons for the voice's audio), `qasync`, `pygments`, and the voice's `sherpa-onnx` and
-  `numpy`.
+  addons for the voice's audio), `qasync`, `pygments`, `markdown-it-py` and
+  `mdit-py-plugins`, and the voice's `sherpa-onnx`, `sherpa-onnx-core` and `numpy`.
 
 #### Launching
 

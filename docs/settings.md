@@ -45,7 +45,8 @@ after the restart.
 
 **A different Memory is a different archive.** Your conversations and long-term memory stay
 where they are, but are not shown while another Memory is used; they come back when you
-switch back. The settings screen asks before saving such a change.
+switch back. That is why no settings screen offers it: Memory is chosen in `config.toml`
+only.
 
 ## When Kaden cannot start
 
@@ -184,7 +185,6 @@ The limit counts everything spent in this data folder, across all conversations,
 providers' list prices. When it is reached, Kaden stops the current step and refuses new
 ones until you raise the limit. The settings screen shows what has been spent so far.
 
-## Where settings live
 ## A model on your computer
 
 **Local model** uses a model served on your own computer, so nothing you write leaves it
@@ -231,6 +231,7 @@ context_window = 65536
 
 If the server asks for a key (`llama-server --api-key`), set `LLAMA_API_KEY`.
 
+## Where settings live
 
 Everything is in Kaden's data folder, `~/.kaden` (or `--data-dir`, or `$KADEN_DATA_DIR`):
 

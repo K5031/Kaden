@@ -42,6 +42,7 @@ completions. Generic code reads its fields and never a provider name. The factor
 | `models` | `deepseek-flash`, `deepseek-v4-pro`: `max_output_tokens` 64000 and peak prices |
 | `transient_finish_reasons` | `insufficient_system_resource`, `aborted` → `TransientCoreError` |
 | `reasoning_input_field` | `reasoning_content` |
+| `images` | `False`: its models take no images, so an attached one goes as a line of text |
 | `maintenance_options` | `{"thinking": {"type": "disabled"}}` |
 
 - **Reasoning replay.** Every assistant message carries the field on every request: the
