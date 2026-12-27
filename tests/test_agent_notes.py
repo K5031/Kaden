@@ -103,7 +103,7 @@ NOTE_PATH = re.compile(r"\.agents/notes/([\w/-]+\.md)(?:#([\w-]+))?")
 
 def code() -> list[Path]:
     return sorted([*(ROOT / "src").rglob("*.py"), *(ROOT / "src").rglob("*.js"),
-                   *(ROOT / "tests").rglob("*.py")])
+                   *(ROOT / "tests").rglob("*.py"), ROOT / "pyproject.toml"])
 
 
 @pytest.mark.parametrize("file", code(), ids=lambda p: str(p.relative_to(ROOT)))
